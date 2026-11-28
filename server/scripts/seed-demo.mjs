@@ -528,7 +528,7 @@ function seedJob(sink, employer, n, options = {}) {
     title,
     field: employer.field,
     office: pick(['Head Office', 'Branch Office', employer.companyName]),
-    location: `${barangay}, ${MUNICIPALITY}, ${PROVINCE}`,
+    location: barangay,
     employment_type: pick(EMPLOYMENT_TYPES),
     work_arrangement: pick(['On-site', 'On-site', 'On-site', 'Hybrid', 'Remote / Work from home']),
     salary_min: salaryMin,

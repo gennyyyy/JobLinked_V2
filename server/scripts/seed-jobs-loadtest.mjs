@@ -143,7 +143,7 @@ function jobPayload(company, companyIndex, jobIndex) {
   return {
     title,
     office: company.name,
-    location: `${company.barangay}, Santa Maria, Bulacan`,
+    location: company.barangay,
     employment_type: pick(TYPES, companyIndex + jobIndex),
     work_arrangement: pick(ARRANGEMENTS, companyIndex + jobIndex),
     salary_min: salary,
