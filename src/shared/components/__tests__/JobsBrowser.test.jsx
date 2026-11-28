@@ -84,6 +84,9 @@ function renderBrowser(path = '/jobs') {
 
 const currentUrl = () => screen.getByTestId('url').textContent
 
+// Saved ids must be UUID-shaped to reach /jobs/by-ids; the counter keeps them unique.
+const savedId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
 describe('JobsBrowser (public mode)', () => {
   beforeEach(() => {
     auth.user = null
@@ -226,9 +229,9 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('fetches saved jobs by id and truncates the list at 500', async () => {
-    const ids = Array.from({ length: 501 }, (_, index) => `job-saved-${index + 1}`)
+    const ids = Array.from({ length: 501 }, (_, index) => savedId(index + 1))
     window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(ids))
-    listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: 'job-saved-1' }] })
+    listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: savedId(1) }] })
 
     render(
       <MemoryRouter>
@@ -240,6 +243,93 @@ describe('JobsBrowser (public mode)', () => {
     expect(listJobsByIds).toHaveBeenCalledTimes(1)
     expect(listJobsByIds).toHaveBeenCalledWith(ids.slice(0, 500))
     expect(listJobs).not.toHaveBeenCalled()
+  })
+
+  it('drops corrupt saved ids before the by-ids request', async () => {
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(['not-a-uuid', savedId(1), savedId(2)]))
+    listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: savedId(1) }] })
+
+    render(
+      <MemoryRouter>
+        <JobsBrowser saved jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(listJobsByIds).toHaveBeenCalledWith([savedId(1), savedId(2)])
+  })
+
+  it('shows the empty state without a request when every saved id is corrupt', async () => {
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(['bad-id', '{"nope":true}']))
+
+    render(
+      <MemoryRouter>
+        <JobsBrowser saved jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('No saved jobs.')).toBeInTheDocument()
+    expect(listJobsByIds).not.toHaveBeenCalled()
+  })
+
+  it('renders InlineError when the saved-jobs request fails', async () => {
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify([savedId(1)]))
+    listJobsByIds.mockRejectedValue(new Error('saved jobs unavailable'))
+
+    render(
+      <MemoryRouter>
+        <JobsBrowser saved jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('saved jobs unavailable')
+  })
+
+  it('ignores URL filter values the facets do not offer', async () => {
+    renderBrowser('/jobs?type=Bogus&salary=9-1&experience=Nope')
+
+    expect(await screen.findByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({
+      employmentType: '',
+      salaryMin: null,
+      salaryMax: null,
+      experience: '',
+    }))
+    expect(screen.getByLabelText('Employment type')).toHaveValue('')
+    expect(screen.getByLabelText('Monthly salary')).toHaveValue('')
+    expect(screen.getByLabelText('Experience level')).toHaveValue('')
+  })
+
+  it('clamps a URL page past the last page to the last real page', async () => {
+    const rows = Array.from({ length: 20 }, (_, index) => ({
+      ...JOBS[0],
+      id: `job-clamp-${index + 1}`,
+      title: `Vacancy ${index + 1}`,
+    }))
+    listJobs.mockImplementation((params) => Promise.resolve(serverPage(rows, params)))
+
+    renderBrowser('/jobs?page=99')
+
+    expect(await screen.findByText('16–20 of 20 jobs')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenCalledTimes(2)
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    expect(screen.getByText('20 matching vacancies')).toBeInTheDocument()
+  })
+
+  it('keeps the experience facet byte-identical to the server buckets', async () => {
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    const options = within(screen.getByLabelText('Experience level')).getAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Any experience',
+      'No experience',
+      'Entry level',
+      '1–3 years',
+      '3+ years',
+    ])
+    // The en dash, not a hyphen: the server filter accepts exactly this string.
+    expect(options[3].textContent.charCodeAt(1)).toBe(0x2013)
   })
 
   it('shows the empty state instead of crashing on a malformed payload', async () => {

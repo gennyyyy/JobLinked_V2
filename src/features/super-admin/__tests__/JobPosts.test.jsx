@@ -72,6 +72,7 @@ describe('JobPosts review dialog', () => {
 
     expect(await screen.findByRole('heading', { name: 'Encoder' })).toBeInTheDocument()
     expect(screen.queryByText('Maintain the municipal records system.')).toBeNull()
+    expect(screen.getByText(/couldn't load the full posting/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /flag posting/i })).toBeInTheDocument()
   })
 })

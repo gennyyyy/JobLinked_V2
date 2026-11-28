@@ -25,6 +25,8 @@ const SALARY_OPTIONS = [
   { label: '₱40,000 and above', value: '40000-10000000' },
 ]
 const EXPERIENCE_OPTIONS = ['No experience', 'Entry level', '1–3 years', '3+ years']
+const SALARY_VALUES = SALARY_OPTIONS.map((option) => option.value)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // The only jobs that may enter the AI candidate pool, same rule as the list.
 const isBrowsable = (job) => isJobOpen(job) && (!job.employers?.accreditation_status || job.employers.accreditation_status === 'approved')
 // location is canonical bare barangay, but imported rows may carry
@@ -40,14 +42,20 @@ const modeTabClass = (active) => `min-h-9 flex-1 rounded-md px-3 text-xs font-me
 // screen. Empty values and page 1 are omitted to keep a clean URL clean.
 function stateFromParams(searchParams) {
   const pageNumber = Number.parseInt(searchParams.get('page'), 10)
+  // Only a value the facet actually offers may leave the URL: a stale or
+  // hand-edited param would otherwise reach the API and 400 the whole list.
+  const pick = (name, allowed) => {
+    const value = searchParams.get(name) || ''
+    return allowed.includes(value) ? value : ''
+  }
   return {
     query: searchParams.get('keyword') || '',
     filters: {
       barangay: searchParams.get('location') || '',
       field: searchParams.get('field') || '',
-      type: searchParams.get('type') || '',
-      salary: searchParams.get('salary') || '',
-      experience: searchParams.get('experience') || '',
+      type: pick('type', EMPLOYMENT_TYPES),
+      salary: pick('salary', SALARY_VALUES),
+      experience: pick('experience', EXPERIENCE_OPTIONS),
     },
     page: Number.isInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1,
   }
@@ -174,8 +182,13 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     })
       .then((result) => {
         if (cancelled || seq !== reqSeq.current) return
-        setJobs(Array.isArray(result?.jobs) ? result.jobs : [])
-        setTotal(Number(result?.total) || 0)
+        const rows = Array.isArray(result?.jobs) ? result.jobs : []
+        const count = Number(result?.total) || 0
+        setJobs(rows)
+        setTotal(count)
+        // A stale bookmark can point past the last page once filters/count move;
+        // land on the last real page instead of an empty list under "N matching".
+        if (page > 1 && !rows.length && count > 0) setPage(Math.ceil(count / PAGE_SIZE))
       })
       .catch((err) => {
         if (!cancelled && seq === reqSeq.current) setError(err.message || 'Failed to load jobs')
@@ -188,19 +201,30 @@ export default function JobsBrowser({ saved = false, jobHref }) {
 
   // Saved mode: one bounded read for the saved ids (server caps at 500, so the
   // tail of a very long collection is left out rather than rejected). An empty
-  // collection still resolves through the same path instead of branching.
+  // collection resolves to an empty list without a request. Corrupt ids are
+  // dropped first: one bad localStorage entry must not 400 the whole screen.
   useEffect(() => {
     if (!saved) return undefined
     let cancelled = false
+    const seq = (reqSeq.current += 1)
+    const ids = savedIds.filter((id) => UUID_RE.test(String(id))).slice(0, 500)
     Promise.resolve().then(() => {
-      if (cancelled) return
+      if (cancelled || seq !== reqSeq.current) return
       setLoading(true)
       setError('')
     })
-    listJobsByIds(savedIds.slice(0, 500))
-      .then((result) => { if (!cancelled) setJobs(Array.isArray(result?.jobs) ? result.jobs : []) })
-      .catch((err) => { if (!cancelled) setError(err.message || 'Failed to load jobs') })
-      .finally(() => { if (!cancelled) setLoading(false) })
+    const request = ids.length ? listJobsByIds(ids) : Promise.resolve({ jobs: [] })
+    request
+      .then((result) => {
+        if (cancelled || seq !== reqSeq.current) return
+        setJobs(Array.isArray(result?.jobs) ? result.jobs : [])
+      })
+      .catch((err) => {
+        if (!cancelled && seq === reqSeq.current) setError(err.message || 'Failed to load jobs')
+      })
+      .finally(() => {
+        if (!cancelled && seq === reqSeq.current) setLoading(false)
+      })
     return () => { cancelled = true }
   }, [saved, savedIds])
 

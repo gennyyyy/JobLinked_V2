@@ -32,7 +32,7 @@ const formatDate = (value) => (value
   ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
   : '—')
 
-function VacancyReview({ job, onClose, onDecided }) {
+function VacancyReview({ job, onClose, onDecided, detailFailed }) {
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -88,6 +88,11 @@ function VacancyReview({ job, onClose, onDecided }) {
           <dd className="mt-2">{job.work_arrangement || '—'}</dd>
         </div>
       </dl>
+      {detailFailed && (
+        <Notice title="Full posting unavailable" warning>
+          Couldn't load the full posting — showing ledger data.
+        </Notice>
+      )}
       {job.description && <p className="whitespace-pre-wrap text-xs leading-7 text-muted-foreground">{job.description}</p>}
       {job.requirements && (
         <>
@@ -142,6 +147,9 @@ export default function JobPosts() {
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
   const [reviewing, setReviewing] = useState(null)
+  // Keyed by job id so a late failure for a job the admin already closed (or
+  // replaced) can never post its notice into a different dialog.
+  const [detailFailure, setDetailFailure] = useState(null)
 
   useEffect(() => {
     listAllJobs({ pageSize: 500 })
@@ -168,14 +176,16 @@ export default function JobPosts() {
   // ADR-065: ledger rows are card-slim, so the review dialog fetches the full
   // text on open. The list row opens instantly (review never waits on the
   // refresh) and the fresh row fills in; the ledger keeps its accreditation
-  // badge, which the GET /jobs/:id employer embed does not carry.
+  // badge, which the GET /jobs/:id employer embed does not carry. A failed
+  // fetch keeps the dialog usable on the ledger row and says so in place.
   function openReview(job) {
     setReviewing(job)
+    setDetailFailure(null)
     getJob(job.id)
       .then((full) => setReviewing((current) => (current?.id === job.id
         ? { ...full, employers: { ...full.employers, accreditation_status: job.employers?.accreditation_status } }
         : current)))
-      .catch(() => {})
+      .catch(() => setDetailFailure({ id: job.id }))
   }
 
   if (loading) return <PageSkeleton table label="Loading page." />
@@ -253,6 +263,7 @@ export default function JobPosts() {
             <VacancyReview
               key={reviewing.id}
               job={reviewing}
+              detailFailed={detailFailure?.id === reviewing.id}
               onClose={() => setReviewing(null)}
               onDecided={handleDecided}
             />
