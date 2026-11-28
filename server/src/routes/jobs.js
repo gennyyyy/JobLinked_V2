@@ -276,8 +276,12 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
       left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
       where j.company_id = $1 ${statusSql}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0]?.c ?? 0;
+  // Employer card rows carry the PESO moderation feedback JobPosts renders under
+  // the title, so the card branch opts into remarks like it does applicant_count.
+  // JOB_CARD_COLS stays remarks-free — public/by-ids lists never render it.
+  const pageCols = req.query.fields === 'card' ? `${JOB_CARD_COLS}, j.remarks` : 'j.*';
   const { rows } = await pool.query(
-    `select ${req.query.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
+    `select ${pageCols}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
        (select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count ${base}
       order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);

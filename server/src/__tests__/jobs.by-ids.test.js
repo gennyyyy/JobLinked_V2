@@ -58,6 +58,13 @@ describe('POST /api/jobs/by-ids (ADR-065)', () => {
     expect(page.sql).toContain('(j.deadline is null or j.deadline >= current_date)');
   });
 
+  it('returns an empty list for zero ids with no DB round-trip', async () => {
+    const res = await request(app).post('/api/jobs/by-ids').send({ ids: [] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ jobs: [] });
+    expect(callsOf(/select/)).toHaveLength(0);
+  });
+
   it('rejects more than 500 ids with no DB round-trip', async () => {
     const ids = Array.from({ length: 501 }, (_, i) => uuid(i));
     const res = await request(app).post('/api/jobs/by-ids').send({ ids });

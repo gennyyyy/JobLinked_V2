@@ -40,8 +40,9 @@ const stubList = (rows) => {
 };
 
 describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
-  it('employer card rows exclude full text and keep applicant_count and counts', async () => {
-    stubList(job());
+  it('employer card rows exclude full text, keep applicant_count, counts and PESO remarks', async () => {
+    const REMARKS = 'Add the salary range and your company address.';
+    stubList(job({ remarks: REMARKS }));
 
     const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`);
 
@@ -50,16 +51,21 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     expect(res.body.counts).toEqual(COUNT_ROW);
 
     const page = callsOf(/^select j\./)[0];
-    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
+    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, j.remarks, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
     expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
     expect(page.sql).not.toMatch(/j\.\*/);
     // requirements is only read by experience_label — never selected as a column.
     expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
     expect(page.sql).not.toContain(', j.requirements');
+    // remarks is employer-only moderation feedback: the card branch opts in,
+    // the shared constant must not (public / by-ids lists never render it).
+    expect(page.sql).toContain(', j.remarks');
+    expect(JOB_CARD_COLS).not.toContain('remarks');
 
     const row = res.body.data[0];
     expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
     expect(row.applicant_count).toBe(2);
+    expect(row.remarks).toBe(REMARKS);
     expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
     for (const excluded of ['description', 'requirements', 'benefits', 'instructions']) {
       expect(row).not.toHaveProperty(excluded);

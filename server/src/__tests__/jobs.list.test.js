@@ -235,6 +235,16 @@ describe('GET /api/jobs field filter (ADR-065)', () => {
     expect(cardPage.sql).toContain('j.field = $2');
     expect(card.body.jobs[0]).not.toHaveProperty('description');
   });
+
+  it('an unknown field value is zero rows, not a 400', async () => {
+    on(/select count\(\*\)::int/, (params, sql) => ({ rows: [{ c: fieldQuery(params, sql).rows.length }] }));
+    on((sql) => /^select j\./.test(sql), fieldQuery);
+
+    const res = await request(app).get('/api/jobs').query({ field: 'Unknown Field' });
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(0);
+    expect(res.body.jobs).toEqual([]);
+  });
 });
 
 describe('GET /api/jobs search and location semantics (ADR-065)', () => {
