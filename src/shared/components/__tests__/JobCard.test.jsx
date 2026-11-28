@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { render, screen, within, cleanup, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import JobCard from '../JobCard'
-import { matchJob } from '../../utils/jobDisplay'
 
 const BASE = {
   id: 'j1',
@@ -62,13 +61,8 @@ describe('JobCard display separation', () => {
     expect(within(within(card).getByRole('group', { name: 'Job highlights' })).queryByText('Hybrid')).toBeNull()
   })
 
-  it('renders no empty groups or match badge for a legacy vacancy', () => {
-    const user = { skills: ['Driving'] }
-    const legacy = { title: 'Warehouse Helper', description: '', requirements: '', tags: [], skills: [] }
-    const card = renderCard({ field: null, office: null, employment_type: null }, {
-      showMatch: true,
-      match: matchJob(legacy, user),
-    })
+  it('renders no empty groups or match readout for a legacy vacancy', () => {
+    const card = renderCard({ field: null, office: null, employment_type: null })
 
     expect(card.querySelectorAll('[role="group"]')).toHaveLength(0)
     expect(within(card).queryByText(/% skills overlap/)).toBeNull()
@@ -85,12 +79,12 @@ describe('JobCard display separation', () => {
     expect(within(approved).getByText('Verified employer')).toBeInTheDocument()
   })
 
-  it('keeps the match badge and line consistent with matchJob for structured skills', () => {
-    const overrides = { skills: ['MS Excel', 'Cashiering'] }
-    const card = renderCard(overrides, { showMatch: true, match: matchJob(job(overrides), { skills: ['MS Excel'] }) })
+  it('shows no skills-overlap badge or line, but still lists the required skills', () => {
+    const card = renderCard({ skills: ['MS Excel', 'Cashiering'] })
 
-    expect(within(card).getByText('50% skills overlap')).toBeInTheDocument()
-    expect(within(card).getByText('1 of 2 listed skills match: MS Excel.')).toBeInTheDocument()
+    expect(within(within(card).getByRole('group', { name: 'Skills required' })).getByText('MS Excel')).toBeInTheDocument()
+    expect(within(card).queryByText(/% skills overlap/)).toBeNull()
+    expect(within(card).queryByText(/listed skills match/)).toBeNull()
   })
 
   it('falls back to the legacy office label when a vacancy has no field', () => {

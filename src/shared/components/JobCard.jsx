@@ -19,13 +19,10 @@ import {
 } from '../utils/jobDisplay'
 
 // 1:1 port of the reference job card (components/jobs/job-card.tsx).
-export default function JobCard({ job, href, showMatch = false, match, matchReason, saved = false, canSave = false, onToggleSave }) {
+export default function JobCard({ job, href, matchReason, saved = false, canSave = false, onToggleSave }) {
   const field = job.field || categoryLabel(job)
   const skills = (Array.isArray(job.skills) ? job.skills : []).filter(Boolean)
   const highlights = (Array.isArray(job.tags) ? job.tags : []).filter(Boolean)
-  // Structured skills are the only thing "skills overlap" may be measured
-  // against; a legacy vacancy with no skills list shows no match at all.
-  const hasMatch = showMatch && match && skills.length > 0
   const open = isJobOpen(job)
   const closes = closingDateLabel(job)
 
@@ -70,7 +67,6 @@ export default function JobCard({ job, href, showMatch = false, match, matchReas
         <div className="flex flex-wrap gap-1.5">
           {field && <Badge variant="secondary">{field}</Badge>}
           {experienceLabel(job) && <Badge variant="outline">{experienceLabel(job)}</Badge>}
-          {hasMatch && <Badge variant="secondary" className="bg-teal-soft text-teal">{match.score}% skills overlap</Badge>}
         </div>
         {skills.length > 0 && (
           <div role="group" aria-label="Skills required" className="flex flex-wrap gap-1.5">
@@ -86,11 +82,6 @@ export default function JobCard({ job, href, showMatch = false, match, matchReas
           {salaryLabel(job)}
           {job.salary_min ? <span className="ml-1 text-micro font-normal text-muted-foreground">/ month</span> : null}
         </p>
-        {hasMatch && (
-          <p className="text-xs leading-5 text-muted-foreground">
-            {match.matched.length} of {match.total} listed skills match: {match.matched.join(', ') || 'no exact matches yet'}.
-          </p>
-        )}
         {matchReason && (
           <p className="text-xs leading-5 text-muted-foreground">{matchReason}</p>
         )}

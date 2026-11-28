@@ -66,7 +66,7 @@ describe('Job-seeker Dashboard', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Network down')
   })
 
-  it('scores recommendations from the same structured skills rule as the job cards', async () => {
+  it('renders recommendations without a skills-overlap readout', async () => {
     useAuth.mockReturnValue({ user: { id: 'seeker-1', first_name: 'Juan', skills: ['MS Excel'] } })
     listJobs.mockResolvedValue({
       jobs: [{
@@ -80,17 +80,19 @@ describe('Job-seeker Dashboard', () => {
     })
     await renderDashboard()
 
-    expect(screen.getByText('50% skills overlap')).toBeInTheDocument()
-    expect(screen.getByText('1 of 2 listed skills match: MS Excel.')).toBeInTheDocument()
+    expect(screen.getByText('Office Clerk')).toBeInTheDocument()
+    expect(screen.queryByText(/% skills overlap/)).toBeNull()
+    expect(screen.queryByText(/listed skills match/)).toBeNull()
   })
 
-  it('does not invent a skills score for a legacy vacancy with no skills list', async () => {
+  it('renders a legacy vacancy with no skills list without a match readout', async () => {
     useAuth.mockReturnValue({ user: { id: 'seeker-1', first_name: 'Juan', skills: ['Truck Driver'] } })
     listJobs.mockResolvedValue({
       jobs: [{ id: 'j1', title: 'Truck Driver', location: 'Poblacion', employers: { company_name: 'sm logistics' } }],
     })
     await renderDashboard()
 
+    expect(screen.getByText('Truck Driver')).toBeInTheDocument()
     expect(screen.queryByText(/% skills overlap/)).toBeNull()
     expect(screen.queryByText(/listed skills match/)).toBeNull()
   })
