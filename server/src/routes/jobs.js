@@ -28,6 +28,32 @@ export function isValidJobLocation(loc) {
   return JOB_LOCATIONS.some((b) => b.toLowerCase() === part);
 }
 const ORDER_COLS = ['created_at', 'updated_at', 'salary_min', 'salary_max', 'title', 'deadline', 'published_at'];
+// ADR-065: card mode selects exactly the columns JobCard renders — never j.*,
+// so list payloads stop carrying the description/requirements/benefits/
+// instructions text blobs. Exported for POST /jobs/by-ids (card + requirements).
+export const JOB_CARD_COLS = 'j.id, j.title, j.field, j.office, j.skills, j.tags, j.location, j.employment_type, j.work_arrangement, j.salary_min, j.salary_max, j.vacancies, j.deadline, j.created_at, j.status, j.company_id';
+
+// ADR-065 experience buckets — byte-identical to EXPERIENCE_OPTIONS in
+// JobsBrowser.jsx. '1–3 years' carries an EN DASH; a hyphen is a different value.
+export const EXPERIENCE_BUCKETS = ['No experience', 'Entry level', '1–3 years', '3+ years'];
+
+// The employer form stores experience as a prefixed line inside requirements
+// (jobPostFields.js); mirror jobDisplay.js /^\s*Experience:\s*(.*)$/im.
+// ponytail: regex-on-requirements, structured experience_level column is the
+// upgrade if this needs indexing.
+const EXP_LINE_SQL = "substring(j.requirements from '(?n)^[[:space:]]*Experience:[[:space:]]*(.*)')";
+// NULL-preserving years extraction: no Experience line (or no digits) → NULL,
+// so every bucket comparison is NULL and the row matches nothing. Coalescing to
+// '' would raise 22P02 on the ::int cast instead of excluding the row.
+const EXP_YEARS_SQL = `nullif((regexp_match(${EXP_LINE_SQL}, '\\d+'))[1], '')::int`;
+const experienceBucketSql = (p) => `(case
+  when ${p} = 'No experience' then ${EXP_LINE_SQL} is not null
+    and (${EXP_LINE_SQL} ilike any(array['%no experience%','%fresh grad%','%entry%']) or ${EXP_YEARS_SQL} = 0)
+  when ${p} = 'Entry level' then ${EXP_YEARS_SQL} = 1
+  when ${p} = '1–3 years' then ${EXP_YEARS_SQL} between 2 and 3
+  when ${p} = '3+ years' then ${EXP_YEARS_SQL} > 3
+end)`;
+const isNumericParam = (v) => v != null && v !== '' && !Number.isNaN(Number(v));
 
 // profile_images.updated_at is the logo version: a replaced/removed logo moves
 // the URL, so cards never serve a stale cached image.
@@ -89,6 +115,8 @@ const ownOrAdmin = async (req, res, job) => {
 
 router.get('/jobs', optionalAuth, ah(async (req, res) => {
   const q = req.query;
+  // ADR-065: card mode is an opt-in column swap — any other value is a typo.
+  if (q.fields && q.fields !== 'card') return err(res, 400, 'BAD_REQUEST', "fields must be 'card'");
   // B7: the shared pageParams guard — Number() (not parseInt — '1e21' must not
   // silently parse), junk → 400, then clamped so an absurd page cannot
   // overflow the SQL OFFSET. Public list keeps its 10/100 defaults.
@@ -110,8 +138,10 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   // Public/seeker lists never show an expired post; the super-admin ledger
   // keeps every status. Appended before whereSql so count and page agree.
   if (req.user?.role !== 'super-admin') where.push('(j.deadline is null or j.deadline >= current_date)');
-  if (q.search) { vals.push(`%${likeEscape(q.search)}%`, `%${likeEscape(q.search)}%`); where.push(`(j.title ilike $${vals.length - 1} or j.description ilike $${vals.length})`); }
-  if (q.location) { vals.push(`%${likeEscape(q.location)}%`); where.push(`j.location ilike $${vals.length}`); }
+  if (q.search) { vals.push(`%${likeEscape(q.search)}%`); where.push(`(j.title ilike $${vals.length} or j.description ilike $${vals.length} or e.company_name ilike $${vals.length})`); }
+  // ADR-065: exact barangay match on the first comma-part (the client only ever
+  // passes a barangay, e.g. 'Guyong' must not match 'Guyong Norte').
+  if (q.location) { vals.push(String(q.location)); where.push(`lower(btrim(split_part(j.location, ',', 1))) = lower($${vals.length})`); }
   if (q.employmentType) {
     if (!EMPLOYMENT_TYPES.includes(q.employmentType)) return err(res, 400, 'BAD_REQUEST', `employmentType must be one of ${EMPLOYMENT_TYPES.join(', ')}`);
     vals.push(q.employmentType); where.push(`j.employment_type = $${vals.length}`);
@@ -121,6 +151,11 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     vals.push(q.workArrangement);
     where.push(`j.work_arrangement = $${vals.length}`);
   }
+  if (q.experience) {
+    if (!EXPERIENCE_BUCKETS.includes(q.experience)) return err(res, 400, 'BAD_REQUEST', `experience must be one of ${EXPERIENCE_BUCKETS.join(', ')}`);
+    vals.push(q.experience);
+    where.push(experienceBucketSql(`$${vals.length}`));
+  }
   const employers = String(q.employer || '').split(',').map((name) => name.trim()).filter(Boolean);
   if (employers.length) {
     const employerConditions = employers.map((name) => {
@@ -129,7 +164,16 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     });
     where.push(`(${employerConditions.join(' or ')})`);
   }
-  if (q.salaryMin != null && q.salaryMin !== '' && !Number.isNaN(Number(q.salaryMin))) {
+  // ADR-065: salaryMin+salaryMax is the client's overlap rule — a posting
+  // overlaps the band when its top (or single) figure reaches the low bound and
+  // its bottom does not start past the high bound. salaryMin alone keeps the
+  // old at-least filter; salaryMax without a numeric min is a client bug.
+  if (q.salaryMax != null && q.salaryMax !== '') {
+    if (!isNumericParam(q.salaryMin)) return err(res, 400, 'BAD_REQUEST', 'salaryMax requires a numeric salaryMin');
+    if (!isNumericParam(q.salaryMax)) return err(res, 400, 'BAD_REQUEST', 'salaryMax must be numeric');
+    vals.push(Number(q.salaryMin), Number(q.salaryMax));
+    where.push(`(coalesce(j.salary_max, j.salary_min) >= $${vals.length - 1} and j.salary_min <= $${vals.length})`);
+  } else if (isNumericParam(q.salaryMin)) {
     vals.push(Number(q.salaryMin), Number(q.salaryMin));
     where.push(`(j.salary_min >= $${vals.length - 1} or j.salary_max >= $${vals.length})`);
   }
@@ -150,7 +194,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   const total = (await pool.query(
     `select count(*)::int c from job_vacancies j left join employers e on e.id = j.company_id ${whereSql}`, vals)).rows[0].c;
   const { rows } = await pool.query(
-    `select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+    `select ${q.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
      left join employers e on e.id = j.company_id
      left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
      ${whereSql}
