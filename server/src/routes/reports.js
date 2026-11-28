@@ -37,7 +37,7 @@ async function loadReport(type, pg) {
     case 'vacancies': {
       const { rows } = await pool.query(
         `select j.*, json_build_object('id', e.id, 'company_name', e.company_name) as employers
-         from job_vacancies j left join employers e on e.id = j.company_id ${bound('order by j.created_at desc')}`, params());
+         from job_vacancies j left join employers e on e.id = j.company_id ${bound('order by j.created_at desc, j.id desc')}`, params());
       return { title: 'Vacancies report', headers: ['Title', 'Company', 'Location', 'Status', 'Type', 'Created At'],
         rows: rows.map((j) => [s(j.title), s(j.employers?.company_name), s(j.location), s(j.status), s(j.employment_type), s(j.created_at)]) };
     }

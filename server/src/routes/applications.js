@@ -113,7 +113,7 @@ router.get('/applications/employers/me/dashboard', auth, requireRole('employer')
   const { rows: jobs } = await pool.query(
     `select j.id, j.title, j.status, j.location, j.vacancies,
             (select count(*)::int from job_applications a where a.job_id = j.id) as applicants
-       from job_vacancies j where j.company_id = $1 order by j.created_at desc`, [companyId]);
+       from job_vacancies j where j.company_id = $1 order by j.created_at desc, j.id desc`, [companyId]);
   const { rows: [stats] } = await pool.query(
     `select count(*)::int as total_candidates,
             count(*) filter (where a.applied_at >= now() - interval '7 days')::int as new_this_week,

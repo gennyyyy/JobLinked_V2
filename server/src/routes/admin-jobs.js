@@ -26,7 +26,7 @@ router.get('/admin/jobs', ...admin, ah(async (req, res) => {
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
   const { rows } = await pool.query(
     `select j.*, json_build_object('id', e.id, 'company_name', e.company_name, 'accreditation_status', e.accreditation_status) as employers ${base}
-     order by j.created_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+     order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
   res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
 }));

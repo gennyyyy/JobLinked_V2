@@ -154,7 +154,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
      left join employers e on e.id = j.company_id
      left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
      ${whereSql}
-     order by j.${orderCol} ${orderDir} limit $${vals.length + 1} offset $${vals.length + 2}`,
+     order by j.${orderCol} ${orderDir}, j.id ${orderDir} limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, safeSize, (safePage - 1) * safeSize]);
   const jobs = rows.map(embed);
   res.json({ jobs, total, page: safePage, pageSize: safeSize });
@@ -203,7 +203,7 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
   const { rows } = await pool.query(
     `select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
        (select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count ${base}
-      order by j.created_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+      order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
   // Sidebar counts are company-wide: the ?status= filter and pagination bound
   // the list only, so the four numbers never change while paging/filtering.
