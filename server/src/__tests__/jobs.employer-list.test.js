@@ -1,0 +1,92 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+
+vi.mock('../db.js', async () => { const h = await import('./helpers/db.js'); return { pool: h.pool, query: h.query, clientQuery: h.clientQuery, connect: h.connect }; });
+vi.mock('../ba.js', async () => { const h = await import('./helpers/auth.js'); return { auth: h.baAuth }; });
+
+import { on, reset, callsOf } from './helpers/db.js';
+import { resetAuth } from './helpers/auth.js';
+import { makeApp } from './helpers/app.js';
+import { JOB_CARD_COLS } from '../routes/jobs.js';
+
+const EMPLOYER = '22222222-2222-2222-2222-222222222222';
+const COUNT_ROW = { total: 7, published: 5, closed: 1, draft: 1 };
+const app = makeApp();
+beforeEach(() => { reset(); resetAuth(); });
+
+// ADR-065 card mode on the employer listing: the page select swaps j.* for the
+// card columns but keeps applicant_count and the logo embed; the page total and
+// the company-wide sidebar counts are untouched. The mocked pool cannot execute
+// SQL, so the contract is pinned structurally: the select list, the excluded
+// text columns, and the two count queries.
+const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.replace('j.', ''));
+const job = (extra = {}) => ({
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Encoder', field: 'IT', office: 'Main',
+  skills: [], tags: [], location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
+  work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000, vacancies: 1, deadline: null,
+  created_at: '2026-01-01T00:00:00.000Z', status: 'published', company_id: EMPLOYER,
+  company_name: 'Acme', logo_path: null, logo_updated_at: null, applicant_count: 2, ...extra,
+});
+const fullJob = () => job({ description: 'Build things', requirements: 'Experience: 2 years', benefits: 'HMO', instructions: 'Email us' });
+
+// The three statements in call order-agnostic form: page total, sidebar counts,
+// then the page itself (matched by its select list).
+const stubList = (row) => {
+  on(/select count\(\*\)::int c from job_vacancies/, () => ({ rows: [{ c: 1 }] }));
+  on(/select count\(\*\)::int total,\s+count\(\*\) filter/, () => ({ rows: [COUNT_ROW] }));
+  on((sql) => /^select j\./.test(sql), () => ({ rows: [row] }));
+};
+
+describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
+  it('employer card rows exclude full text and keep applicant_count and counts', async () => {
+    stubList(job());
+
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.counts).toEqual(COUNT_ROW);
+
+    const page = callsOf(/^select j\./)[0];
+    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
+    expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
+    expect(page.sql).not.toMatch(/j\.\*/);
+    expect(page.sql).not.toMatch(/j\.(description|requirements|benefits|instructions)\b/);
+
+    const row = res.body.data[0];
+    expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
+    expect(row.applicant_count).toBe(2);
+    expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
+    for (const excluded of ['description', 'requirements', 'benefits', 'instructions']) {
+      expect(row).not.toHaveProperty(excluded);
+    }
+
+    // Neither count query takes the card swap or the applicant subquery.
+    expect(callsOf(/select count\(\*\)::int c from job_vacancies/)[0].sql).not.toContain('applicant_count');
+    const counts = callsOf(/select count\(\*\)::int total,/)[0];
+    expect(counts.sql).toContain('from job_vacancies where company_id = $1');
+    expect(counts.sql).not.toMatch(/j\./);
+  });
+
+  it('keeps full rows when fields is absent or empty (the edit form relies on them)', async () => {
+    stubList(fullJob());
+
+    for (const path of [`/api/employers/${EMPLOYER}/jobs`, `/api/employers/${EMPLOYER}/jobs?fields=`]) {
+      const res = await request(app).get(path);
+      expect(res.status).toBe(200);
+      expect(res.body.data[0].description).toBe('Build things');
+      expect(res.body.data[0].applicant_count).toBe(2);
+      expect(res.body.counts).toEqual(COUNT_ROW);
+    }
+    const pages = callsOf(/^select j\.\*/);
+    expect(pages).toHaveLength(2);
+    expect(pages[0].sql).toContain('select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at,');
+  });
+
+  it('rejects any other non-empty fields value with no DB round-trip', async () => {
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=full`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(callsOf(/select/)).toHaveLength(0);
+  });
+});

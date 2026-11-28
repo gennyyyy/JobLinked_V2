@@ -16,8 +16,8 @@ export async function getEmployer(id) {
   return api.get(`employers/${id}`);
 }
 
-export async function listEmployerJobs(companyId, { status = null, page = 1, pageSize = 25 } = {}) {
-  return api.get(`employers/${companyId}/jobs`, { status, page, pageSize });
+export async function listEmployerJobs(companyId, { status = null, page = 1, pageSize = 25, fields = '' } = {}) {
+  return api.get(`employers/${companyId}/jobs`, { status, page, pageSize, fields });
 }
 
 // company_id is taken from the session token server-side, never the body.

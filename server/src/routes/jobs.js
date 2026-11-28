@@ -242,6 +242,9 @@ router.get('/jobs/:id', optionalAuth, ah(async (req, res) => {
 // listing is one screen by default and never unbounded.
 router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
   if (!isUuid(req.params.employerId)) return err(res, 400, 'BAD_REQUEST', 'Invalid id');
+  // ADR-065: card mode is an opt-in column swap — any other value is a typo.
+  // Applies to the page query only; default stays full rows for the edit form.
+  if (req.query.fields && req.query.fields !== 'card') return err(res, 400, 'BAD_REQUEST', "fields must be 'card'");
   const isOwnerOrAdmin = !!req.user && (req.user.role === 'super-admin' || req.user.id === req.params.employerId);
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
@@ -266,7 +269,7 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
       where j.company_id = $1 ${statusSql}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0]?.c ?? 0;
   const { rows } = await pool.query(
-    `select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
+    `select ${req.query.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
        (select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count ${base}
       order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
