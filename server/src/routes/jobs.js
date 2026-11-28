@@ -28,20 +28,22 @@ export function isValidJobLocation(loc) {
   return JOB_LOCATIONS.some((b) => b.toLowerCase() === part);
 }
 const ORDER_COLS = ['created_at', 'updated_at', 'salary_min', 'salary_max', 'title', 'deadline', 'published_at'];
-// ADR-065: card mode selects exactly the columns JobCard renders — never j.*,
-// so list payloads stop carrying the description/requirements/benefits/
-// instructions text blobs. Exported for POST /jobs/by-ids (card + requirements).
-export const JOB_CARD_COLS = 'j.id, j.title, j.field, j.office, j.skills, j.tags, j.location, j.employment_type, j.work_arrangement, j.salary_min, j.salary_max, j.vacancies, j.deadline, j.created_at, j.status, j.company_id';
-
-// ADR-065 experience buckets — byte-identical to EXPERIENCE_OPTIONS in
-// JobsBrowser.jsx. '1–3 years' carries an EN DASH; a hyphen is a different value.
-export const EXPERIENCE_BUCKETS = ['No experience', 'Entry level', '1–3 years', '3+ years'];
-
 // The employer form stores experience as a prefixed line inside requirements
 // (jobPostFields.js); mirror jobDisplay.js /^\s*Experience:\s*(.*)$/im.
 // ponytail: regex-on-requirements, structured experience_level column is the
 // upgrade if this needs indexing.
 const EXP_LINE_SQL = "substring(j.requirements from '(?n)^[[:space:]]*Experience:[[:space:]]*(.*)')";
+// ADR-065: card mode selects exactly the columns JobCard renders — never j.*,
+// so list payloads stop carrying the description/requirements/benefits/
+// instructions text blobs. experience_label keeps the card's experience badge
+// without the requirements blob (jobDisplay.js prefers it over re-parsing).
+// Exported for POST /jobs/by-ids (card + requirements) and admin-jobs.js.
+export const JOB_CARD_COLS = 'j.id, j.title, j.field, j.office, j.skills, j.tags, j.location, j.employment_type, j.work_arrangement, j.salary_min, j.salary_max, j.vacancies, j.deadline, j.created_at, j.status, j.company_id'
+  + `, ${EXP_LINE_SQL} as experience_label`;
+
+// ADR-065 experience buckets — byte-identical to EXPERIENCE_OPTIONS in
+// JobsBrowser.jsx. '1–3 years' carries an EN DASH; a hyphen is a different value.
+export const EXPERIENCE_BUCKETS = ['No experience', 'Entry level', '1–3 years', '3+ years'];
 // NULL-preserving years extraction: no Experience line (or no digits) → NULL,
 // so every bucket comparison is NULL and the row matches nothing. Coalescing to
 // '' would raise 22P02 on the ::int cast instead of excluding the row.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { categoryLabel, matchJob, preferenceScore } from '../jobDisplay'
+import { categoryLabel, experienceLabel, matchJob, preferenceScore } from '../jobDisplay'
 
 const job = (overrides = {}) => ({
   id: 'j1',
@@ -20,6 +20,20 @@ describe('categoryLabel', () => {
     expect(categoryLabel(job({ office: 'Santa Maria', employment_type: 'Full-time', tags: ['Day Shift'] }))).toBe('Santa Maria')
     expect(categoryLabel(job({ employment_type: 'Part-time', tags: ['Urgent Hiring'] }))).toBe('Part-time')
     expect(categoryLabel(job({ tags: ['Urgent Hiring'] }))).toBe('')
+  })
+})
+
+describe('experienceLabel', () => {
+  it('prefers the server-computed experience_label over requirements', () => {
+    expect(experienceLabel(job({ experience_label: '2 years', requirements: 'Experience: 5 years' }))).toBe('2 years')
+  })
+
+  it('falls back to the Experience: line when experience_label is absent', () => {
+    expect(experienceLabel(job({ requirements: 'Requirements:\nExperience: 2 years\nDegree' }))).toBe('2 years')
+  })
+
+  it('renders nothing for a card row whose label is null', () => {
+    expect(experienceLabel(job({ experience_label: null }))).toBe('')
   })
 })
 

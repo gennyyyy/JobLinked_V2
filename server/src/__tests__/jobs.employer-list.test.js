@@ -19,22 +19,24 @@ beforeEach(() => { reset(); resetAuth(); });
 // the company-wide sidebar counts are untouched. The mocked pool cannot execute
 // SQL, so the contract is pinned structurally: the select list, the excluded
 // text columns, and the two count queries.
-const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.replace('j.', ''));
+// 'j.id' → 'id'; the experience_label expression → its alias.
+const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.split(' as ').pop().replace('j.', ''));
 const job = (extra = {}) => ({
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Encoder', field: 'IT', office: 'Main',
   skills: [], tags: [], location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
   work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000, vacancies: 1, deadline: null,
   created_at: '2026-01-01T00:00:00.000Z', status: 'published', company_id: EMPLOYER,
-  company_name: 'Acme', logo_path: null, logo_updated_at: null, applicant_count: 2, ...extra,
+  company_name: 'Acme', logo_path: null, logo_updated_at: null, applicant_count: 2,
+  experience_label: null, ...extra,
 });
 const fullJob = () => job({ description: 'Build things', requirements: 'Experience: 2 years', benefits: 'HMO', instructions: 'Email us' });
 
 // The three statements in call order-agnostic form: page total, sidebar counts,
 // then the page itself (matched by its select list).
-const stubList = (row) => {
+const stubList = (rows) => {
   on(/select count\(\*\)::int c from job_vacancies/, () => ({ rows: [{ c: 1 }] }));
   on(/select count\(\*\)::int total,\s+count\(\*\) filter/, () => ({ rows: [COUNT_ROW] }));
-  on((sql) => /^select j\./.test(sql), () => ({ rows: [row] }));
+  on((sql) => /^select j\./.test(sql), () => ({ rows: [].concat(rows) }));
 };
 
 describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
@@ -51,7 +53,9 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
     expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
     expect(page.sql).not.toMatch(/j\.\*/);
-    expect(page.sql).not.toMatch(/j\.(description|requirements|benefits|instructions)\b/);
+    // requirements is only read by experience_label — never selected as a column.
+    expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
+    expect(page.sql).not.toContain(', j.requirements');
 
     const row = res.body.data[0];
     expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
@@ -66,6 +70,16 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     const counts = callsOf(/select count\(\*\)::int total,/)[0];
     expect(counts.sql).toContain('from job_vacancies where company_id = $1');
     expect(counts.sql).not.toMatch(/j\./);
+  });
+
+  it('card rows carry experience_label, null when the posting has no Experience: line', async () => {
+    stubList([job({ experience_label: '2 years' }), job({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', experience_label: null })]);
+
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((row) => row.experience_label)).toEqual(['2 years', null]);
+    expect(callsOf(/^select j\./)[0].sql)
+      .toContain("substring(j.requirements from '(?n)^[[:space:]]*Experience:[[:space:]]*(.*)') as experience_label");
   });
 
   it('keeps full rows when fields is absent or empty (the edit form relies on them)', async () => {

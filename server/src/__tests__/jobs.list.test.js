@@ -48,15 +48,20 @@ describe('GET /api/jobs list pagination', () => {
 
 // ADR-065 card mode: ?fields=card swaps the page select for the explicit card
 // columns. The mocked pool cannot execute SQL, so the column set is pinned two
-// ways: the exported contract string and the generated select list.
+// ways: the exported contract string and the generated select list. Card rows
+// also carry experience_label (the SQL-computed Experience: line) so JobCard
+// keeps its badge without the requirements blob.
 const CARD_COLS = 'j.id, j.title, j.field, j.office, j.skills, j.tags, j.location, j.employment_type, j.work_arrangement, j.salary_min, j.salary_max, j.vacancies, j.deadline, j.created_at, j.status, j.company_id';
-const CARD_KEYS = CARD_COLS.split(', ').map((c) => c.replace('j.', ''));
-const cardJob = (id = 'j1') => ({
+const EXPERIENCE_LABEL_COL = "substring(j.requirements from '(?n)^[[:space:]]*Experience:[[:space:]]*(.*)') as experience_label";
+const CARD_KEYS = [...CARD_COLS.split(', ').map((c) => c.replace('j.', '')), 'experience_label'];
+const cardJob = (id = 'j1', extra = {}) => ({
   id, title: 'Dev', field: 'IT', office: 'Main', skills: [], tags: [],
   location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
   work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000,
   vacancies: 1, deadline: null, created_at: '2026-01-01T00:00:00.000Z',
   status: 'published', company_id: EMPLOYER, company_name: 'Acme', logo_path: null,
+  experience_label: null,
+  ...extra,
 });
 
 describe('GET /api/jobs card mode (ADR-065)', () => {
@@ -66,17 +71,31 @@ describe('GET /api/jobs card mode (ADR-065)', () => {
 
     const res = await request(app).get('/api/jobs?fields=card');
     expect(res.status).toBe(200);
-    expect(JOB_CARD_COLS).toBe(CARD_COLS);
+    expect(JOB_CARD_COLS).toBe(`${CARD_COLS}, ${EXPERIENCE_LABEL_COL}`);
     const page = callsOf(/^select j\.id, j\.title/)[0];
-    expect(page.sql).toContain(`select ${CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at`);
+    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at`);
     expect(page.sql).not.toMatch(/j\.\*/);
-    expect(page.sql).not.toMatch(/j\.(description|requirements|benefits|instructions)\b/);
+    // requirements is only read by experience_label — never selected as a column.
+    expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
+    expect(page.sql).not.toContain(', j.requirements');
     const row = res.body.jobs[0];
     expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
     expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
     for (const excluded of ['description', 'requirements', 'benefits', 'instructions']) {
       expect(row).not.toHaveProperty(excluded);
     }
+  });
+
+  it('carries experience_label, null when the posting has no Experience: line', async () => {
+    on(/select count\(\*\)::int/, () => ({ rows: [{ c: 2 }] }));
+    on((sql) => /^select j\.id, j\.title/.test(sql), () => ({
+      rows: [cardJob('j1', { experience_label: '2 years' }), cardJob('j2', { experience_label: null })],
+    }));
+
+    const res = await request(app).get('/api/jobs?fields=card');
+    expect(res.status).toBe(200);
+    expect(res.body.jobs.map((j) => j.experience_label)).toEqual(['2 years', null]);
+    expect(callsOf(/^select j\.id, j\.title/)[0].sql).toContain(EXPERIENCE_LABEL_COL);
   });
 
   it('rejects any other non-empty fields value', async () => {

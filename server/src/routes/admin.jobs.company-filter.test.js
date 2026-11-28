@@ -100,12 +100,14 @@ describe('GET /admin/jobs company filter', () => {
 // review dialog opens. The employer embed is the ledger's accreditation source
 // and must survive byte-identical. The mocked pool cannot execute SQL, so the
 // contract is pinned structurally: select list, excluded text columns, embed.
-const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.replace('j.', ''));
+// 'j.id' → 'id'; the experience_label expression → its alias.
+const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.split(' as ').pop().replace('j.', ''));
 const cardRow = () => ({
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Encoder', field: 'IT', office: 'Main',
   skills: [], tags: [], location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
   work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000, vacancies: 1, deadline: null,
   created_at: '2026-01-01T00:00:00.000Z', status: 'pending', company_id: COMPANY,
+  experience_label: '2 years',
   employers: { id: COMPANY, company_name: 'Acme', accreditation_status: 'approved' },
 });
 
@@ -119,6 +121,7 @@ describe('GET /admin/jobs card rows (ADR-065)', () => {
     const row = (await r.json()).data[0];
 
     for (const key of CARD_KEYS) expect(row).toHaveProperty(key);
+    expect(row.experience_label).toBe('2 years');
     for (const key of ['description', 'requirements', 'benefits', 'instructions', 'remarks', 'updated_at']) {
       expect(row).not.toHaveProperty(key);
     }

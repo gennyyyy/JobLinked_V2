@@ -24,7 +24,8 @@ const cardJob = (id = uuid(1)) => ({
   location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
   work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000,
   vacancies: 1, deadline: null, created_at: '2026-01-01T00:00:00.000Z',
-  status: 'published', company_id: EMPLOYER, requirements: 'Experience: 2 years\nDegree', company_name: 'Acme', logo_path: null,
+  status: 'published', company_id: EMPLOYER, requirements: 'Experience: 2 years\nDegree',
+  experience_label: '2 years', company_name: 'Acme', logo_path: null,
 });
 const stubRows = (rows) => on(BY_IDS_SQL, () => ({ rows }));
 
@@ -41,6 +42,7 @@ describe('POST /api/jobs/by-ids (ADR-065)', () => {
 
     const row = res.body.jobs[0];
     expect(row.requirements).toContain('Experience: 2 years');
+    expect(row.experience_label).toBe('2 years');
     expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
     expect(row).not.toHaveProperty('description');
   });

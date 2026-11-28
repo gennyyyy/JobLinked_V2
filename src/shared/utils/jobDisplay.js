@@ -28,7 +28,10 @@ export const jobType = (job) => job.employment_type || 'Full-time'
 const EXPERIENCE_LINE = /^\s*Experience:\s*(.*)$/im
 // Work arrangement is its own fact, never an experience badge: it used to leak
 // into the card's tag row as "On-site"/"Hybrid".
-export const experienceLabel = (job) => (String(job.requirements || '').match(EXPERIENCE_LINE)?.[1] || '').trim()
+// Card rows carry experience_label (the server's parsed Experience: line);
+// full rows (job detail, seeker dashboard) still carry requirements, so keep
+// the local parse as the fallback.
+export const experienceLabel = (job) => (job?.experience_label ?? String(job?.requirements || '').match(EXPERIENCE_LINE)?.[1] ?? '').trim()
 
 // Bucket the recorded years into the reference's experience-level filter.
 export function experienceLevel(job) {
