@@ -1,0 +1,32 @@
+# ADR-065: Server-filtered, card-slim job lists
+
+**Status:** Accepted
+**Date:** 2026-11-29
+
+## Context
+
+Every jobs-list screen (public bulletin, Browse Jobs, seeker Browse, Saved jobs — all four funnel through `src/shared/components/JobsBrowser.jsx`) loads the **entire published job set** on mount: a serial `for` loop pages through `GET /jobs` up to 30 requests × 100 rows, awaiting each round trip before the next. Every page request also runs a server-side `count(*)`, so one screen fires up to ~60 SQL queries and stacks up to 30 network RTTs before rendering anything.
+
+The payload is the second cost: the list endpoint returns `j.*`, including the full `description`, `requirements`, `benefits`, and `instructions` text blobs, while `JobCard` renders none of them — most bytes sent are bytes discarded. Filters, sorting, and AI-match candidate selection all run client-side over the fully-loaded set, so none of the existing server-side filter capability (`search`, `location`, `employmentType`, `salary`, `skills`) is used.
+
+Postgres is not the bottleneck: `job_vacancies` already carries `status, created_at`, `deadline`, trigram (title/description/location), and skills GIN indexes.
+
+## Decision
+
+1. **Server-filtered pagination replaces the client-side load-all.** `JobsBrowser` makes one request per view in browse mode, mapping every filter to an existing (or newly added) query param. The 30-page loop, its redundant per-page counts, and the client-side filter stack are deleted.
+2. **Card-slim rows are an additive opt-in, not a breaking change.** `GET /jobs` and `GET /employers/:id/jobs` accept `fields=card`, which selects only the columns list cards render. Full rows remain the default and stay available to consumers that need them (employer edit form, seeker dashboard relevance scoring, job detail). `POST /jobs/by-ids` serves Saved jobs with card columns plus `requirements`, so the saved-mode experience filter keeps working on a bounded payload.
+3. **Filters move server-side with matching semantics.** `search` extends to cover `company_name` (superset of the old client title+company match); `location` becomes an exact first-comma-part barangay match (identical to the client's current behavior; no existing API caller passes `location`); a new `experience` filter mirrors the client's `Experience:`-line bucketing; `salaryMin`/`salaryMax` implement the client's salary-overlap rule. Anything without a server equivalent stays client-side (nothing remains in browse mode).
+4. **AI matching ranks the current filtered page.** The match endpoint keeps its id-list contract; the client now sends the ids it holds (the visible page) instead of the whole loaded set.
+5. **Surfaces that need full text keep full text — deliberately.** The employer `JobPosts` list stays on full rows because it doubles as the edit-form data source; instead the list drops to card rows and the edit dialog fetches the full row via `GET /jobs/:id` on open. The admin ledger does the same for its review dialog. The seeker Dashboard stays on full rows entirely: its client-side relevance scoring consumes `description`/`requirements`, it already makes a single request, and porting that scoring server-side is out of scope.
+6. **Facet options stop depending on the loaded set.** Field options come from the existing `GET /reference/job_field` (page-cached client-side); employment types come from one shared constant replacing the two inline copies. The experience buckets stay a client constant, byte-identical to the server's accepted values.
+
+The experience filter is implemented as a SQL expression over the `Experience:` line of `requirements` — no schema change, correct against all existing rows. **ponytail:** regex-on-text is the ceiling; if a future filter needs the bucket indexed or the convention drifts, the upgrade path is a write-time `experience_level` column plus backfill migration.
+
+## Consequences
+
+- One list screen is 1–2 network requests with card-sized rows; time-to-content no longer grows with the total number of published jobs.
+- List responses get smaller as data grows (card columns are fixed-width-ish), instead of larger.
+- Saved jobs that expired since saving still vanish (published + unexpired visibility, unchanged from today).
+- `GET /jobs` search now matches `description` and `company_name` in addition to `title` — a deliberate superset of the old client-side match.
+- Consumers relying on undocumented list payload shape are unaffected: `fields=card` is opt-in and the default response is unchanged (Hyrum's law honored by construction).
+- Admin review and employer edit dialogs pay one extra `GET /jobs/:id` per open in exchange for list payloads that stop shipping megabytes of unused text.
