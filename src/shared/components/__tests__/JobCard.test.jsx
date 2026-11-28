@@ -159,3 +159,15 @@ describe('JobCard company logo', () => {
     expect(within(card).getByText('S')).toBeInTheDocument()
   })
 })
+
+describe('JobCard company name', () => {
+  it('truncates a long company name and exposes the full name as a title', () => {
+    const card = renderCard({
+      employers: { company_name: 'metro printing press mahabang parang', accreditation_status: 'approved' },
+    })
+
+    const company = within(card).getByText('Metro Printing Press Mahabang Parang')
+    expect(company).toHaveClass('truncate')
+    expect(company).toHaveAttribute('title', 'Metro Printing Press Mahabang Parang')
+  })
+})

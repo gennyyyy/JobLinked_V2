@@ -96,7 +96,7 @@ export function Notice({ title = "Information", children, warning = false, }) {
     </Alert>);
 }
 export function EmptyState({ title = "No results found", description = "Try another search or adjust your filters.", href, label = "Browse jobs", action, className, }) {
-    return (<Empty className={cn("min-h-56 rounded-xl border bg-card", className)}>
+    return (<Empty className={cn("min-h-56 rounded-xl border bg-card shadow-sm", className)}>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Search />

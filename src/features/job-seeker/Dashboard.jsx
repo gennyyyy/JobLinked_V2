@@ -169,7 +169,7 @@ export default function Dashboard() {
                       <div className="mb-4 flex items-start gap-3">
                         <CompanyMark initials={String(company).charAt(0).toUpperCase()} />
                         <div className="min-w-0 flex-1 pt-0.5">
-                          <p className="truncate text-xs font-medium text-muted-foreground">{titleCase(company)}</p>
+                          <p className="truncate text-xs font-medium text-muted-foreground" title={titleCase(company)}>{titleCase(company)}</p>
                           <span className="mt-1 flex items-center gap-1 text-micro text-teal"><Check className="size-3" />Verified employer</span>
                         </div>
                         <button

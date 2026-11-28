@@ -32,7 +32,7 @@ export default function JobCard({ job, href, matchReason, saved = false, canSave
         <div className="mb-4 flex items-start gap-3">
           <CompanyMark initials={companyInitial(job)} src={employerLogoUrl(job.employers)} />
           <div className="min-w-0 flex-1 pt-0.5">
-            <p className="truncate text-xs font-medium text-muted-foreground">{companyName(job)}</p>
+            <p className="truncate text-xs font-medium text-muted-foreground" title={companyName(job)}>{companyName(job)}</p>
             {job.employers?.accreditation_status === 'approved' && (
               <span className="mt-1 flex items-center gap-1 text-micro text-teal"><Check className="size-3" />Verified employer</span>
             )}
