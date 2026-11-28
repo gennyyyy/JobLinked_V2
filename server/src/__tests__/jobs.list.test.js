@@ -199,6 +199,44 @@ describe('GET /api/jobs salary overlap filter (ADR-065)', () => {
   });
 });
 
+// ADR-065 follow-up: JobsBrowser sends field: filters.field (a job_field
+// reference value); the route must turn it into an exact predicate. No
+// vocabulary guard — job_field values live in dynamic reference data, so an
+// unknown value is simply zero rows. The mocked pool cannot execute SQL, so the
+// stub applies the predicate the route emitted, slot index and all, to two
+// seeded rows: a route that drops q.field returns both and fails.
+describe('GET /api/jobs field filter (ADR-065)', () => {
+  const FIELD_ROWS = [cardJob('j1', { field: 'IT' }), cardJob('j2', { field: 'Construction' })];
+  const fieldQuery = (params, sql) => {
+    const m = /j\.field = \$(\d+)/.exec(sql);
+    return { rows: m ? FIELD_ROWS.filter((r) => r.field === params[Number(m[1]) - 1]) : FIELD_ROWS };
+  };
+
+  it('field filter returns only the matching field', async () => {
+    on(/select count\(\*\)::int/, (params, sql) => ({ rows: [{ c: fieldQuery(params, sql).rows.length }] }));
+    on((sql) => /^select j\./.test(sql), fieldQuery);
+
+    const res = await request(app).get('/api/jobs').query({ field: 'IT' });
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.jobs.map((j) => j.id)).toEqual(['j1']);
+    const page = callsOf(/^select j\.\*/)[0];
+    expect(page.sql).toContain('j.field = $2'); // status is $1
+    expect(page.params[1]).toBe('IT');
+    // The count shares the where clause, so total agrees with the page.
+    expect(callsOf(/select count\(\*\)::int/)[0].params[1]).toBe('IT');
+
+    // Combined with card mode the predicate survives the column swap.
+    const card = await request(app).get('/api/jobs').query({ field: 'IT', fields: 'card' });
+    expect(card.status).toBe(200);
+    expect(card.body.jobs.map((j) => j.id)).toEqual(['j1']);
+    const cardPage = callsOf(/^select j\.id, j\.title/)[0];
+    expect(cardPage.sql).toContain(`select ${JOB_CARD_COLS}`);
+    expect(cardPage.sql).toContain('j.field = $2');
+    expect(card.body.jobs[0]).not.toHaveProperty('description');
+  });
+});
+
 describe('GET /api/jobs search and location semantics (ADR-065)', () => {
   it('search matches title, description and company_name', async () => {
     on(/select count\(\*\)::int/, () => ({ rows: [{ c: 1 }] }));

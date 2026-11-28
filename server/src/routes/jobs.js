@@ -144,6 +144,12 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   // ADR-065: exact barangay match on the first comma-part (the client only ever
   // passes a barangay, e.g. 'Guyong' must not match 'Guyong Norte').
   if (q.location) { vals.push(String(q.location)); where.push(`lower(btrim(split_part(j.location, ',', 1))) = lower($${vals.length})`); }
+  if (q.field) {
+    // ADR-065: exact job-field match. No vocabulary guard here — job_field
+    // values live in dynamic reference data, so an unknown value is zero rows.
+    vals.push(String(q.field));
+    where.push(`j.field = $${vals.length}`);
+  }
   if (q.employmentType) {
     if (!EMPLOYMENT_TYPES.includes(q.employmentType)) return err(res, 400, 'BAD_REQUEST', `employmentType must be one of ${EMPLOYMENT_TYPES.join(', ')}`);
     vals.push(q.employmentType); where.push(`j.employment_type = $${vals.length}`);
