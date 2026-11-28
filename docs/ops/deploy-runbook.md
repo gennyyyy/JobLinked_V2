@@ -291,7 +291,7 @@ change to backup tooling, and at least quarterly:
 5. Boot the API against the restored pair:
    `DATABASE_URL=…/joblinked_drill UPLOAD_DIR=/abs/uploads-drill PORT=4100 node server/src/index.js`.
 6. `curl http://127.0.0.1:4100/api/health?deep=true` → `{"ok":true,"db":"ok","auth":"ok"}`.
-7. Download one employer accreditation document through the API as its owner (`GET /api/files/documents/<file_path>` with the owner's bearer token): expect 200 and matching bytes. `UPLOAD_DIR` must be the untarred dir — if the file 404s, the uploads half of the backup is the broken half.
+7. Download one employer accreditation document through the API as its owner (`GET /api/files/<file_path>` with the owner's bearer token, where `<file_path>` is the verbatim `employer_documents.file_path` value — it already starts with `documents/`): expect 200 and matching bytes. `UPLOAD_DIR` must be the untarred dir. A 403 means the URL repeated the `documents/` bucket; a 404 means the uploads half of the backup is the broken half.
 8. Drop the scratch DB, stop the scratch API.
 
 **Drill result: PASSED 2026-11-09** (dev machine, PostgreSQL 18, backup taken by
