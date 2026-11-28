@@ -267,22 +267,12 @@ create table if not exists public.job_prohibited_flags (
 );
 
 -- ---------------------------------------------------------------------------
--- Resumes + applications
+-- Applications
 -- ---------------------------------------------------------------------------
-create table if not exists public.resumes (
-  id          uuid        primary key default gen_random_uuid(),
-  seeker_id   uuid        not null references public.job_seekers(id) on delete cascade,
-  file_path   text        not null,
-  file_name   text        not null,
-  is_active   boolean     not null default true,
-  uploaded_at timestamptz not null default now()
-);
-
 create table if not exists public.job_applications (
   id                     uuid               primary key default gen_random_uuid(),
   job_id                 uuid               not null references public.job_vacancies(id) on delete cascade,
   seeker_id              uuid               not null references public.job_seekers(id)  on delete cascade,
-  resume_id              uuid               references public.resumes(id) on delete set null,
   status                 application_status not null default 'Applied',
   employer_notes         text,
   interview_at           timestamptz,
@@ -395,7 +385,7 @@ create index if not exists notifications_user_idx on public.notifications(user_i
 -- ---------------------------------------------------------------------------
 -- Profile images (ADR-040): avatars and company logos as bytes. Kept out of
 -- the role tables so `select *` / to_jsonb profile paths never serialize image
--- data. Resumes and accreditation documents stay on disk (file_path columns).
+-- data. Accreditation documents stay on disk (file_path columns).
 -- ---------------------------------------------------------------------------
 create table if not exists public.profile_images (
   owner_id   uuid        not null,
@@ -407,7 +397,7 @@ create table if not exists public.profile_images (
 );
 
 comment on table public.profile_images is
-  'Profile pictures and company logos. Small images only (<= 2 MB); resumes/documents stay on disk (ADR-040).';
+  'Profile pictures and company logos. Small images only (<= 2 MB); documents stay on disk (ADR-040).';
 
 -- ---------------------------------------------------------------------------
 -- Audit log (API writes with the token user id, best-effort)
@@ -470,10 +460,7 @@ create index if not exists job_status_history_job_idx on public.job_status_histo
 create index if not exists job_prohibited_flags_job_resolved_idx on public.job_prohibited_flags(job_id, resolved_at desc);
 create unique index if not exists job_prohibited_flags_one_open_uidx on public.job_prohibited_flags(job_id) where resolved is null;
 create index if not exists application_status_history_app_idx on public.application_status_history(application_id);
-create index if not exists resumes_seeker_idx on public.resumes(seeker_id);
-create index if not exists resumes_path_idx on public.resumes(file_path);
-create unique index if not exists resumes_one_active_uidx on public.resumes(seeker_id) where is_active;
-create unique index if not exists resumes_one_per_seeker_uidx on public.resumes(seeker_id);create index if not exists education_seeker_idx on public.education(seeker_id);
+create index if not exists education_seeker_idx on public.education(seeker_id);
 create index if not exists work_experience_seeker_idx on public.work_experience(seeker_id);
 create index if not exists employment_history_seeker_idx on public.employment_history(seeker_id);
 create index if not exists employer_accreditations_company_idx on public.employer_accreditations(company_id);

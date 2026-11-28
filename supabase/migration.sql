@@ -445,39 +445,12 @@ create policy jobhist_insert on public.job_status_history for insert
   ));
 
 -- ---------------------------------------------------------------------------
--- Resumes + applications
+-- Applications
 -- ---------------------------------------------------------------------------
-create table if not exists public.resumes (
-  id          uuid        primary key default gen_random_uuid(),
-  seeker_id   uuid        not null references public.job_seekers(id) on delete cascade,
-  file_path   text        not null,
-  file_name   text        not null,
-  is_active   boolean     not null default true,
-  uploaded_at timestamptz not null default now()
-);
-
-alter table public.resumes enable row level security;
-drop policy if exists resumes_select on public.resumes;
-drop policy if exists resumes_write  on public.resumes;
-create policy resumes_select on public.resumes for select
-  using (
-    seeker_id = auth.uid()
-    or public.is_admin()
-    or exists (
-      select 1 from public.job_applications a
-      join public.job_vacancies j on j.id = a.job_id
-      where a.seeker_id = resumes.seeker_id and j.company_id = auth.uid()
-    )
-  );
-create policy resumes_write on public.resumes for all
-  using  (seeker_id = auth.uid())
-  with check (seeker_id = auth.uid());
-
 create table if not exists public.job_applications (
   id                     uuid               primary key default gen_random_uuid(),
   job_id                 uuid               not null references public.job_vacancies(id) on delete cascade,
   seeker_id              uuid               not null references public.job_seekers(id)  on delete cascade,
-  resume_id              uuid               references public.resumes(id) on delete set null,
   status                 application_status not null default 'Applied',
   employer_notes         text,
   interview_at           timestamptz,
@@ -898,32 +871,10 @@ create trigger trg_sync_accreditation_status
 -- ---------------------------------------------------------------------------
 -- Storage buckets
 -- ---------------------------------------------------------------------------
-insert into storage.buckets (id, name, public) values ('resumes',   'resumes',   false) on conflict (id) do nothing;
 insert into storage.buckets (id, name, public) values ('documents', 'documents', false) on conflict (id) do nothing;
 
-drop policy if exists resumes_owner_write  on storage.objects;
-drop policy if exists resumes_auth_read    on storage.objects;
 drop policy if exists documents_owner_write on storage.objects;
 drop policy if exists documents_auth_read  on storage.objects;
-
-create policy resumes_owner_write on storage.objects for all
-  using      (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text);
-
-create policy resumes_auth_read on storage.objects for select
-  using (
-    bucket_id = 'resumes'
-    and (
-      (storage.foldername(name))[1] = auth.uid()::text
-      or public.is_admin()
-      or exists (
-        select 1 from public.job_applications a
-        join public.job_vacancies j on j.id = a.job_id
-        where j.company_id = auth.uid()
-          and a.seeker_id::text = (storage.foldername(name))[1]
-      )
-    )
-  );
 
 create policy documents_owner_write on storage.objects for all
   using      (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text)

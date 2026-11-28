@@ -80,23 +80,6 @@ describe('integration slice — real Postgres', () => {
     expect(dup.status).toBe(409);
   });
 
-  // ADR-049: resumes(seeker_id) is unique — one resume per seeker, replaced in
-  // place (the row keeps its id, so past applications resolve to the new file).
-  d('one resume per seeker (unique seeker_id)', async () => {
-    await addSeeker(301, 'resumes@it.local');
-    await pool.query(`insert into resumes (seeker_id, file_path, file_name, is_active) values ($1, 'resumes/a.pdf', 'a.pdf', true)`, [id(301)]);
-    // Even an inactive row is rejected: the unique index is on seeker_id alone
-    // (ADR-049 replaced the old partial `where is_active` index).
-    await expect(pool.query(
-      `insert into resumes (seeker_id, file_path, file_name, is_active) values ($1, 'resumes/b.pdf', 'b.pdf', false)`, [id(301)]))
-      .rejects.toMatchObject({ code: '23505', constraint: 'resumes_one_per_seeker_uidx' });
-
-    const { rows: [kept] } = await pool.query('select id from resumes where seeker_id = $1', [id(301)]);
-    await pool.query(`update resumes set file_path = 'resumes/b.pdf', file_name = 'b.pdf', uploaded_at = now() where id = $1`, [kept.id]);
-    const { rows } = await pool.query('select id, file_name from resumes where seeker_id = $1', [id(301)]);
-    expect(rows).toEqual([{ id: kept.id, file_name: 'b.pdf' }]);
-  });
-
   // Phase 1, law 4 (schema.sql:431): one pending accreditation per company —
   // and the status trigger keeps employers.accreditation_status in sync.
   d('one pending accreditation per company; deciding it frees the next', async () => {
