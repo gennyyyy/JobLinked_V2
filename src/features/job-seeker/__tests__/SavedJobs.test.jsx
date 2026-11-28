@@ -10,9 +10,14 @@ vi.mock('@/shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1', role: 'job-seeker', skills: [] } }),
 }))
 
+// Saved ids are sanitized to UUID shape before the by-ids request, so fixtures
+// must use real UUIDs or the list renders empty.
+const JOB_A = '11111111-1111-4111-8111-111111111111'
+const JOB_B = '22222222-2222-4222-8222-222222222222'
+
 const JOBS = [
   {
-    id: 'j1',
+    id: JOB_A,
     title: 'Administrative Assistant',
     status: 'published',
     created_at: '2026-10-18T00:00:00.000Z',
@@ -23,7 +28,7 @@ const JOBS = [
     employers: { company_name: 'Northfield Business Solutions', accreditation_status: 'approved' },
   },
   {
-    id: 'j2',
+    id: JOB_B,
     title: 'Junior Web Developer',
     status: 'published',
     created_at: '2026-10-10T00:00:00.000Z',
@@ -47,7 +52,7 @@ describe('SavedJobs', () => {
   })
 
   it('lists only saved jobs and removes one in place', async () => {
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(['j1']))
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify([JOB_A]))
     renderSaved()
 
     expect(await screen.findByText('Administrative Assistant')).toBeInTheDocument()
