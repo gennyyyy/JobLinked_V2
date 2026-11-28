@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import JobPosts from '../JobPosts'
 import { getEmployer } from '../../../shared/services/auth'
-import { listEmployerJobs, createJob, updateJob } from '../../../shared/services/jobs'
+import { listEmployerJobs, createJob, updateJob, getJob } from '../../../shared/services/jobs'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
@@ -16,6 +16,7 @@ vi.mock('../../../shared/services/auth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listEmployerJobs: vi.fn(),
+  getJob: vi.fn(),
   createJob: vi.fn(),
   updateJob: vi.fn(),
   changeJobStatus: vi.fn(),
@@ -54,10 +55,13 @@ async function openCreateForm() {
 
 async function openEditForm(job) {
   listEmployerJobs.mockResolvedValue({ data: [job], total: 1, page: 1, pageSize: 25 })
+  // ADR-065: list rows are card-sized; the dialog reads the full row on open.
+  getJob.mockResolvedValue(job)
   renderJobPosts()
   fireEvent.click(await screen.findByRole('button', { name: `Actions for ${job.title}` }))
   await screen.findByRole('menu')
   fireEvent.click(screen.getByRole('menuitem', { name: 'Edit posting' }))
+  await screen.findByRole('heading', { name: /edit job vacancy/i })
 }
 
 async function fieldSelect() {

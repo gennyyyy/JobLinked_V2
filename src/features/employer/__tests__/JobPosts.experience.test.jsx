@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import JobPosts from '../JobPosts'
 import { getEmployer } from '../../../shared/services/auth'
-import { listEmployerJobs, createJob, updateJob } from '../../../shared/services/jobs'
+import { listEmployerJobs, createJob, updateJob, getJob } from '../../../shared/services/jobs'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
@@ -16,6 +16,7 @@ vi.mock('../../../shared/services/auth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listEmployerJobs: vi.fn(),
+  getJob: vi.fn(),
   createJob: vi.fn(),
   updateJob: vi.fn(),
   changeJobStatus: vi.fn(),
@@ -66,10 +67,13 @@ async function openCreateForm() {
 
 async function openEditForm(job = JOB) {
   listEmployerJobs.mockResolvedValue({ data: [job], total: [job].length, page: 1, pageSize: 25 })
+  // ADR-065: list rows are card-sized; the dialog reads the full row on open.
+  getJob.mockResolvedValue(job)
   renderJobPosts()
   fireEvent.click(await screen.findByRole('button', { name: `Actions for ${job.title}` }))
   await screen.findByRole('menu')
   fireEvent.click(screen.getByRole('menuitem', { name: 'Edit posting' }))
+  await screen.findByRole('heading', { name: /edit job vacancy/i })
 }
 
 // The create flow requires title, description, barangay location, and a field before it will save.
@@ -138,6 +142,24 @@ describe('JobPosts work experience select', () => {
 
     expect(experienceSelect()).toHaveValue('custom')
     expect(customInput()).toHaveValue(4)
+  })
+
+  it('populates the form from the full row fetched on open, not the card row', async () => {
+    // The list now returns card rows (no description/requirements); the dialog
+    // must be filled from getJob's full row.
+    const card = { id: 'job-1', title: 'Administrative Officer', location: 'Poblacion', employment_type: 'Full-time', status: 'published' }
+    listEmployerJobs.mockResolvedValue({ data: [card], total: 1, page: 1, pageSize: 25 })
+    getJob.mockResolvedValue(JOB)
+    renderJobPosts()
+
+    fireEvent.click(await screen.findByRole('button', { name: `Actions for ${card.title}` }))
+    await screen.findByRole('menu')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit posting' }))
+
+    await screen.findByRole('heading', { name: /edit job vacancy/i })
+    expect(getJob).toHaveBeenCalledWith('job-1')
+    expect(experienceSelect()).toHaveValue('2')
+    expect(screen.getByLabelText(/job description/i)).toHaveValue(JOB.description)
   })
 
   it('preselects a preset experience and does not duplicate the line', async () => {

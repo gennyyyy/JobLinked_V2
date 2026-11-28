@@ -16,6 +16,7 @@ vi.mock('../../../shared/services/auth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listEmployerJobs: vi.fn(),
+  getJob: vi.fn(),
   createJob: vi.fn(),
   updateJob: vi.fn(),
   changeJobStatus: vi.fn(),

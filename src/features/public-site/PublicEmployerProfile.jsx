@@ -30,7 +30,7 @@ export default function PublicEmployerProfile() {
   useEffect(() => {
     let active = true
     Promise.resolve().then(() => { if (active) { setLoading(true); setError('') } })
-    Promise.all([getEmployer(employerId), listEmployerJobs(employerId)])
+    Promise.all([getEmployer(employerId), listEmployerJobs(employerId, { fields: 'card' })])
       .then(([emp, jobsRes]) => {
         if (!active) return
         setEmployer(emp)

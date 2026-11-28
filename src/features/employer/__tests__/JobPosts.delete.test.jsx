@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import JobPosts from '../JobPosts'
 import { getEmployer } from '../../../shared/services/auth'
-import { listEmployerJobs, deleteJob } from '../../../shared/services/jobs'
+import { listEmployerJobs, getJob, deleteJob } from '../../../shared/services/jobs'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'employer-user-1' } }),
@@ -15,6 +15,7 @@ vi.mock('../../../shared/services/auth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listEmployerJobs: vi.fn(),
+  getJob: vi.fn(),
   createJob: vi.fn(),
   updateJob: vi.fn(),
   changeJobStatus: vi.fn(),
@@ -43,6 +44,8 @@ function job(overrides) {
 async function openDetails(posts) {
   getEmployer.mockResolvedValue(APPROVED_EMPLOYER)
   listEmployerJobs.mockResolvedValue({ data: posts, total: posts.length, page: 1, pageSize: 25 })
+  // ADR-065: the detail dialog re-reads the full row on open.
+  getJob.mockImplementation((id) => Promise.resolve(posts.find((p) => p.id === id)))
   deleteJob.mockResolvedValue({ deleted: true, applications: posts[0]?.applicant_count ?? 0 })
   render(
     <MemoryRouter>

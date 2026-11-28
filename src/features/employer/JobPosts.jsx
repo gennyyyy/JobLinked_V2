@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import useAuth from "../../shared/hooks/useAuth";
-import { listEmployerJobs, createJob, updateJob, changeJobStatus, deleteJob } from "../../shared/services/jobs";
+import { listEmployerJobs, getJob, createJob, updateJob, changeJobStatus, deleteJob } from "../../shared/services/jobs";
 import { getEmployer } from "../../shared/services/auth";
 import ConfirmationModal from "../../shared/components/ConfirmationModal";
 import Flash from "../../shared/components/Flash";
@@ -89,8 +89,9 @@ export default function JobPosts() {
           return;
         }
         // The { data, total, page, pageSize } envelope (M1) — one screen at a
-        // time, paged with the footer below.
-        const res = await listEmployerJobs(companyData.id, { page: 1, pageSize: 500, status: statusFilter });
+        // time, paged with the footer below. ADR-065: card rows, so the list
+        // stops shipping full-text columns only the dialogs read.
+        const res = await listEmployerJobs(companyData.id, { page: 1, pageSize: 500, status: statusFilter, fields: "card" });
         setJobs(res.data);
         setTotal(res.total);
         setPageSize(res.pageSize);
@@ -122,7 +123,7 @@ export default function JobPosts() {
   async function refreshJobs() {
     if (!company) return;
     try {
-      const res = await listEmployerJobs(company.id, { page: 1, pageSize: 500, status: statusFilter });
+      const res = await listEmployerJobs(company.id, { page: 1, pageSize: 500, status: statusFilter, fields: "card" });
       setJobs(res.data);
       setTotal(res.total);
       setPageSize(res.pageSize);
@@ -143,7 +144,24 @@ export default function JobPosts() {
     setShowForm(true);
   }
 
-  function handleOpenEdit(job) {
+  // ADR-065: the list now carries card rows only, so anything that shows or
+  // edits full text re-reads the row on open. A failed refresh must not block
+  // the dialog — fall back to the row already on screen and surface the error.
+  async function loadFullJob(post) {
+    try {
+      return { ...post, ...(await getJob(post.id)) };
+    } catch (err) {
+      setActionError(err.message || "Failed to load the full job posting");
+      return post;
+    }
+  }
+
+  async function handleOpenView(post) {
+    setViewingJob(await loadFullJob(post));
+  }
+
+  async function handleOpenEdit(post) {
+    const job = await loadFullJob(post);
     const next = {
       title: job.title || "",
       office: job.office || "",
@@ -327,8 +345,9 @@ export default function JobPosts() {
           const matchTitle = j.title?.toLowerCase().includes(q);
           const matchOffice = j.office?.toLowerCase().includes(q);
           const matchLocation = j.location?.toLowerCase().includes(q);
-          const matchDesc = j.description?.toLowerCase().includes(q);
-          return matchTitle || matchOffice || matchLocation || matchDesc;
+          // Card rows carry no description (ADR-065); full-text search over the
+          // list would need a server-side search param on the employer route.
+          return matchTitle || matchOffice || matchLocation;
         }
         return true;
       })
@@ -437,7 +456,7 @@ export default function JobPosts() {
               {filteredJobs.map((post) => (
                 <TableRow key={post.id}>
                   <TableCell>
-                    <button type="button" onClick={() => setViewingJob(post)} className="text-left font-medium text-navy hover:text-primary">
+                    <button type="button" onClick={() => handleOpenView(post)} className="text-left font-medium text-navy hover:text-primary">
                       {titleCase(post.title)}
                     </button>
                     <p className="mt-1 text-xs text-muted-foreground">
