@@ -6,6 +6,7 @@ import { askHelp } from '../../../shared/services/ai'
 vi.mock('../../../shared/services/ai', () => ({ askHelp: vi.fn() }))
 
 const INPUT = /message the help assistant/i
+const GREETING = /Hi! I'm the JobLinked Assistant/i
 
 async function open() {
   fireEvent.click(screen.getByRole('button', { name: 'Open help chat' }))
@@ -14,23 +15,34 @@ async function open() {
 
 async function ask(text) {
   fireEvent.change(screen.getByLabelText(INPUT), { target: { value: text } })
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
   await waitFor(() => expect(askHelp).toHaveBeenCalled())
 }
 
 describe('HelpChat', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('renders the Help button with the panel closed until clicked', async () => {
+  it('renders the launcher closed, then opens a non-modal assistant panel', async () => {
     render(<HelpChat />)
-    expect(screen.getByRole('button', { name: 'Open help chat' })).toBeInTheDocument()
+    const launcher = screen.getByRole('button', { name: 'Open help chat' })
+    expect(launcher).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(launcher).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    await open()
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    const dialog = await open()
+    expect(dialog).toHaveAccessibleName('JobLinked Assistant')
+    expect(dialog).not.toHaveAttribute('aria-modal')
+    expect(document.querySelector('.modal-overlay')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open help chat' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('sends a question and renders the reply', async () => {
+  it('greets with an assistant bubble when opened', async () => {
+    render(<HelpChat />)
+    await open()
+    expect(screen.getByText(GREETING)).toBeInTheDocument()
+  })
+
+  it('sends a question and renders the reply bubble', async () => {
     askHelp.mockResolvedValue({ reply: 'Apply from the Browse Jobs page.' })
     render(<HelpChat />)
     await open()
@@ -38,6 +50,7 @@ describe('HelpChat', () => {
 
     expect(askHelp).toHaveBeenCalledTimes(1)
     expect(askHelp).toHaveBeenCalledWith([{ role: 'user', content: 'How do I apply?' }])
+    expect(screen.getByText('How do I apply?')).toBeInTheDocument()
     expect(await screen.findByText('Apply from the Browse Jobs page.')).toBeInTheDocument()
   })
 
@@ -66,6 +79,12 @@ describe('HelpChat', () => {
 
     expect(await screen.findByText('Service unavailable')).toBeInTheDocument()
     expect(screen.getByText('How do I apply?')).toBeInTheDocument()
+  })
+
+  it('disables browser form-history autocomplete on the message input', async () => {
+    render(<HelpChat />)
+    await open()
+    expect(screen.getByLabelText(INPUT)).toHaveAttribute('autocomplete', 'off')
   })
 
   it('renders the AI privacy footer', async () => {
@@ -139,18 +158,35 @@ describe('HelpChat', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('traps Tab inside the panel and wraps at both edges', async () => {
+  it('closes on an outside click but stays open on a click inside', async () => {
     render(<HelpChat />)
     await open()
-    // Enable Send (disabled while the draft is empty) so it is focusable.
-    fireEvent.change(screen.getByLabelText('Message the help assistant'), { target: { value: 'hi' } })
-    const send = screen.getByRole('button', { name: 'Send' })
-    send.focus()
-    // Forward Tab from the last control wraps to the first (close button).
-    fireEvent.keyDown(send, { key: 'Tab' })
-    expect(screen.getByRole('button', { name: 'Close help chat' })).toHaveFocus()
-    // Shift+Tab from the first control wraps back to the last.
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Close help chat' }), { key: 'Tab', shiftKey: true })
-    expect(send).toHaveFocus()
+
+    fireEvent.click(screen.getByText(GREETING))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    fireEvent.click(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('does not lock body scroll while open', async () => {
+    render(<HelpChat />)
+    const before = document.body.style.overflow
+
+    await open()
+    expect(document.body.style.overflow).toBe(before)
+    expect(document.body).not.toHaveClass('overflow-hidden')
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.body.style.overflow).toBe(before)
+  })
+
+  it('moves focus to the input on open and back to the launcher on close', async () => {
+    render(<HelpChat />)
+    await open()
+    expect(screen.getByLabelText(INPUT)).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close help chat' }))
+    expect(screen.getByRole('button', { name: 'Open help chat' })).toHaveFocus()
   })
 })
