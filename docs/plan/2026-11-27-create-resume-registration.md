@@ -1,5 +1,7 @@
 # "Create a Resume" Registration Modal — Implementation Plan
 
+> **SUPERSEDED 2026-11-28 — DO NOT EXECUTE.** ADR-062 purges the resume subsystem and supersedes ADR-061. Any partially built renderer files (`server/src/routes/resumes.js`, `server/src/resumeDoc.js`) are orphaned WIP and must not be wired up.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace registration's "Autofill from resume" file picker with a "Create a Resume" button that opens a resume-builder modal; the built resume fills the registration form and downloads as PDF or DOCX.

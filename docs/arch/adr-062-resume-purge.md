@@ -4,6 +4,8 @@ Date: 2026-11-28
 Status: Accepted
 Supersedes: ADR-045 (resume autofill accuracy), ADR-049 (one resume per account), ADR-061 (registration create-resume)
 
+Numbering note: a separate ADR `adr-062-fixed-service-location.md` also carries number 062. Reference ADRs by title, not number, until one is renumbered (deferred post-presentation to avoid touching 9 code comments).
+
 ## Context
 
 Every fact an employer needs to evaluate a candidate — contact, barangay, employment

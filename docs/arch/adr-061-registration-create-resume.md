@@ -1,7 +1,7 @@
 # ADR-061: Registration "Create a Resume" builder replaces parse-based autofill
 
 Date: 2026-11-27
-Status: Accepted
+Status: Superseded by ADR-062 (resume purge, 2026-11-28) — do not build
 Related: ADR-045 (resume autofill accuracy), ADR-049 (one resume per account), ADR-038 (request admission)
 
 ## Context

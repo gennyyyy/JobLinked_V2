@@ -3,6 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 
+**Numbering note:** this ADR shares number 062 with `adr-062-resume-purge.md`. Reference ADRs by title, not number, until one is renumbered (deferred post-presentation to avoid touching 9 code comments).
+
 ## Context
 
 The product scope changed: this portal is exclusive to Santa Maria, Bulacan.
