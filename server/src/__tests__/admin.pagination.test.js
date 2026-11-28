@@ -72,7 +72,7 @@ describe('C2 — admin list endpoints are paginated', () => {
       data: [{ id: 'j1', title: 'Dev', employers: { id: EMPLOYER, company_name: 'Acme' } }],
       total: 4, page: 1, pageSize: 25,
     });
-    expect(callsOf(/as employers/)[0].sql).toMatch(/order by j\.created_at desc limit \$\d+ offset \$\d+/);
+    expect(callsOf(/as employers/)[0].sql).toMatch(/order by j\.created_at desc,\s*j\.id desc limit \$\d+ offset \$\d+/);
   });
 
   it('GET /admin/applications returns the envelope with seeker/job embeds', async () => {
@@ -160,7 +160,7 @@ describe('M1 — GET /employers/:employerId/jobs is paginated', () => {
       employers: { id: EMPLOYER, company_name: 'Acme', logo_path: null },
     }]);
     const list = callsOf(/applicant_count/)[0];
-    expect(list.sql).toMatch(/order by j\.created_at desc limit \$\d+ offset \$\d+/);
+    expect(list.sql).toMatch(/order by j\.created_at desc,\s*j\.id desc limit \$\d+ offset \$\d+/);
     expect(list.params).toEqual([EMPLOYER, 25, 0]);
   });
 
