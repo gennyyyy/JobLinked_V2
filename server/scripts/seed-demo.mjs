@@ -7,14 +7,15 @@
 //   node scripts/seed-demo.mjs --purge-only --yes
 //
 // Keep-set (non-negotiable): every public.super_admins id, every auth."user"
-// with emailVerified = true that is NOT on @demo.joblinked.test, and
-// jarvit@email.com. Demo accounts are @demo.joblinked.test, which is also the
-// purge marker. Shared password: Demo1234! (one bcrypt(10) hash per run).
+// with emailVerified = true that is NOT on a reserved test domain
+// (@demo.joblinked.test, @joblinked.test, @joblinked.site, @joblinked-spike.test),
+// and jarvit@email.com. Demo accounts are @demo.joblinked.test, which is also
+// the purge marker. Shared password: Demo1234! (one bcrypt(10) hash per run).
 //
 // Approved amendment (2026-11-28, operator): the auth migration marked the
 // 152 @joblinked-spike.test load-test identities and the @joblinked.test smoke
 // accounts verified, so the literal rule 2 would keep them and the purge would
-// delete nothing. Those two reserved test domains are excluded from rule 2;
+// delete nothing. Those reserved test domains are excluded from rule 2;
 // super-admins (including smoke.admin / bench.admin) are still kept by rule 1,
 // and jarvit@email.com by rule 3.
 //
@@ -197,16 +198,23 @@ const INDUSTRY_FIELD = {
 
 const BENEFITS = ['Health insurance', 'Paid leave', '13th month pay', 'Training provided', 'Meal allowance', 'Transportation allowance', 'Performance bonus', 'Career growth opportunities'];
 
-// Presentation accounts: one per role, on the reserved @joblinked.test domain.
+// Presentation accounts: one per role, on the reserved @joblinked.site domain.
 // They sit outside the @demo.joblinked.test marker so the bulk verification
-// totals below are unchanged. The purge recreates @joblinked.test accounts
-// EXCEPT super-admins (KEEP_SQL rule 1), so seedPresentationAccounts() deletes
-// its own three emails before inserting — a re-run never collides.
-const PRESENTATION_DOMAIN = '@joblinked.test';
+// totals below are unchanged. Rule 2 recreates @joblinked.site accounts, but
+// rule 1 still keeps every super_admins id, so seedPresentationAccounts()
+// deletes its own three emails before inserting — a re-run never collides.
+const PRESENTATION_DOMAIN = '@joblinked.site';
 const PRESENTATION_EMAILS = [
   `superadmin${PRESENTATION_DOMAIN}`,
-  `hr${PRESENTATION_DOMAIN}`,
+  `employer${PRESENTATION_DOMAIN}`,
   `juan.delacruz${PRESENTATION_DOMAIN}`,
+];
+// First-cut identities on @joblinked.test. Deleted on every run: rule 1 keeps
+// every super_admins id, so the retired super-admin would otherwise linger.
+const RETIRED_PRESENTATION_EMAILS = [
+  'superadmin@joblinked.test',
+  'hr@joblinked.test',
+  'juan.delacruz@joblinked.test',
 ];
 
 // 10 published IT posts for TechBridge IT Solutions. Skills are canonical
@@ -330,6 +338,7 @@ const KEEP_SQL = `(
   select id from auth."user"
    where "emailVerified" = true
      and email not ilike '%${DEMO_DOMAIN}'
+     and email not ilike '%@joblinked.site'
      and email not ilike '%@joblinked-spike.test'
      and email not ilike '%@joblinked.test'
   union
@@ -456,7 +465,7 @@ function printKeep(keep) {
   }
   const demoKept = [...keep.authRows, ...keep.adminOnly].filter((r) => String(r.email || '').endsWith(DEMO_DOMAIN));
   if (demoKept.length) console.log(`  WARNING: ${demoKept.length} demo-domain row(s) in keep set`);
-  const testDomainKept = keep.authRows.filter((r) => /@(joblinked-spike|joblinked)\.test$/i.test(String(r.email || '')));
+  const testDomainKept = keep.authRows.filter((r) => /@(joblinked-spike|joblinked)\.(test|site)$/i.test(String(r.email || '')));
   if (testDomainKept.length) {
     console.log(`  NOTE: ${testDomainKept.length} reserved test-domain account(s) kept by the super-admin rule`);
   }
@@ -1008,14 +1017,15 @@ async function ensureJarvit(client, sink, hash) {
 }
 
 async function seedPresentationAccounts(client, sink, hash, decidedBy) {
-  // The purge recreates @joblinked.test accounts except super-admins (KEEP_SQL
-  // rule 1), so a re-run would collide on the presentation super-admin. Drop
-  // our own three emails first; cascades take the employer's jobs and the
-  // seeker's education/work history with them.
-  await client.query('delete from public.employers where email = any($1::text[])', [PRESENTATION_EMAILS]);
-  await client.query('delete from public.job_seekers where email = any($1::text[])', [PRESENTATION_EMAILS]);
-  await client.query('delete from public.super_admins where email = any($1::text[])', [PRESENTATION_EMAILS]);
-  await client.query('delete from auth."user" where lower(email) = any($1::text[])', [PRESENTATION_EMAILS]);
+  // Rule 1 keeps every super_admins id (even on a reserved domain), so a re-run
+  // would collide on the presentation super-admin. Drop the current and retired
+  // emails first; cascades take the employer's jobs and the seeker's
+  // education/work history with them.
+  const emails = [...PRESENTATION_EMAILS, ...RETIRED_PRESENTATION_EMAILS];
+  await client.query('delete from public.employers where email = any($1::text[])', [emails]);
+  await client.query('delete from public.job_seekers where email = any($1::text[])', [emails]);
+  await client.query('delete from public.super_admins where email = any($1::text[])', [emails]);
+  await client.query('delete from auth."user" where lower(email) = any($1::text[])', [emails]);
 
   // 1. Super admin — auth role must be super-admin: auth.js only grants the
   // super_admins row when the provider-side role agrees (ADR-056 decision 7).
@@ -1384,13 +1394,14 @@ async function verifyPresentation(client) {
       (select count(*)::int from public.education ed join public.job_seekers s on s.id = ed.seeker_id
         where s.email = $3) as seeker_education,
       (select count(*)::int from public.work_experience w join public.job_seekers s on s.id = w.seeker_id
-        where s.email = $3) as seeker_experience
-  `, [adminEmail, employerEmail, seekerEmail]);
+        where s.email = $3) as seeker_experience,
+      (select count(*)::int from auth."user" where lower(email) = any($4::text[])) as retired
+  `, [adminEmail, employerEmail, seekerEmail, RETIRED_PRESENTATION_EMAILS]);
 
-  console.log('\n== Presentation accounts (@joblinked.test) ==');
+  console.log('\n== Presentation accounts (@joblinked.site) ==');
   console.log(`  super-admin ${adminEmail}  auth role ok ${p.admin_auth}  profile row ${p.admin_row}`);
   console.log(`  employer ${employerEmail}  accredited ${p.employer}  published IT jobs ${p.jobs}  chain missing ${p.jobs_without_chain}  skills outside vocabulary ${p.off_vocab_skills}`);
-  console.log(`  seeker ${seekerEmail}  100% complete ${p.seeker_complete}  education ${p.seeker_education}  work experience ${p.seeker_experience}`);
+  console.log(`  seeker ${seekerEmail}  100% complete ${p.seeker_complete}  education ${p.seeker_education}  work experience ${p.seeker_experience}  retired @joblinked.test rows ${p.retired}`);
   assert.equal(p.admin_auth, 1, 'presentation super-admin auth role');
   assert.equal(p.admin_row, 1, 'presentation super-admin profile row');
   assert.equal(p.employer, 1, 'presentation employer accredited');
@@ -1400,6 +1411,7 @@ async function verifyPresentation(client) {
   assert.equal(p.seeker_complete, 1, 'presentation seeker below 100% profile completion');
   assert.equal(p.seeker_education, 1, 'presentation seeker education');
   assert.equal(p.seeker_experience, 1, 'presentation seeker work experience');
+  assert.equal(p.retired, 0, 'retired @joblinked.test presentation rows still present');
 }
 
 // ---------------------------------------------------------------------------
