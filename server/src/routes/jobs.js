@@ -204,6 +204,27 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   res.json({ jobs, total, page: safePage, pageSize: safeSize });
 }));
 
+// ADR-065: Saved jobs sends its id list here — one bounded query instead of the
+// client's load-everything loop. Card rows plus requirements so saved-mode's
+// experience filter keeps working on the bounded payload. Public data: no auth,
+// same visibility as GET /jobs for anonymous callers.
+router.post('/jobs/by-ids', ah(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids)) return err(res, 400, 'BAD_REQUEST', 'ids must be an array');
+  if (ids.length > 500) return err(res, 400, 'BAD_REQUEST', 'ids must contain at most 500 entries');
+  if (!ids.every(isUuid)) return err(res, 400, 'BAD_REQUEST', 'ids must be UUIDs');
+  const unique = [...new Set(ids)];
+  if (!unique.length) return res.json({ jobs: [] });
+  const { rows } = await pool.query(
+    `select ${JOB_CARD_COLS}, j.requirements, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+     left join employers e on e.id = j.company_id
+     left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
+     where j.id = any($1::uuid[]) and j.status = 'published'
+       and (j.deadline is null or j.deadline >= current_date)
+     order by j.created_at desc, j.id desc`, [unique]);
+  res.json({ jobs: rows.map(embed) });
+}));
+
 router.get('/jobs/fee-filter/terms', auth, requireRole('employer', 'super-admin'), ah(async (_req, res) => {
   res.json({ block: FEE_BLOCK_TERMS, hold: FEE_HOLD_TERMS });
 }));
