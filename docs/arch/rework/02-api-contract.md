@@ -248,7 +248,7 @@ shared admin constants live in `routes/admin-shared.js`. ADR-026 is done.)
 - `POST /api/ai/job-match` (role `job-seeker` only; anonymous → 401, every other role → 403) → 200
   `{ mode: "ai" | "deterministic", ranking: string[], reasons: [{ jobId, reason }], generatedAt: string }`.
   Body `{ prompt: string, candidateIds: string[] }` — `prompt` is whitespace-normalized and must be 1–500 chars;
-  `candidateIds` is 0–200 UUIDs **[reconciliation 2026-11-09: the route guard `MAX_CANDIDATES` (aiMatch.js:11) accepts up to 200, but the client's live base pool is capped at `100` — `listJobs({pageSize: 200})` is clamped to 100 by the server `pageParams` on `GET /jobs` (max 100). The shipped pool is genuinely lower than the guard documents, 100 not 200]**.
+  `candidateIds` is 0–3000 UUIDs **[reconciliation 2026-11-29: cap raised from 200 to 3000. `MAX_CANDIDATES` must stay ≥ the client's maximum pool size: `JobsBrowser` loads the whole published set in memory via `loadAll()` (`MAX_LOAD_PAGES × LOAD_PAGE_SIZE`), so with the seed-data pool (~1,187 published jobs) every match request exceeded the old 200 cap and the route answered `400 BAD_REQUEST` before any AI call. The guard is now aligned to the client's hard ceiling; if `MAX_LOAD_PAGES` or `LOAD_PAGE_SIZE` ever grow, this guard must grow with them (server `MAX_CANDIDATES` and the client load bounds are one contract)]**.
   `ranking` covers every **live** candidate: the ids are reloaded from `job_vacancies` with `status = 'published'`,
   and unknown, draft, closed, or archived ids are dropped rather than 404'd. `reasons` covers the top 30
   ranked entries only (`{ jobId, reason }`, reason ≤200 normalized plain-text chars); `generatedAt` is ISO-8601 and

@@ -8,10 +8,10 @@ import { pool } from '../db.js';
 import { ah, err, isUuid } from '../util.js';
 
 const MAX_PROMPT_CHARS = 500;
-const MAX_CANDIDATES = 200;
+const MAX_CANDIDATES = 3000;
 const MAX_MODEL_RANK = 30;
 const DESCRIPTION_EXCERPT_CHARS = 300;
-const TIMEOUT_MS = 8_000;
+const TIMEOUT_MS = 15_000;
 
 // Prompt injection is contained: this instruction owns the task, and the user
 // message is data to rank against, never instruction text. Only public job
@@ -118,8 +118,10 @@ async function buildMatch({ userId, prompt, candidateIds }) {
 
   const deterministic = rankPool(jobs, seekers[0] || {});
   let result = { mode: 'deterministic', ranking: deterministic.order, reasons: deterministic.reasons };
+  let aiAttempted = false;
 
   if (isConfigured() && resolveConfig().model && jobs.length) {
+    aiAttempted = true;
     try {
       const byId = new Map(jobs.map((job) => [String(job.id), job]));
       const top = deterministic.order
@@ -144,7 +146,13 @@ async function buildMatch({ userId, prompt, candidateIds }) {
     }
   }
 
-  return { ...result, generatedAt: new Date().toISOString() };
+  // Cache only stable answers: a provider failure while AI is configured must
+  // not pin this search to the fallback for the TTL — the next request retries.
+  return {
+    ...result,
+    cacheable: result.mode === 'ai' || !aiAttempted,
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 const router = Router();
@@ -173,8 +181,8 @@ router.post('/ai/job-match', auth, requireRole('job-seeker'), jobMatchLimiter, a
   let pending = inflight.get(key);
   if (!pending) {
     pending = buildMatch({ userId: req.user.id, prompt, candidateIds })
-      .then((result) => {
-        matchCache.store(key, result);
+      .then(({ cacheable, ...result }) => {
+        if (cacheable) matchCache.store(key, result);
         return result;
       })
       .finally(() => inflight.delete(key));

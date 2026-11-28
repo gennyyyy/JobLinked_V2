@@ -84,7 +84,9 @@ const remaining = (response) => {
 
 beforeAll(async () => {
   const app = express();
-  app.use(express.json());
+  // Same 1mb limit as app.js: a full-pool candidate list (~114kb) must reach
+  // the route's own validation instead of dying in the parser with a 413.
+  app.use(express.json({ limit: '1mb' }));
   app.use('/api', aiMatchRoutes);
   await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
   base = `http://127.0.0.1:${server.address().port}/api`;
@@ -143,11 +145,36 @@ describe('POST /api/ai/job-match', () => {
     'whitespace-only prompt': { prompt: ' \n\t ', candidateIds: [uuid(1)] },
     'normalized prompt over 500 chars': { prompt: ` ${'x'.repeat(501)} `, candidateIds: [uuid(1)] },
     'candidateIds not an array': { prompt: 'welder', candidateIds: uuid(1) },
-    'more than 200 candidateIds': { prompt: 'welder', candidateIds: Array.from({ length: 201 }, (_, i) => uuid(i + 1)) },
     'non-uuid candidate id': { prompt: 'welder', candidateIds: ['not-a-uuid'] },
   };
   it.each(Object.entries(bad))('400 BAD_REQUEST on %s', async (_name, payload) => {
     const { status, body } = await post(payload);
+    expect(status).toBe(400);
+    expect(body.error.code).toBe('BAD_REQUEST');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  // The client loads the whole published pool (up to 3,000 ids; the seeded dev
+  // DB carries 1,187), so the old 200 cap rejected every real request.
+  it('accepts a whole-pool candidate list beyond the old 200 cap', async () => {
+    configureProvider();
+    mocks.fetch.mockResolvedValueOnce(fenced([{ jobId: uuid(1), reason: 'Best fit' }]));
+    const candidateIds = Array.from({ length: 1501 }, (_, i) => uuid(i + 1));
+
+    const { status, body } = await post({ prompt: 'welder in poblacion', candidateIds });
+
+    expect(status).toBe(200);
+    expect(body.mode).toBe('ai');
+    expect(body.reasons).toEqual([{ jobId: uuid(1), reason: 'Best fit' }]);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a candidate list above the 3,000 hard ceiling', async () => {
+    const candidateIds = Array.from({ length: 3001 }, (_, i) => uuid(i + 1));
+
+    const { status, body } = await post({ prompt: 'welder in poblacion', candidateIds });
+
     expect(status).toBe(400);
     expect(body.error.code).toBe('BAD_REQUEST');
     expect(mocks.fetch).not.toHaveBeenCalled();
@@ -222,6 +249,54 @@ describe('POST /api/ai/job-match', () => {
     expect(status).toBe(200);
     expect(body.mode).toBe('deterministic');
     expect(body.ranking).toEqual(rankPool(jobRows, profileRows[0]).order);
+  });
+
+  it('retries the provider after a failed AI call instead of caching the fallback', async () => {
+    configureProvider();
+    mocks.fetch.mockResolvedValue({ ok: false, status: 503 });
+
+    const body = requestBody('welder in poblacion');
+    const first = await post(body);
+    const second = await post(body);
+
+    expect(first.status).toBe(200);
+    expect(first.body.mode).toBe('deterministic');
+    expect(second.status).toBe(200);
+    expect(second.body.mode).toBe('deterministic');
+    // Nothing was stored: both requests ran the pipeline and reached the provider.
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(pool.query).toHaveBeenCalledTimes(4);
+  });
+
+  it('caches the deterministic result when AI is not configured', async () => {
+    const body = requestBody('welder in poblacion');
+    const first = await post(body);
+    expect(first.status).toBe(200);
+    expect(first.body.mode).toBe('deterministic');
+    expect(remaining(first)).toBe(29);
+
+    const second = await post(body);
+    expect(second.status).toBe(200);
+    expect(second.body.mode).toBe('deterministic');
+    expect(second.body.ranking).toEqual(first.body.ranking);
+    expect(second.body.reasons).toEqual(first.body.reasons);
+    // Served from cache: no provider, no second pipeline run, no limiter count.
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(pool.query).toHaveBeenCalledTimes(2);
+    expect(remaining(second)).toBeNull();
+  });
+
+  it('never exposes the internal cacheable flag in the response', async () => {
+    const deterministic = await post(requestBody());
+    expect(deterministic.status).toBe(200);
+    expect(deterministic.body).not.toHaveProperty('cacheable');
+
+    configureProvider();
+    mocks.fetch.mockResolvedValueOnce(fenced([{ jobId: uuid(1), reason: 'Fits' }]));
+    const ai = await post(requestBody('welder in poblacion with tools'));
+    expect(ai.status).toBe(200);
+    expect(ai.body.mode).toBe('ai');
+    expect(ai.body).not.toHaveProperty('cacheable');
   });
 
   it('skips the provider when a custom base has no model', async () => {
