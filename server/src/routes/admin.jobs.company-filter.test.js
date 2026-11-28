@@ -17,6 +17,7 @@ vi.mock('../auth.js', () => ({
   supa: () => ({ auth: {} }),
 }));
 const { default: adminRoutes } = await import('./admin-jobs.js');
+const { JOB_CARD_COLS } = await import('./jobs.js');
 
 const COMPANY = '11111111-1111-4111-8111-111111111111';
 
@@ -41,6 +42,9 @@ const get = (qs) => fetch(`${base}/admin/jobs${qs}`);
 const countCall = () => mocks.poolQuery.mock.calls
   .map((c) => ({ sql: String(c[0]), params: c[1] || [] }))
   .find((c) => /count\(\*\)::int/.test(c.sql));
+const pageCall = () => mocks.poolQuery.mock.calls
+  .map((c) => ({ sql: String(c[0]), params: c[1] || [] }))
+  .find((c) => /as employers/.test(c.sql));
 
 describe('GET /admin/jobs company filter', () => {
   it('adds company_id to the where clause and keeps the list envelope', async () => {
@@ -89,5 +93,39 @@ describe('GET /admin/jobs company filter', () => {
     const r = await get(`?company_id=${COMPANY}`);
     expect(r.status).toBe(403);
     expect(mocks.poolQuery).not.toHaveBeenCalled();
+  });
+});
+
+// ADR-065: the ledger is card-slim; full text comes from GET /jobs/:id when the
+// review dialog opens. The employer embed is the ledger's accreditation source
+// and must survive byte-identical. The mocked pool cannot execute SQL, so the
+// contract is pinned structurally: select list, excluded text columns, embed.
+const CARD_KEYS = JOB_CARD_COLS.split(', ').map((c) => c.replace('j.', ''));
+const cardRow = () => ({
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Encoder', field: 'IT', office: 'Main',
+  skills: [], tags: [], location: 'Guyong, Santa Maria, Bulacan', employment_type: 'Full-time',
+  work_arrangement: 'On-site', salary_min: 10000, salary_max: 18000, vacancies: 1, deadline: null,
+  created_at: '2026-01-01T00:00:00.000Z', status: 'pending', company_id: COMPANY,
+  employers: { id: COMPANY, company_name: 'Acme', accreditation_status: 'approved' },
+});
+
+describe('GET /admin/jobs card rows (ADR-065)', () => {
+  it('admin jobs list rows are card-slim and keep the accreditation embed', async () => {
+    mocks.poolQuery.mockImplementation(async (sql) => (
+      /count\(\*\)::int/.test(String(sql)) ? { rows: [{ c: 1 }] } : { rows: [cardRow()] }));
+
+    const r = await get('');
+    expect(r.status).toBe(200);
+    const row = (await r.json()).data[0];
+
+    for (const key of CARD_KEYS) expect(row).toHaveProperty(key);
+    for (const key of ['description', 'requirements', 'benefits', 'instructions', 'remarks', 'updated_at']) {
+      expect(row).not.toHaveProperty(key);
+    }
+    expect(row.employers).toEqual({ id: COMPANY, company_name: 'Acme', accreditation_status: 'approved' });
+
+    const { sql } = pageCall();
+    expect(sql).toContain(`select ${JOB_CARD_COLS}, json_build_object('id', e.id, 'company_name', e.company_name, 'accreditation_status', e.accreditation_status) as employers`);
+    expect(sql).not.toContain('j.*');
   });
 });

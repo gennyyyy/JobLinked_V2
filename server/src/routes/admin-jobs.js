@@ -3,7 +3,7 @@ import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
 import { ah, err, audit, notifyUser, isUuid, pageParams, withTransaction, normalizeTags } from '../util.js';
-import { notifyMatchingSeekers, EMPLOYMENT_TYPES, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
+import { notifyMatchingSeekers, EMPLOYMENT_TYPES, JOB_CARD_COLS, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
 import { validateJobVocabulary } from '../vocabulary.js';
 
 const router = Router();
@@ -24,8 +24,10 @@ router.get('/admin/jobs', ...admin, ah(async (req, res) => {
   if (req.query.company_id) conds.push(`j.company_id = $${vals.push(req.query.company_id)}`);
   const base = `from job_vacancies j left join employers e on e.id = j.company_id${conds.length ? ` where ${conds.join(' and ')}` : ''}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
+  // ADR-065: ledger rows are card-slim (JobPosts renders cards only); the
+  // review dialog fetches the full row via GET /jobs/:id on open.
   const { rows } = await pool.query(
-    `select j.*, json_build_object('id', e.id, 'company_name', e.company_name, 'accreditation_status', e.accreditation_status) as employers ${base}
+    `select ${JOB_CARD_COLS}, json_build_object('id', e.id, 'company_name', e.company_name, 'accreditation_status', e.accreditation_status) as employers ${base}
      order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
   res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });

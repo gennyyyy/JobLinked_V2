@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { editJob, listAllJobs } from '@/shared/services/admin'
+import { getJob } from '@/shared/services/jobs'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { EmptyState, H3, Notice, PageHeading, Panel, SearchInput, SelectField, StatusBadge } from '@/shared/components/design'
@@ -164,6 +165,19 @@ export default function JobPosts() {
     setJobs((prev) => prev.map((job) => (job.id === id ? { ...job, status, remarks } : job)))
   }
 
+  // ADR-065: ledger rows are card-slim, so the review dialog fetches the full
+  // text on open. The list row opens instantly (review never waits on the
+  // refresh) and the fresh row fills in; the ledger keeps its accreditation
+  // badge, which the GET /jobs/:id employer embed does not carry.
+  function openReview(job) {
+    setReviewing(job)
+    getJob(job.id)
+      .then((full) => setReviewing((current) => (current?.id === job.id
+        ? { ...full, employers: { ...full.employers, accreditation_status: job.employers?.accreditation_status } }
+        : current)))
+      .catch(() => {})
+  }
+
   if (loading) return <PageSkeleton table label="Loading page." />
   if (error) return <InlineError message={error} />
 
@@ -219,7 +233,7 @@ export default function JobPosts() {
                     <StatusBadge status={STATUS_LABELS[job.status] || job.status} />
                   </TableCell>
                   <TableCell>
-                    <Button variant="outline" onClick={() => setReviewing(job)} aria-label={`Review vacancy ${titleCase(job.title)}`}>
+                    <Button variant="outline" onClick={() => openReview(job)} aria-label={`Review vacancy ${titleCase(job.title)}`}>
                       Review
                     </Button>
                   </TableCell>
