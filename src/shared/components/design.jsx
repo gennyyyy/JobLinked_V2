@@ -95,9 +95,10 @@ export function Notice({ title = "Information", children, warning = false, }) {
       </AlertDescription>
     </Alert>);
 }
-export function EmptyState({ title = "No results found", description = "Try another search or adjust your filters.", href, label = "Browse jobs", action, className, }) {
-    return (<Empty className={cn("min-h-56 rounded-xl border bg-card shadow-sm", className)}>
-      <EmptyHeader>
+export function EmptyState({ title = "No results found", description = "Try another search or adjust your filters.", href, label = "Browse jobs", action, topContent, headerClassName, className, }) {
+    return (<Empty className={cn("min-h-56 rounded-xl border border-border bg-card shadow-surface", className)}>
+      {topContent}
+      <EmptyHeader className={headerClassName}>
         <EmptyMedia variant="icon">
           <Search />
         </EmptyMedia>

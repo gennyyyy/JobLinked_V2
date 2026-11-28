@@ -468,6 +468,16 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     </div>
   )
 
+  const savedSearch = saved && (
+    <SearchInput
+      value={query}
+      onChange={(value) => { setQuery(value); setPage(1) }}
+      label="Search saved opportunities"
+      placeholder="Search saved opportunities…"
+      className="w-full flex-none"
+    />
+  )
+
   return (
     <>
       <div className="flex flex-col gap-7 lg:flex-row">
@@ -534,14 +544,9 @@ export default function JobsBrowser({ saved = false, jobHref }) {
           </aside>
         )}
         <div className="min-w-0 flex-1">
-          {saved && (
+          {saved && (loading || error || visibleRecords.length > 0) && (
             <div className="mb-5 max-w-lg">
-              <SearchInput
-                value={query}
-                onChange={(value) => { setQuery(value); setPage(1) }}
-                label="Search saved opportunities"
-                placeholder="Search saved opportunities…"
-              />
+              {savedSearch}
             </div>
           )}
           {matchFeedback && (
@@ -593,7 +598,10 @@ export default function JobsBrowser({ saved = false, jobHref }) {
               description={saved
                 ? 'Save a job with its bookmark to see it here.'
                 : 'Clear the search or filters to see all jobs.'}
-              href="/jobs"
+              href={saved ? undefined : '/jobs'}
+              topContent={savedSearch}
+              headerClassName={saved ? 'mx-auto' : undefined}
+              className={saved ? 'items-stretch justify-start' : undefined}
             />
           )}
         </div>
