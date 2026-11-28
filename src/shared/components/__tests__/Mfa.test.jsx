@@ -84,6 +84,17 @@ describe('Mfa', () => {
     expect(screen.queryByText('code-one')).not.toBeInTheDocument()
   })
 
+  it('verification code submits on Enter', async () => {
+    render(<MemoryRouter><MfaPanel /></MemoryRouter>)
+    await waitFor(() => expect(listMfaFactors).toHaveBeenCalled())
+    await startEnroll()
+    const input = await screen.findByLabelText(/verification code/i)
+    fireEvent.change(input, { target: { value: '123456' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(verifyMfaEnrollment).toHaveBeenCalledWith('123456'))
+  })
+
   it('refuses to start enrollment without the current password', async () => {
     render(<MemoryRouter><MfaPanel /></MemoryRouter>)
     await waitFor(() => expect(listMfaFactors).toHaveBeenCalled())
@@ -115,13 +126,19 @@ describe('Mfa', () => {
     expect(await screen.findByText(/two-factor authentication disabled/i)).toBeInTheDocument()
   })
 
-  it('invalid code shows an error', async () => {
+  it('invalid code shows an error below the verification input', async () => {
     verifyMfaEnrollment.mockRejectedValue(new Error('Invalid code'))
     render(<MemoryRouter><MfaPanel /></MemoryRouter>)
     await waitFor(() => expect(listMfaFactors).toHaveBeenCalled())
     await startEnroll()
-    fireEvent.change(await screen.findByLabelText(/verification code/i), { target: { value: '000000' } })
+    const input = await screen.findByLabelText(/verification code/i)
+    fireEvent.change(input, { target: { value: '000000' } })
     fireEvent.click(screen.getByRole('button', { name: /verify/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/invalid code/i)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/invalid code/i)
+    // The message belongs to the code field: same field wrapper as the input.
+    expect(input.closest('[data-slot="field"]')).toContainElement(alert)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
   })
 })

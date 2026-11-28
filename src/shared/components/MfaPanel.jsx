@@ -25,6 +25,7 @@ export function MfaPanel({ className, contentClassName, size }) {
   const [enrollingMfa, setEnrollingMfa] = useState(false)
   const [enrollData, setEnrollData] = useState(null)
   const [verifyCode, setVerifyCode] = useState('')
+  const [verifyError, setVerifyError] = useState('')
   const [verifyingMfa, setVerifyingMfa] = useState(false)
   const [codesCopied, setCodesCopied] = useState(false)
   const [disablingMfaId, setDisablingMfaId] = useState(null)
@@ -61,6 +62,7 @@ export function MfaPanel({ className, contentClassName, size }) {
   async function handleEnrollMfa() {
     setMfaError('')
     setMfaMessage('')
+    setVerifyError('')
     if (!enrollPassword) {
       setMfaError('Enter your current password.')
       return
@@ -90,7 +92,7 @@ export function MfaPanel({ className, contentClassName, size }) {
   async function handleVerifyMfa() {
     if (!enrollData) return
     setVerifyingMfa(true)
-    setMfaError('')
+    setVerifyError('')
     setMfaMessage('')
     try {
       await authService.verifyMfaEnrollment(verifyCode)
@@ -100,7 +102,7 @@ export function MfaPanel({ className, contentClassName, size }) {
       setMfaMessage('Two-factor authentication enabled.')
       await refreshFactors()
     } catch (err) {
-      setMfaError(err?.message || 'Invalid code.')
+      setVerifyError(err?.message || 'Invalid code.')
     } finally {
       setVerifyingMfa(false)
     }
@@ -127,13 +129,25 @@ export function MfaPanel({ className, contentClassName, size }) {
     }
   }
 
+  // Embedded inside the profile page's form: Enter in an input submits this
+  // section's action instead of the page. The INPUT guard keeps Enter on a
+  // focused button from firing the action twice.
+  function handleEnterKey(handler) {
+    return (event) => {
+      if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
+        event.preventDefault()
+        handler()
+      }
+    }
+  }
+
   return (
     <Panel id="mfa" title="Two-factor authentication" description="Protect your account with an authenticator app." className={className} contentClassName={contentClassName} size={size}>
       {mfaLoading && <p className="text-xs text-muted-foreground">Loading two-factor authentication…</p>}
       {mfaError && <p role="alert" className="text-xs text-destructive">{mfaError}</p>}
       {mfaMessage && <p role="status" className="text-xs text-success">{mfaMessage}</p>}
       {!mfaLoading && enrolledMfaFactors.length === 0 && !enrollData && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4" onKeyDown={handleEnterKey(handleEnrollMfa)}>
           <TextField
             label="Current Password"
             type="password"
@@ -148,11 +162,11 @@ export function MfaPanel({ className, contentClassName, size }) {
         </div>
       )}
       {enrollData && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4" onKeyDown={handleEnterKey(handleVerifyMfa)}>
           <div className="flex items-start gap-4">
             <QRCodeSVG value={enrollData.totpURI} size={160} aria-label="QR code for your authenticator app" />
             <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-              <p>Scan the QR with your authenticator app.</p>
+              <p>Scan the QR with your authenticator app (e.g. Google Authenticator, Microsoft Authenticator, Authy, or 1Password).</p>
               {secret && <p>Or enter the secret: <code className="break-all text-foreground">{secret}</code></p>}
             </div>
           </div>
@@ -172,6 +186,7 @@ export function MfaPanel({ className, contentClassName, size }) {
             autoComplete="one-time-code"
             maxLength={6}
             placeholder="Enter code"
+            error={verifyError}
             value={verifyCode}
             onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))}
           />
@@ -191,7 +206,7 @@ export function MfaPanel({ className, contentClassName, size }) {
                 )}
               </div>
               {disablingMfaId === factor.id && (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2" onKeyDown={handleEnterKey(handleDisableMfa)}>
                   <TextField
                     label="Current Password"
                     type="password"
