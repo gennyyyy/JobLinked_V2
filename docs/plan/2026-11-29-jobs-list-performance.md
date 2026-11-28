@@ -35,9 +35,12 @@ Every card-slim response row contains exactly:
 ```
 id, title, field, office, skills, tags, location, employment_type,
 work_arrangement, salary_min, salary_max, vacancies, deadline,
-created_at, status, company_id
+created_at, status, company_id,
+experience_label   // server-computed: substring(requirements, Experience: line); null when absent
 + employers: { id, company_name, logo_path, logo_updated_at }   // via the existing embed()
 ```
+
+`experience_label` was added during implementation (amendment commit `492f7d8`): `JobCard` renders the experience badge from it, so the badge survives every card-slim list without shipping `requirements`.
 
 Exception (Task 2 only): `POST /jobs/by-ids` rows additionally include `requirements` (keeps the saved-mode experience filter working on a bounded payload).
 
@@ -59,6 +62,7 @@ Explicitly excluded from card rows: `description`, `benefits`, `instructions`, `
   - `GET /jobs?salaryMin=15000&salaryMax=25000` → salary-overlap filter. `salaryMax` without a numeric `salaryMin` → `400 BAD_REQUEST`.
   - `search` now matches `j.title`, `j.description`, **and** `e.company_name`.
   - `location` is now an **exact** match on the first comma-part: `lower(btrim(split_part(j.location, ',', 1))) = lower($n)` (this is what the client always meant; no current API caller passes `location`).
+  - `field` is an exact match on `j.field` (added during implementation — the original plan omitted it while Task 4's rewrite sends it). No vocabulary guard: `job_field` values are dynamic reference data and unknown values correctly yield zero rows.
   - Non-`card` or empty `fields` values: only `fields=card` is valid; any other non-empty value → `400 BAD_REQUEST`.
 
 - [ ] **Step 1: Write the failing tests** in `server/src/__tests__/jobs.list.test.js` (follow the file's existing stub/pool patterns):
