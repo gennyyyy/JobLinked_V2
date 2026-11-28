@@ -7,7 +7,6 @@
 // Fixtures use @joblinked-spike.test addresses (Supabase dev project only) and
 // the `joblinked_bench` database. Never point this at production.
 import 'dotenv/config'
-import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 
@@ -178,7 +177,7 @@ if (enabled('auth')) {
   ok('audit valid action -> 204', await req('POST', '/api/audit', { token: F.seekerA.token, body: { action: 'auth.login' } }), 204)
 }
 
-let jobA, draftA, jobId, up, resumeId, rel
+let jobA, draftA, jobId
 
 if (enabled('jobs')) {
   section('JOBS')
@@ -298,27 +297,9 @@ if (enabled('jobs')) {
 
 if (enabled('applications')) {
   section('APPLICATIONS')
-  // Resume upload (real multipart + disk).
-  const resumeBytes = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF')
-  up = await req('POST', '/api/files/resumes', {
-    token: F.seekerA.token,
-    form: (() => { const f = new FormData(); f.append('file', new Blob([resumeBytes], { type: 'application/pdf' }), 'bench-resume.pdf'); return f })(),
-  })
-  ok('resume upload', up, 201)
-  resumeId = up.body.resume?.id
-  check('resume row active', up.body.resume?.is_active === true)
-  check('resume path namespaced', String(up.body.path).startsWith(`resumes/${F.seekerA.id}/`), up.body.path)
-
-  ok('no file -> 400',
-    await req('POST', '/api/files/resumes', { token: F.seekerA.token, form: new FormData() }), 400)
-  ok('bad extension -> 400', await req('POST', '/api/files/resumes', {
-    token: F.seekerA.token,
-    form: (() => { const f = new FormData(); f.append('file', new Blob(['MZ']), 'malware.exe'); return f })(),
-  }), 400)
-
   const appA = await req('POST', '/api/applications', { token: F.seekerA.token, body: { job_id: F.expiredJobId } })
   ok('apply expired -> 400', appA, 400)
-  const apply = await req('POST', '/api/applications', { token: F.seekerA.token, body: { job_id: jobA.body.id, resume_id: resumeId } })
+  const apply = await req('POST', '/api/applications', { token: F.seekerA.token, body: { job_id: jobA.body.id } })
   ok('apply', apply, 201)
   const applyId = apply.body.id
   const dup = await req('POST', '/api/applications', { token: F.seekerA.token, body: { job_id: jobA.body.id } })
@@ -326,8 +307,6 @@ if (enabled('applications')) {
   eq('double apply code', errCode(dup), 'CONFLICT')
   ok('apply to draft -> 400',
     await req('POST', '/api/applications', { token: F.seekerA.token, body: { job_id: draftA.body.id } }), 400)
-  ok('apply with foreign resume -> 400',
-    await req('POST', '/api/applications', { token: F.seekerB.token, body: { job_id: jobA.body.id, resume_id: resumeId } }), 400)
   ok('employer cannot apply -> 403',
     await req('POST', '/api/applications', { token: F.employerA.token, body: { job_id: jobA.body.id } }), 403)
 
@@ -335,7 +314,6 @@ if (enabled('applications')) {
   ok('my applications', mine)
   const mineApp = (mine.body || []).find((a) => a.id === applyId)
   check('application embeds job', mineApp?.job?.id === jobA.body.id)
-  check('application embeds resume', mineApp?.resume?.id === resumeId)
   check('fresh application history is an array', Array.isArray(mineApp?.history) && mineApp.history.length === 0)
 
   ok('employer B reads job applicants -> 403',
@@ -403,26 +381,11 @@ if (enabled('applications')) {
   ok('invalid seeker uuid -> 400',
     await req('GET', '/api/applications/seekers/nope/experience', { token: F.employerA.token }), 400)
 
-  // Resume file access: owner, linked employer, everyone else.
-  rel = up.body.path
-  const ownFile = await req('GET', `/api/files/${rel}`, { token: F.seekerA.token })
-  ok('owner downloads resume', ownFile)
-  check('resume bytes served', ownFile.text.startsWith('%PDF'))
-  ok('linked employer downloads resume', await req('GET', `/api/files/${rel}`, { token: F.employerA.token }))
-  ok('unlinked employer download -> 403', await req('GET', `/api/files/${rel}`, { token: F.employerB.token }), 403)
-  ok('other seeker download -> 403', await req('GET', `/api/files/${rel}`, { token: F.seekerB.token }), 403)
-  ok('anon download -> 401', await req('GET', `/api/files/${rel}`), 401)
+  // File-route guards that do not depend on a seeker upload.
   ok('unknown bucket -> 404', await req('GET', '/api/files/private/x', { token: F.admin.token }), 404)
   const traversal = await req('GET', '/api/files/documents/..%2f..%2fpackage.json', { token: F.admin.token })
   check('path traversal refused', [400, 404].includes(traversal.status), `got ${traversal.status}`)
   check('path traversal leaks nothing', !String(traversal.text).includes('"name"'), traversal.text.slice(0, 120))
-
-  // Resume lifecycle.
-  const mineRes = await req('GET', '/api/files/resumes/mine', { token: F.seekerA.token })
-  ok('resume list', mineRes)
-  check('one active resume', (mineRes.body || []).filter((r) => r.is_active).length === 1)
-  ok('other seeker deletes resume -> 403',
-    await req('DELETE', `/api/files/resumes/${resumeId}`, { token: F.seekerB.token }), 403)
 }
 
 if (enabled('admin')) {

@@ -34,7 +34,7 @@ never expose these to the browser.
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase project | Auth only. Service-role key is server-side; boot exits 1 if missing. |
 | `CORS_ORIGIN` | `https://app.yourdomain.ph` | Comma-separated browser origins allowed to call the API. **Unset in production = locked to `http://localhost:5173`** (every real browser call gets no `Access-Control-Allow-Origin` and the app is silently broken) and the API logs the warning `CORS_ORIGIN unset in production`. The **first** entry is also the origin used in employer-invite links, so make it the canonical one. |
 | `TRUST_PROXY` | hop count in front of the API | Fail-safe default `0`. Behind exactly one proxy (nginx/Caddy) set `1`; Cloudflare + nginx = `2`. Wrong value (too low) makes every client share the proxy IP for the anonymous IP-keyed limiters (site-wide self-DoS); too high lets a client-set `X-Forwarded-For` rotate the limiter key. Non-numeric trusts nothing. With `0` in production the API logs `TRUST_PROXY unset in production`. Integer only. |
-| `UPLOAD_DIR` | `/srv/joblinked/uploads` | **Absolute path.** Relative values resolve against `server/` and cause “files disappeared after a restart” when the process is started from a different directory. Dir is created at boot; resumes are PII → `chown <service-user>` + `chmod 750`. Boot logs `uploads directory {dir}` — confirm it. |
+| `UPLOAD_DIR` | `/srv/joblinked/uploads` | **Absolute path.** Relative values resolve against `server/` and cause “files disappeared after a restart” when the process is started from a different directory. Dir is created at boot and holds employer accreditation documents only (ADR-062); they are PII → `chown <service-user>` + `chmod 750`. Boot logs `uploads directory {dir}` — confirm it. |
 | `PORT` | `4000` (default) | Listen port. |
 | `LOG_LEVEL` | `info` (default) | `debug`/`info`/`warn`/`error`. |
 | `OPENROUTER_API_KEY` etc. | optional | AI help/matching. Blank key = `/api/ai/*` answers 503; API still boots. NVIDIA NIM works by pointing `OPENROUTER_BASE_URL` at it (see `server/.env.example`). |
@@ -190,8 +190,8 @@ curl -sI https://www.joblinked.site/   # all five headers + narrowed ACAO
 ```
 
 Then one browser pass with DevTools open (Console, CSP violations visible): Jobs,
-registration (Turnstile loads and solves), a resume upload + preview (pdf.js
-worker), a company logo, and a CSV download — zero CSP violations. If Turnstile's
+registration (Turnstile loads and solves), an employer accreditation document
+upload, a company logo, and a CSV download — zero CSP violations. If Turnstile's
 injected bootstrap trips `script-src`, the only permitted fallback is adding
 `'unsafe-inline'` to `script-src` (never `unsafe-eval`), recorded in the audit
 provenance table. Finally re-run the external scanner (F-15/F-16 should clear).
@@ -214,17 +214,6 @@ DATABASE_URL=postgres://… ./db/apply-migrations.sh --status
 
 # apply everything pending, then print the ledger
 DATABASE_URL=postgres://… ./db/apply-migrations.sh
-```
-
-**Deploy order (ADR-049 / F-17): apply migrations — 014 first — before starting
-the API build that replaces resumes in place.** The replace `UPDATE` assumes
-`resumes_one_per_seeker_uidx` already exists; code-before-migration updates every
-row of a multi-resume account and the index creation then fails. Verify, pre- and
-post-deploy:
-
-```sh
-psql "$DATABASE_URL" -c "select seeker_id, count(*) from resumes group by seeker_id having count(*) > 1"  # must return 0 rows
-psql "$DATABASE_URL" -c "select indexname from pg_indexes where tablename = 'resumes' and indexname = 'resumes_one_per_seeker_uidx'"  # must return 1 row
 ```
 
 **First run on an existing database** (empty ledger) reconciles reality before
@@ -263,8 +252,8 @@ Nightly `scripts/backup.sh`: one `pg_dump -Fc` **plus** one tarball of
 `RETENTION_DAYS` (default 30).
 
 **A dump alone is not a backup** — Postgres stores only relative paths
-(`resumes.file_path`, `employer_documents.file_path`), so without the uploads
-tarball every resume/document 404s after a restore. Restore both or neither.
+(`employer_documents.file_path`), so without the uploads tarball every
+accreditation document 404s after a restore. Restore both or neither.
 
 ```cron
 # /etc/cron.d/joblinked-backup — nightly 02:30, libpq PG* vars avoid a password in the URL
@@ -302,12 +291,12 @@ change to backup tooling, and at least quarterly:
 5. Boot the API against the restored pair:
    `DATABASE_URL=…/joblinked_drill UPLOAD_DIR=/abs/uploads-drill PORT=4100 node server/src/index.js`.
 6. `curl http://127.0.0.1:4100/api/health?deep=true` → `{"ok":true,"db":"ok","auth":"ok"}`.
-7. Download one real resume through the API as its owner (`GET /api/files/<file_path>` with the owner's bearer token): expect 200, `%PDF-` bytes, the right size. `UPLOAD_DIR` must be the untarred dir — if the file 404s, the uploads half of the backup is the broken half.
+7. Download one employer accreditation document through the API as its owner (`GET /api/files/documents/<file_path>` with the owner's bearer token): expect 200 and matching bytes. `UPLOAD_DIR` must be the untarred dir — if the file 404s, the uploads half of the backup is the broken half.
 8. Drop the scratch DB, stop the scratch API.
 
 **Drill result: PASSED 2026-11-09** (dev machine, PostgreSQL 18, backup taken by
 `scripts/backup.sh`; scratch restore → API boot on :4100 → deep health 200 →
-resume `HTTP 200, 236 587 bytes, %PDF-`). See the plan's Results for the full
+one file `HTTP 200, 236 587 bytes, %PDF-`). See the plan's Results for the full
 record.
 
 ## Accept-invite redirect (admin user invites)

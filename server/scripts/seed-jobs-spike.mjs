@@ -163,7 +163,7 @@ for (const e of employers) {
         benefits: 'SSS, PhilHealth, Pag-IBIG, 13th month pay, meal allowance',
         vacancies: 1 + ((n + k) % 3),
         deadline: pick(DEADLINES, n + k),
-        instructions: 'Apply through JobLinked with your updated resume.',
+        instructions: 'Apply through JobLinked.',
         tags: [pick(tags, k), ...(n % 3 === 0 ? ['customer service'] : []), ...(n % 5 === 0 ? [tags[0]] : [])].filter((v, i, a) => a.indexOf(v) === i),
         status: 'published',
       },

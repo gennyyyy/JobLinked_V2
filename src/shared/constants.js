@@ -286,21 +286,21 @@ export const PESO_SERVICES = [
     title: 'Community job fairs',
     description: 'Meet employers. Open new doors.',
     what:
-      'PESO brings accredited employers together in one venue so applicants can learn about openings, submit resumes, and interview without travelling to each company.',
+      'PESO brings accredited employers together in one venue so applicants can learn about openings, apply to jobs, and interview without travelling to each company.',
     who:
       'Job seekers who want to meet employers in person, and employers with current hiring needs.',
     how:
-      'Watch for job-fair announcements on JobLinked and official PESO channels, prepare copies of your resume, and attend on the scheduled date.',
+      'Watch for job-fair announcements on JobLinked and official PESO channels, prepare your JobLinked profile, and attend on the scheduled date.',
   },
   {
     title: 'Career guidance',
     description: 'Navigate your future with support.',
     what:
-      'PESO provides career planning advice, resume and interview coaching, and guidance on training or employment paths suited to your goals.',
+      'PESO provides career planning advice, interview coaching, and guidance on training or employment paths suited to your goals.',
     who:
       'Students, fresh graduates, job seekers considering a change, and workers planning their next career step.',
     how:
-      'Ask for a career guidance session at the PESO office, or call or email to arrange an appointment. Bring a draft resume and your questions.',
+      'Ask for a career guidance session at the PESO office, or call or email to arrange an appointment. Bring your questions.',
   },
   {
     title: 'Skills & livelihood training',

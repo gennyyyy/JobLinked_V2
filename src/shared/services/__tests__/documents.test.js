@@ -11,13 +11,13 @@ const MIME = {
 
 describe('validateFile', () => {
   it('accepts PDF files', () => {
-    expect(validateFile({ name: 'resume.pdf', size: 1024, type: MIME.pdf })).toBeNull()
+    expect(validateFile({ name: 'permit.pdf', size: 1024, type: MIME.pdf })).toBeNull()
   })
   it('accepts DOC files', () => {
-    expect(validateFile({ name: 'resume.doc', size: 1024, type: MIME.doc })).toBeNull()
+    expect(validateFile({ name: 'permit.doc', size: 1024, type: MIME.doc })).toBeNull()
   })
   it('accepts DOCX files', () => {
-    expect(validateFile({ name: 'resume.docx', size: 1024, type: MIME.docx })).toBeNull()
+    expect(validateFile({ name: 'permit.docx', size: 1024, type: MIME.docx })).toBeNull()
   })
   it('accepts PNG files', () => {
     expect(validateFile({ name: 'photo.png', size: 1024, type: MIME.png })).toBeNull()
@@ -37,32 +37,32 @@ describe('validateFile', () => {
       .toBe('Only PDF, DOC, DOCX, PNG, or JPG files are allowed.')
   })
   it('rejects files over 5 MB', () => {
-    expect(validateFile({ name: 'resume.docx', size: 6 * 1024 * 1024, type: MIME.docx }))
+    expect(validateFile({ name: 'permit.docx', size: 6 * 1024 * 1024, type: MIME.docx }))
       .toBe('File must be 5 MB or smaller.')
   })
   it('rejects PDFs over 2 MB', () => {
-    expect(validateFile({ name: 'resume.pdf', size: 3 * 1024 * 1024, type: MIME.pdf }))
+    expect(validateFile({ name: 'permit.pdf', size: 3 * 1024 * 1024, type: MIME.pdf }))
       .toBe('PDF files must be 2 MB or smaller.')
   })
   it('accepts files exactly at 5 MB', () => {
-    expect(validateFile({ name: 'resume.docx', size: 5 * 1024 * 1024, type: MIME.docx })).toBeNull()
+    expect(validateFile({ name: 'permit.docx', size: 5 * 1024 * 1024, type: MIME.docx })).toBeNull()
   })
   it('accepts PDFs exactly at 2 MB', () => {
-    expect(validateFile({ name: 'resume.pdf', size: 2 * 1024 * 1024, type: MIME.pdf })).toBeNull()
+    expect(validateFile({ name: 'permit.pdf', size: 2 * 1024 * 1024, type: MIME.pdf })).toBeNull()
   })
   it('is case-insensitive for extensions', () => {
-    expect(validateFile({ name: 'RESUME.PDF', size: 1024, type: MIME.pdf })).toBeNull()
+    expect(validateFile({ name: 'permit.PDF', size: 1024, type: MIME.pdf })).toBeNull()
   })
   it('handles files with no extension', () => {
-    expect(validateFile({ name: 'resume', size: 1024, type: '' }))
+    expect(validateFile({ name: 'permit', size: 1024, type: '' }))
       .toBe('Only PDF, DOC, DOCX, PNG, or JPG files are allowed.')
   })
   it('rejects valid extension but wrong MIME type', () => {
-    expect(validateFile({ name: 'resume.pdf', size: 1024, type: 'text/plain' }))
+    expect(validateFile({ name: 'permit.pdf', size: 1024, type: 'text/plain' }))
       .toBe('Invalid file type.')
   })
   it('rejects missing MIME type', () => {
-    expect(validateFile({ name: 'resume.pdf', size: 1024 }))
+    expect(validateFile({ name: 'permit.pdf', size: 1024 }))
       .toBe('Invalid file type.')
   })
 })

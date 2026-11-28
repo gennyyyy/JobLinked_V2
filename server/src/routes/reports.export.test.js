@@ -16,8 +16,8 @@ describe('ADR-030 csv-only export', () => {
     expect(reportsSrc).not.toContain('pdfkit');
     expect(reportsSrc).not.toContain("format === 'excel'");
     expect(pkg.dependencies ?? {}).not.toHaveProperty('exceljs');
-    // ADR-061 adds pdfkit for resume rendering elsewhere; ADR-030 still keeps
-    // it out of the reports router (asserted above on reportsSrc).
+    // ADR-030 keeps PDF rendering out of the reports router (asserted above on
+    // reportsSrc); no PDF renderer is a server dependency after ADR-062.
   });
 });
 

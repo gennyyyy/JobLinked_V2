@@ -16,10 +16,6 @@ vi.mock('../../../shared/services/admin', () => ({
   listSeekerEmployment: vi.fn(),
 }))
 
-vi.mock('../../../shared/services/documents', () => ({
-  latestAccByCompany: () => ({}),
-}))
-
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'admin-1', role: 'super-admin' } }),
 }))

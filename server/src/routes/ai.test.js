@@ -94,7 +94,7 @@ describe('POST /api/ai/help', () => {
     const messages = [
       { role: 'user', content: 'How do I apply to a job?' },
       { role: 'assistant', content: 'Which part are you stuck on?' },
-      { role: 'user', content: 'The resume step.' },
+      { role: 'user', content: 'The apply step.' },
     ];
     const { status, body } = await post({ messages });
     expect(status).toBe(200);

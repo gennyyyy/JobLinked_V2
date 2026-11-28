@@ -168,15 +168,15 @@ async function send(method, path, body) {
   return text ? JSON.parse(text) : null;
 }
 
-async function blob(path, init = { credentials: 'include' }) {
+async function blob(path) {
   const url = `${apiUrl()}/api/${path}`;
   let res;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url, { credentials: 'include' });
   } catch {
     unreachable(url);
   }
-  res = await settleAuth(res, url, () => fetch(url, init));
+  res = await settleAuth(res, url, () => fetch(url, { credentials: 'include' }));
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     let message = `Request failed (${res.status})`;

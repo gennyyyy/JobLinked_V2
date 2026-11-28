@@ -284,7 +284,7 @@ export async function writeStatus(client, jobId, status, remarks, changedBy) {
 
 // ADR-022 keeps "must be accredited before posting" but enforced it only in the
 // JobPosts client guard. A UI check is not enforcement at the trust boundary —
-// any employer could POST directly and harvest citizen resumes. Same rule, now
+// any employer could POST directly and harvest applicant data. Same rule, now
 // also enforced here. Non-approved employers may still save drafts.
 async function employerMayPublish(companyId) {
   const { rows } = await pool.query(

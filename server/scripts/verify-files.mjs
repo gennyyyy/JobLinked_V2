@@ -1,15 +1,12 @@
-// Live file-storage verification: avatars/logos in Postgres, resumes on disk,
-// cache headers, magic bytes, concurrent uploads, promotion on delete, quota.
+// Live file-storage verification: avatars in Postgres, employer logos, cache
+// headers, magic bytes, and the owner/role guards on both.
 //   node scripts/verify-files.mjs --base http://127.0.0.1:4100
 import 'dotenv/config'
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import http from 'node:http'
 import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
 
 const BASE = (process.argv.includes('--base') ? process.argv[process.argv.indexOf('--base') + 1] : 'http://127.0.0.1:4100').replace(/\/$/, '')
-const UPLOAD_DIR = join(process.cwd(), 'uploads')
 const dbUrl = new URL(process.env.DATABASE_URL); dbUrl.pathname = '/joblinked_bench'
 const db = new pg.Client({ connectionString: dbUrl.toString() }); await db.connect()
 const supa = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
@@ -45,7 +42,6 @@ await provision(seekerA, 'job-seeker'); await provision(seekerB, 'job-seeker'); 
 
 const auth = (a) => ({ authorization: `Bearer ${a.token}` })
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
-const pdf = (bytes) => Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(bytes - 9, 0x20)])
 const form = (buffer, name, type = 'application/octet-stream') => {
   const f = new FormData(); f.append('file', new Blob([buffer], { type }), name); return f
 }
@@ -127,56 +123,7 @@ check('employer profile exposes has_logo, not bytes', employerMe.has_logo === tr
 r = await fetch(`${BASE}/api/employers/me/logo`, { method: 'DELETE', headers: auth(employerA) })
 check('logo delete 200', r.status === 200)
 
-// ── resumes on disk ─────────────────────────────────────────────────────────
-r = await fetch(`${BASE}/api/files/resumes`, { method: 'POST', headers: auth(seekerA), body: form(pdf(200 * 1024), 'audit-valid.pdf', 'application/pdf') })
-body = await r.json()
-check('resume upload 201', r.status === 201, `${r.status} ${JSON.stringify(body).slice(0, 120)}`)
-const resumeRow = (await db.query('select id, file_path, file_name from resumes where id=$1', [body.resume.id])).rows[0]
-const abs = join(UPLOAD_DIR, resumeRow.file_path)
-check('resume stored under server/uploads', abs.includes(`${join('server', 'uploads')}`) && existsSync(abs) && statSync(abs).size === 200 * 1024, abs)
-check('resume row stores a path, not bytes', (await db.query('select pg_column_size(r) n from resumes r where id=$1', [resumeRow.id])).rows[0].n < 512)
-
-r = await fetch(`${BASE}/api/files/resumes`, { method: 'POST', headers: auth(seekerA), body: form(Buffer.from('MZ\u0090\u0000 definitely not a pdf'), 'audit-spoof.pdf', 'application/pdf') })
-check('EXE bytes as .pdf -> 400', r.status === 400, String(r.status))
-r = await fetch(`${BASE}/api/files/resumes`, { method: 'POST', headers: auth(seekerA), body: form(pdf(2 * 1024 * 1024 + 1), 'audit-big.pdf', 'application/pdf') })
-check('PDF over 2 MB -> 400', r.status === 400, String(r.status))
-
-r = await raw(`/api/files/${resumeRow.file_path}`, auth(seekerA))
-check('resume download private + disposition', /private/.test(r.headers['cache-control']) && /authorization/i.test(r.headers.vary || '') && /inline; filename=/.test(r.headers['content-disposition'] || ''), JSON.stringify(r.headers))
-check('resume 304 revalidation', (await raw(`/api/files/${resumeRow.file_path}`, { ...auth(seekerA), 'if-none-match': r.headers.etag })).status === 304)
-
-// concurrent uploads
-const burst = await Promise.all(Array.from({ length: 6 }, (_, i) =>
-  fetch(`${BASE}/api/files/resumes`, { method: 'POST', headers: auth(seekerA), body: form(pdf(50 * 1024), `audit-burst-${i}.pdf`, 'application/pdf') }).then(async (x) => ({ status: x.status, body: await x.json() }))))
-check('6 concurrent uploads all 201', burst.every((x) => x.status === 201), burst.map((x) => x.status).join(','))
-const active = (await db.query(`select count(*)::int n from resumes where seeker_id=$1 and is_active`, [seekerA.id])).rows[0].n
-check('exactly one active resume after burst', active === 1, String(active))
-
-// activation races the same one-active index; the lock must serialize it too
-const ids = (await db.query(`select id from resumes where seeker_id=$1 order by uploaded_at`, [seekerA.id])).rows.map((x) => x.id)
-const activate = await Promise.all(Array.from({ length: 12 }, (_, i) =>
-  fetch(`${BASE}/api/files/resumes/${ids[i % ids.length]}/activate`, { method: 'POST', headers: auth(seekerA) })
-    .then(async (x) => ({ status: x.status, body: await x.json() }))))
-check('12 concurrent activations all 200', activate.every((x) => x.status === 200), activate.map((x) => x.status).join(','))
-const activeAfter = (await db.query(`select count(*)::int n from resumes where seeker_id=$1 and is_active`, [seekerA.id])).rows[0].n
-check('exactly one active resume after activation race', activeAfter === 1, String(activeAfter))
-
-// delete the active one -> promote newest remaining
-const currentActive = (await db.query(`select id from resumes where seeker_id=$1 and is_active`, [seekerA.id])).rows[0].id
-await fetch(`${BASE}/api/files/resumes/${currentActive}`, { method: 'DELETE', headers: auth(seekerA) })
-const afterDelete = (await db.query(`select count(*)::int n from resumes where seeker_id=$1 and is_active`, [seekerA.id])).rows[0].n
-check('deleting active promotes another', afterDelete === 1, String(afterDelete))
-
-// quota: 20 rows max (insert fillers, then expect 400 before multer writes)
-const filler = Array.from({ length: 20 }, (_, i) => `('${seekerA.id}', 'resumes/${seekerA.id}/quota-${i}.pdf', 'quota-${i}.pdf', false)`).join(',')
-await db.query(`insert into resumes (seeker_id, file_path, file_name, is_active) values ${filler}`)
-r = await fetch(`${BASE}/api/files/resumes`, { method: 'POST', headers: auth(seekerA), body: form(pdf(1024), 'audit-over-quota.pdf', 'application/pdf') })
-check('quota rejects the 21st resume', r.status === 400, String(r.status))
-await db.query(`delete from resumes where file_name like 'quota-%'`)
-
 // cleanup everything this run created
-const leftovers = (await db.query(`select id, file_path from resumes where seeker_id=$1`, [seekerA.id])).rows
-for (const row of leftovers) await fetch(`${BASE}/api/files/resumes/${row.id}`, { method: 'DELETE', headers: auth(seekerA) })
 if (job?.id) await fetch(`${BASE}/api/jobs/${job.id}`, { method: 'DELETE', headers: auth(employerA) })
 
 console.log(`\n${results.filter((x) => x.ok).length}/${results.length} checks passed`)

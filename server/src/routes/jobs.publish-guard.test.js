@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 // ADR-022 removed the accreditation *gate* but kept the posting rule
 // ("must be accredited before you can post jobs"), which the client enforced
 // alone in handleOpenCreate. A UI check is not enforcement at the trust
-// boundary: an employer could POST directly and harvest citizen resumes.
+// boundary: an employer could POST directly and harvest applicant data.
 // These tests pin the server-side version of the same rule on every write
 // path that can produce a `published` job.
 const mocks = vi.hoisted(() => ({

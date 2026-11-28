@@ -1,7 +1,7 @@
 // Real-browser walk of every portal page against the bench API.
 // Login with real Supabase credentials, then click the sidebar (the SPA is a
 // MemoryRouter and the client does not persist sessions across reloads).
-import { existsSync, writeFileSync, unlinkSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 import { createClient } from '@supabase/supabase-js'
 import 'dotenv/config'
@@ -9,11 +9,7 @@ import 'dotenv/config'
 const BASE = process.argv[2] || 'http://localhost:4173'
 const api = process.argv[3] || 'http://127.0.0.1:4100'
 const IMG = 'E:/code_ni_hans/peso_project/src/assets/bgless_logo.png'
-const RESUME = 'E:/code_ni_hans/peso_project/server/.verify-resume.pdf'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const isResumeFileGet = (c) => c.method === 'GET'
-  && /\/api\/files\/resumes\//.test(c.url)
-  && !/\/api\/files\/resumes\/mine$/.test(c.url)
 const exe = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -21,7 +17,6 @@ const exe = [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find((p) => existsSync(p))
 if (!exe) { console.error('no chrome'); process.exit(2) }
-writeFileSync(RESUME, Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(4096, 0x20)]))
 
 // Give the bench admin a browser-usable password (bench DB / bench user only).
 const supa = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
@@ -178,18 +173,6 @@ try {
     await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /remove photo/i.test(x.innerText)); b?.click() })
     await sleep(1200)
     check('avatar removed via UI', !(await page.$('img[alt="Profile picture"]')))
-
-    // ── resume bytes are fetched on demand, not during page load ─────────
-    apiCalls.length = 0
-    await (await page.$('#resume-upload')).uploadFile(RESUME)
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /add resume/i.test(x.innerText)); b?.click() })
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^view/i.test(b.innerText)), { timeout: 25000 }).catch(() => {})
-    await sleep(800)
-    check('resume upload posted', apiCalls.some((c) => c.method === 'POST' && /\/api\/files\/resumes$/.test(c.url)), JSON.stringify(apiCalls.slice(0, 4)))
-    check('no resume bytes prefetched on load', !apiCalls.some(isResumeFileGet), JSON.stringify(apiCalls.filter(isResumeFileGet)))
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^view/i.test(x.innerText)); b?.click() })
-    await sleep(1800)
-    check('View fetches the file on demand', apiCalls.some(isResumeFileGet), JSON.stringify(apiCalls.filter((c) => c.url.includes('/files/resumes'))))
     await page.close()
   }
 
@@ -230,7 +213,6 @@ try {
   }
 } finally {
   await browser.close()
-  try { unlinkSync(RESUME) } catch { /* already gone */ }
 }
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} browser checks passed`)
 process.exit(results.every((r) => r.ok) ? 0 : 1)

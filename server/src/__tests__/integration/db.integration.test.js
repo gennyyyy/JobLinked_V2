@@ -140,4 +140,14 @@ describe('integration slice — real Postgres', () => {
     await expect(addEmployer(604, 'Second Co', 'dup-emp@it.local'))
       .rejects.toMatchObject({ code: '23505', constraint: 'employers_email_uidx' });
   });
+
+  // ADR-062: migration 023 drops the resume subsystem's storage.
+  d('schema has no resumes table and no job_applications.resume_id', async () => {
+    const t = await pool.query(`select to_regclass('public.resumes') as t`);
+    expect(t.rows[0].t).toBeNull();
+    const col = await pool.query(
+      `select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'job_applications' and column_name = 'resume_id'`);
+    expect(col.rowCount).toBe(0);
+  });
 });

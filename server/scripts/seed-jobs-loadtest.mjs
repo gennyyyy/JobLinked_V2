@@ -153,7 +153,7 @@ function jobPayload(company, companyIndex, jobIndex) {
     benefits: 'SSS, PhilHealth, Pag-IBIG, 13th month pay, meal allowance',
     vacancies: 1 + ((companyIndex + jobIndex) % 4),
     deadline: pick(DEADLINES, companyIndex + jobIndex),
-    instructions: 'Submit your application through JobLinked and attach your updated resume.',
+    instructions: 'Submit your application through JobLinked.',
     tags,
     status: 'published',
   };

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Archive the uploads directory that holds resume/document bytes (ADR-040).
+// Archive the uploads directory that holds employer document bytes (ADR-040, ADR-062).
 // Run this next to pg_dump: the database only stores file paths.
 //
 //   npm run backup:uploads

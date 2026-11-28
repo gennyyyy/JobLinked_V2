@@ -12,10 +12,6 @@ vi.mock('../../../shared/services/admin', () => ({
   listAuditLogs: async () => [],
 }))
 
-vi.mock('../../../shared/services/documents', () => ({
-  latestAccByCompany: () => ({}),
-}))
-
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'admin-1', role: 'super-admin' } }),
 }))

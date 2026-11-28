@@ -2,8 +2,8 @@
 -- JobLinked · Local Postgres schema (ADR-020)
 -- Derived from supabase/migration.sql. Portable Postgres — no Supabase-only
 -- constructs (no auth-schema refs, no RLS, no storage policies, no
--- handle_new_user / notify_admins). NEVER edit supabase/migration.sql;
--- that file stays the Supabase-target schema for the later move back.
+-- handle_new_user / notify_admins).
+-- Keep supabase/migration.sql in lockstep; architect approval required (see ADR-062).
 -- Apply: psql -d joblinked -f db/schema.sql  (then db/seed.sql)
 -- =============================================================================
 

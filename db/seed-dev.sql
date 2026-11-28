@@ -73,6 +73,6 @@ values
    'Santa Maria Food Services', 'Poblacion', 'Full-time', 'On-site', 15000, 18000,
    'Serve customers, prepare orders, and keep the store clean. Entry-level applicants welcome.',
    'No experience required; willing to learn.', 'SSS, PhilHealth, Pag-IBIG', 1, current_date + 30,
-   'Apply through JobLinked and attach your resume.', '{customer service}', 'Customer Service',
+   'Apply through JobLinked.', '{customer service}', 'Customer Service',
    '{Customer Service,Communication,Teamwork}', 'published', now())
 on conflict (id) do nothing;

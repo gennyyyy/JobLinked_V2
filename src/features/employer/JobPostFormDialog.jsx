@@ -441,7 +441,7 @@ export default function JobPostFormDialog({ form, setForm, setErrors, errors, sa
             label={<>Application Instructions <span className="font-normal text-muted-foreground">(optional)</span></>}
             value={form.instructions}
             onChange={(e) => setForm({ ...form, instructions: e.target.value })}
-            placeholder="e.g. Please bring an updated resume, 2x2 photo, and NBI clearance. Walk-ins accepted Mon-Fri 9AM-3PM..."
+            placeholder="e.g. Please bring a valid ID, 2x2 photo, and NBI clearance. Walk-ins accepted Mon-Fri 9AM-3PM..."
           />
         </div>
 

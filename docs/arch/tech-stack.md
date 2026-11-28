@@ -35,7 +35,6 @@ replicas or move the API to serverless without the rework listed in ADR-037.
 | Styling | Tailwind CSS v4, CSS-first (`@import "tailwindcss"`, `@theme inline` in `src/index.css`) via `@tailwindcss/vite`; `tw-animate-css`; `clsx` + `tailwind-merge` (`src/lib/utils.js`) |
 | Headless primitives | `@base-ui/react` 1.9 + `class-variance-authority` (UI set in `src/components/ui/`) |
 | Icons / charts / motion | `lucide-react` 1.48, `recharts` 3.10, CSS keyframes |
-| Resume handling | `mammoth` (DOCX text), `pdfjs-dist` (browser preview/worker) |
 | Auth client | `@supabase/supabase-js` 2 — **auth only** (`persistSession:false`, `autoRefreshToken:false`); session JWT is attached to API calls by `src/shared/lib/api.js` |
 | Captcha | Cloudflare Turnstile, hand-rolled loader (`src/shared/lib/turnstile.js`), no npm package |
 | Data access | One fetch wrapper (`src/shared/lib/api.js`): JSON/FormData, 1×401 refresh+retry, 10 s per-user GET cache + in-flight coalescing, non-GET clears cache |
@@ -55,7 +54,7 @@ static assets imported from `src/assets/` (`public/` holds only the tab icon).
 | HTTP | Express 4.21 (`server/src/app.js` wires the whole stack once; tests reuse it) |
 | DB driver | `pg` 8.16, hand-written SQL, **no ORM**. Pool: max 20, 5 s connect, 120 s statement, 180 s idle-in-transaction timeout; refuses non-loopback `DATABASE_URL` without `sslmode=verify-full` |
 | Auth | Supabase JWT verified server-side with the service-role key (`server/src/auth.js`); per-request + TTL token cache (`tokenCache.js`); `resolveRole` merges `super_admins`/`employers`/`job_seekers`; `requireRole`, custom-role permission bundles (ADR-042) |
-| Uploads | `multer` disk storage under `UPLOAD_DIR` (resumes/documents, magic-byte + extension check, 5 MB/2 MB PDF cap); avatars/logos as bytes in `profile_images` |
+| Uploads | `multer` disk storage under `UPLOAD_DIR` (employer accreditation documents, magic-byte + extension check, 5 MB/2 MB PDF cap); avatars/logos as bytes in `profile_images` |
 | AI | OpenAI-compatible `fetch` to OpenRouter (default `openai/gpt-4o-mini`) or NVIDIA NIM via `OPENROUTER_BASE_URL`/`OPENROUTER_MODEL`; in-process call budget; deterministic fallback when unconfigured (`server/src/aiProvider.js`, `ai/`, `matching/`) |
 | Middleware | `helmet` (CSP), `cors` (fail-closed in prod), `compression`, request id, JSON access log, metrics, `express-rate-limit` (auth / upload / general), `attachPrincipal` |
 | Errors | JSON `{ error: { code, message } }`; DB saturation → 503 + `Retry-After`; no PII or SQL in logs |
@@ -80,11 +79,11 @@ Routes: `auth`, `account`, `jobs`, `applications`, `profiles`, `admin`,
 - Main tables: `job_seekers`, `employers`, `super_admins`, `reference_data`,
   `employer_accreditations`, `employer_documents`,
   `employer_document_petitions`, `job_vacancies`, `job_status_history`,
-  `job_prohibited_flags`, `resumes`, `job_applications`,
+  `job_prohibited_flags`, `job_applications`,
   `application_status_history`, `education`, `work_experience`,
   `employment_history`, `notifications`, `profile_images`, `audit_logs`,
   `user_preferences`, `legal_documents`, `schema_migrations`.
-- Files: resumes/documents store **relative paths** to `UPLOAD_DIR`; profile
+- Files: employer documents store **relative paths** to `UPLOAD_DIR`; profile
   images/logos are `bytea` in `profile_images` and travel with the dump.
 - Deploy target: remote VPS Postgres (`ADR-044`, `sslmode=no-verify` today);
   local dev uses a DB tunnel (`127.0.0.1:5433`) or a local instance.
