@@ -13,6 +13,8 @@ vi.mock('@/shared/hooks/useAuth', () => ({
 }))
 
 const NOTICE = 'AI assistance is unavailable — showing skills-based ranking.'
+const LOGIN_NOTICE = 'Log in to use AI job matching.'
+const SEEKER_NOTICE = 'AI job matching is available to job-seeker accounts.'
 
 function job(overrides = {}) {
   return {
@@ -45,8 +47,6 @@ function cardTitles() {
 }
 
 function cardFor(title) {
-  // The open dialog hides the background list from the a11y tree, so find the
-  // card by text instead of by role.
   return screen.getByText(title, { selector: 'a' }).closest('.job-card')
 }
 
@@ -55,11 +55,11 @@ function renderList() {
 }
 
 async function submitPrompt(text) {
-  if (!screen.queryByRole('dialog')) {
-    fireEvent.click(screen.getByRole('button', { name: 'Skills-based matching' }))
+  if (!screen.queryByLabelText('Your job preferences')) {
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }))
   }
   fireEvent.change(screen.getByLabelText('Your job preferences'), { target: { value: text } })
-  fireEvent.click(screen.getByRole('button', { name: /send preferences/i }))
+  fireEvent.click(screen.getByRole('button', { name: 'Match jobs' }))
 }
 
 function deferred() {
@@ -71,6 +71,7 @@ function deferred() {
 describe('OpportunityList AI matching', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    window.sessionStorage.clear()
     vi.clearAllMocks()
     listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
     matchJobs.mockResolvedValue({ mode: 'ai', ranking: [], reasons: [] })
@@ -92,7 +93,7 @@ describe('OpportunityList AI matching', () => {
     // Only the open + accredited jobs are sent as candidates.
     expect(matchJobs).toHaveBeenCalledWith('night shift', ['j1', 'j2', 'j3'])
     expect(within(cardFor('Warehouse Helper')).getByText('Same barangay and warehouse experience')).toBeInTheDocument()
-    // The dialog and the results area both disclose the mode.
+    // The AI tab and the results area both disclose the active mode.
     expect(screen.getAllByText('AI-assisted ranking active')).toHaveLength(2)
   })
 
@@ -108,6 +109,29 @@ describe('OpportunityList AI matching', () => {
     expect(screen.queryByText('AI-assisted ranking active')).toBeNull()
   })
 
+  it('asks the visitor to log in when the request is refused with 401', async () => {
+    matchJobs.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderList()
+    await screen.findByText('Administrative Assistant')
+
+    await submitPrompt('night shift')
+
+    expect(await screen.findByText(LOGIN_NOTICE)).toBeInTheDocument()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    await waitFor(() => expect(cardTitles()).toEqual(STANDARD))
+  })
+
+  it('names the job-seeker requirement when the request is refused with 403', async () => {
+    matchJobs.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }))
+    renderList()
+    await screen.findByText('Administrative Assistant')
+
+    await submitPrompt('night shift')
+
+    expect(await screen.findByText(SEEKER_NOTICE)).toBeInTheDocument()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+  })
+
   it('dispatches a new request when the same prompt is submitted again', async () => {
     matchJobs.mockResolvedValue({ mode: 'ai', ranking: ['j3', 'j1', 'j2'], reasons: [] })
     renderList()
@@ -119,8 +143,8 @@ describe('OpportunityList AI matching', () => {
     await submitPrompt('night shift')
 
     await waitFor(() => expect(matchJobs).toHaveBeenCalledTimes(2))
-    // The second request settles, so Send is usable again (no stuck busy state).
-    await waitFor(() => expect(screen.getByRole('button', { name: /send preferences/i })).toBeEnabled())
+    // The second request settles, so Match jobs is usable again (no stuck busy state).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Match jobs' })).toBeEnabled())
   })
 
   it('retries the same prompt after a failure and clears the notice on success', async () => {
@@ -140,14 +164,14 @@ describe('OpportunityList AI matching', () => {
     expect(screen.queryByText(NOTICE)).toBeNull()
   })
 
-  it('ignores a late ranking after switching back to standard matching', async () => {
+  it('ignores a late ranking after turning matching off', async () => {
     const pending = deferred()
     matchJobs.mockReturnValue(pending.promise)
     renderList()
     await screen.findByText('Administrative Assistant')
 
     await submitPrompt('night shift')
-    fireEvent.click(screen.getByRole('button', { name: /use standard matching/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
     expect(cardTitles()).toEqual(STANDARD)
 
     await act(async () => {
@@ -172,26 +196,73 @@ describe('OpportunityList AI matching', () => {
     await waitFor(() => expect(matchJobs).toHaveBeenCalledTimes(1))
   })
 
-  it('keeps disclosing the matching mode in the results area after the dialog closes', async () => {
+  it('labels a deterministic ranking as skills-based in both the AI tab and the results', async () => {
     matchJobs.mockResolvedValue({ mode: 'deterministic', ranking: ['j2', 'j1', 'j3'], reasons: [] })
     renderList()
     await screen.findByText('Administrative Assistant')
 
     await submitPrompt('night shift')
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    // The results status line is the only disclosure left now that the sidebar
-    // trigger is compact; it outlives the closable dialog.
-    expect(screen.getAllByText('Skills-based ranking')).toHaveLength(1)
     await waitFor(() => expect(cardTitles()).toEqual(['Junior Web Developer', 'Administrative Assistant', 'Warehouse Helper']))
+    // The AI tab status line and the results status line both report the mode.
+    expect(screen.getAllByText('Skills-based ranking')).toHaveLength(2)
+    expect(screen.queryByText('AI-assisted ranking active')).toBeNull()
+  })
 
+  it('clears the AI ranking and returns to the standard order on the Search tab', async () => {
     matchJobs.mockResolvedValue({ mode: 'ai', ranking: ['j3', 'j1', 'j2'], reasons: [] })
-    await submitPrompt('night shift')
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    renderList()
+    await screen.findByText('Administrative Assistant')
 
-    expect(screen.getAllByText('AI-assisted ranking active')).toHaveLength(1)
-    expect(screen.queryByText('Skills-based ranking')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('aria-pressed', 'true')
+    await submitPrompt('night shift')
+    await waitFor(() => expect(cardTitles()).toEqual(['Warehouse Helper', 'Administrative Assistant', 'Junior Web Developer']))
+    expect(screen.getAllByText('AI-assisted ranking active')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(cardTitles()).toEqual(STANDARD)
+    expect(screen.queryByText('AI-assisted ranking active')).toBeNull()
+    expect(screen.queryByLabelText('Your job preferences')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('aria-pressed', 'true')
+    expect(matchJobs).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores the AI tab and the active request from sessionStorage and re-sends it', async () => {
+    matchJobs.mockResolvedValue({ mode: 'ai', ranking: ['j3', 'j1', 'j2'], reasons: [] })
+    window.sessionStorage.setItem('joblinked.jobsAi', JSON.stringify({ open: true, prompt: 'night shift' }))
+    renderList()
+    await screen.findByText('Administrative Assistant')
+
+    expect(screen.getByRole('button', { name: 'AI' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Your job preferences')).toHaveValue('night shift')
+    // Coming back from a job detail re-ranks once, by design.
+    await waitFor(() => expect(matchJobs).toHaveBeenCalledWith('night shift', ['j1', 'j2', 'j3']))
+    await waitFor(() => expect(cardTitles()).toEqual(['Warehouse Helper', 'Administrative Assistant', 'Junior Web Developer']))
+  })
+
+  it('stores the active request and clears it when matching is turned off', async () => {
+    renderList()
+    await screen.findByText('Administrative Assistant')
+
+    await submitPrompt('night shift')
+
+    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem('joblinked.jobsAi'))).toEqual({ open: true, prompt: 'night shift' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+
+    await waitFor(() => expect(window.sessionStorage.getItem('joblinked.jobsAi')).toBeNull())
+  })
+
+  it('clears the stored request on the Search tab', async () => {
+    renderList()
+    await screen.findByText('Administrative Assistant')
+
+    await submitPrompt('night shift')
+    await waitFor(() => expect(window.sessionStorage.getItem('joblinked.jobsAi')).not.toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    await waitFor(() => expect(window.sessionStorage.getItem('joblinked.jobsAi')).toBeNull())
   })
 })

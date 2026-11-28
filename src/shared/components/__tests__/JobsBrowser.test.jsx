@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import JobsBrowser from '../JobsBrowser'
 import { listJobs } from '@/shared/services/jobs'
+import { matchJobs } from '@/shared/services/ai'
 
 vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn() }))
 vi.mock('@/shared/services/ai', () => ({ matchJobs: vi.fn() }))
 
-// Public visitor: signed out, so cards carry no save control.
-vi.mock('@/shared/hooks/useAuth', () => ({ default: () => ({ user: null }) }))
+// Public visitor by default, so cards carry no save control; a test may sign in
+// as an employer to cover the seeker-only block.
+const auth = vi.hoisted(() => ({ user: null }))
+vi.mock('@/shared/hooks/useAuth', () => ({ default: () => auth }))
 
 const JOBS = [
   {
@@ -35,19 +38,37 @@ const JOBS = [
   },
 ]
 
-function renderBrowser() {
+// Shows the live URL next to the browser, so a test can prove the browse state
+// lives in the address bar (the thing browser back restores).
+function UrlProbe() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  return (
+    <>
+      <p data-testid="url">{`${location.pathname}${location.search}`}</p>
+      <p data-testid="navigation-type">{navigationType}</p>
+    </>
+  )
+}
+
+function renderBrowser(path = '/jobs') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <JobsBrowser
         jobHref={(id) => `/jobs/${id}`}
       />
+      <UrlProbe />
     </MemoryRouter>,
   )
 }
 
+const currentUrl = () => screen.getByTestId('url').textContent
+
 describe('JobsBrowser (public mode)', () => {
   beforeEach(() => {
+    auth.user = null
     window.localStorage.clear()
+    window.sessionStorage.clear()
     vi.clearAllMocks()
     listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
   })
@@ -143,5 +164,125 @@ describe('JobsBrowser (public mode)', () => {
 
     expect(await screen.findByText('No jobs match this search.')).toBeInTheDocument()
     expect(screen.getByText('0 matching vacancies')).toBeInTheDocument()
+  })
+
+  it('hydrates the search, filters, and page from the URL', async () => {
+    listJobs.mockResolvedValue({
+      jobs: Array.from({ length: 18 }, (_, index) => ({
+        ...JOBS[0],
+        id: `job-url-${index + 1}`,
+        title: `Vacancy ${index + 1}`,
+      })),
+      total: 18,
+    })
+    renderBrowser('/jobs?keyword=vacancy&location=Poblacion&type=Full-time&page=2')
+
+    expect(await screen.findByText('16–18 of 18 jobs')).toBeInTheDocument()
+    expect(screen.getByLabelText('Search your recommendations')).toHaveValue('vacancy')
+    expect(screen.getByLabelText('Barangay')).toHaveValue('Poblacion')
+    expect(screen.getByLabelText('Employment type')).toHaveValue('Full-time')
+    expect(screen.getByText('18 matching vacancies')).toBeInTheDocument()
+  })
+
+  it('ignores an unparseable page param instead of showing an empty page', async () => {
+    renderBrowser('/jobs?page=not-a-number')
+
+    expect(await screen.findByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(screen.getByText('1–2 of 2 jobs')).toBeInTheDocument()
+  })
+
+  it('writes each change to the URL with replace, so back never steps through keystrokes', async () => {
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+    expect(currentUrl()).toBe('/jobs')
+
+    fireEvent.change(screen.getByLabelText('Search your recommendations'), { target: { value: 'developer' } })
+
+    await waitFor(() => expect(currentUrl()).toBe('/jobs?keyword=developer'))
+    expect(screen.getByTestId('navigation-type').textContent).toBe('REPLACE')
+  })
+
+  it('drops empty values so a clean browse URL stays clean', async () => {
+    renderBrowser('/jobs?keyword=developer')
+    await screen.findByText('Junior Web Developer')
+
+    fireEvent.change(screen.getByLabelText('Search your recommendations'), { target: { value: '' } })
+
+    await waitFor(() => expect(currentUrl()).toBe('/jobs'))
+  })
+
+  it('writes the current page to the URL', async () => {
+    listJobs.mockResolvedValue({
+      jobs: Array.from({ length: 16 }, (_, index) => ({
+        ...JOBS[0],
+        id: `job-page-url-${index + 1}`,
+        title: `Vacancy ${index + 1}`,
+      })),
+      total: 16,
+    })
+    renderBrowser()
+    await screen.findByText('1–15 of 16 jobs')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    await waitFor(() => expect(currentUrl()).toBe('/jobs?page=2'))
+    expect(screen.getByText('16–16 of 16 jobs')).toBeInTheDocument()
+  })
+
+  it('asks a signed-out visitor to log in instead of showing the AI form', async () => {
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }))
+
+    expect(screen.getByText('Log in to use AI job matching.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login')
+    expect(screen.queryByLabelText('Your job preferences')).toBeNull()
+    expect(matchJobs).not.toHaveBeenCalled()
+  })
+
+  it('never sends a restored AI prompt for a signed-out visitor', async () => {
+    window.sessionStorage.setItem('joblinked.jobsAi', JSON.stringify({ open: true, prompt: 'night shift' }))
+
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    expect(screen.getByRole('button', { name: 'AI' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Log in to use AI job matching.')).toBeInTheDocument()
+    expect(matchJobs).not.toHaveBeenCalled()
+  })
+
+  it('tells a signed-in employer that AI matching is for job-seekers', async () => {
+    auth.user = { id: 'emp-1', role: 'employer' }
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }))
+
+    expect(screen.getByText('AI job matching is available to job-seeker accounts.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull()
+    expect(screen.queryByLabelText('Your job preferences')).toBeNull()
+    expect(matchJobs).not.toHaveBeenCalled()
+  })
+
+  it('restores the same results when remounted on the same URL (browser back)', async () => {
+    const { unmount } = renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    fireEvent.change(screen.getByLabelText('Search your recommendations'), { target: { value: 'developer' } })
+    fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Guyong' } })
+    await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).toBeNull())
+    await waitFor(() => expect(currentUrl()).toContain('keyword=developer'))
+    await waitFor(() => expect(currentUrl()).toContain('location=Guyong'))
+    const restoredUrl = currentUrl()
+    unmount()
+
+    // Opening a job and going back remounts the browser on exactly this URL.
+    renderBrowser(restoredUrl)
+
+    expect(await screen.findByText('Junior Web Developer')).toBeInTheDocument()
+    expect(screen.getByLabelText('Search your recommendations')).toHaveValue('developer')
+    expect(screen.getByLabelText('Barangay')).toHaveValue('Guyong')
+    expect(screen.queryByText('Barangay Health Worker')).toBeNull()
   })
 })

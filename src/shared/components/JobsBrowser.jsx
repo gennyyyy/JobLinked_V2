@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { Send, SlidersHorizontal } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import useAuth from '@/shared/hooks/useAuth'
 import { listJobs } from '@/shared/services/jobs'
 import { matchJobs } from '@/shared/services/ai'
 import { getSavedJobIds, subscribeSavedJobs, toggleSavedJob } from '@/shared/lib/savedJobs'
-import { EmptyState, SearchInput, SelectField } from '@/shared/components/design'
+import { EmptyState, LinkButton, SearchInput, SelectField } from '@/shared/components/design'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import JobCard from '@/shared/components/JobCard'
-import PreferenceMatching from './PreferenceMatching'
 import { JobListSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 import { experienceLevel, isJobOpen, jobType, matchJob, preferenceScore } from '@/shared/utils/jobDisplay'
-import { MATCH_UNAVAILABLE, matchModeLabel } from '@/shared/content/matching'
+import { DIALOG_AI_NOTICE, MATCH_LOGIN_REQUIRED, MATCH_SEEKER_ONLY, MATCH_UNAVAILABLE, matchModeLabel } from '@/shared/content/matching'
 
 const PAGE_SIZE = 15
 // The list is filtered and ranked in memory, so it needs the whole published
@@ -32,19 +33,75 @@ const isBrowsable = (job) => isJobOpen(job) && (!job.employers?.accreditation_st
 // location is canonical bare barangay, but imported rows may carry
 // "Barangay, Municipality, Province"; compare the barangay part only.
 const jobBarangay = (job) => String(job.location || '').split(',')[0].trim().toLowerCase()
+// Two modes, one panel: the same segmented style the notifications filter uses.
+const modeTabClass = (active) => `min-h-9 flex-1 rounded-md px-3 text-xs font-medium transition-colors ${
+  active ? 'bg-primary text-white' : 'text-muted-foreground hover:text-navy'
+}`
+
+// Browse state lives in the URL (HomeHero already writes keyword/location), so
+// opening a job and pressing Back restores the same results instead of a reset
+// screen. Empty values and page 1 are omitted to keep a clean URL clean.
+function stateFromParams(searchParams) {
+  const pageNumber = Number.parseInt(searchParams.get('page'), 10)
+  return {
+    query: searchParams.get('keyword') || '',
+    filters: {
+      barangay: searchParams.get('location') || '',
+      field: searchParams.get('field') || '',
+      type: searchParams.get('type') || '',
+      salary: searchParams.get('salary') || '',
+      experience: searchParams.get('experience') || '',
+    },
+    page: Number.isInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1,
+  }
+}
+
+function paramsFromState(searchParams, { query, filters, page }) {
+  const next = new URLSearchParams(searchParams)
+  const values = {
+    keyword: query,
+    location: filters.barangay,
+    field: filters.field,
+    type: filters.type,
+    salary: filters.salary,
+    experience: filters.experience,
+    page: page > 1 ? String(page) : '',
+  }
+  for (const [name, value] of Object.entries(values)) {
+    if (value) next.set(name, value)
+    else next.delete(name)
+  }
+  return next
+}
+
+// The AI request is session-personal, not link state, so it survives a detour
+// to a job detail. A malformed entry is treated as no entry.
+const AI_STATE_KEY = 'joblinked.jobsAi'
+
+function readAiState() {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(AI_STATE_KEY))
+    return stored && typeof stored === 'object' ? stored : null
+  } catch {
+    return null
+  }
+}
 
 // 1:1 port of the reference opportunities page, shared by the public bulletin,
 // Browse Jobs and Saved jobs (saved=true renders the collection variant).
-export default function JobsBrowser({
-  saved = false,
-  jobHref,
-  initialQuery = '',
-  initialBarangay = '',
-}) {
+export default function JobsBrowser({ saved = false, jobHref }) {
   const { user } = useAuth()
-  const [query, setQuery] = useState(initialQuery)
-  const [filters, setFilters] = useState({ ...EMPTY_FILTERS, barangay: initialBarangay })
-  const [matchingPrompt, setMatchingPrompt] = useState('')
+  // Only a job-seeker may call the match endpoint; everyone else gets the
+  // login or account-type block instead of a request they cannot make.
+  const isJobSeeker = user?.role === 'job-seeker'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [initial] = useState(() => stateFromParams(searchParams))
+  const [query, setQuery] = useState(initial.query)
+  const [filters, setFilters] = useState(initial.filters)
+  const [storedAi] = useState(() => (saved ? null : readAiState()))
+  const [matchingPrompt, setMatchingPrompt] = useState(() => String(storedAi?.prompt || ''))
+  const [aiMode, setAiMode] = useState(() => Boolean(storedAi?.open) || Boolean(storedAi?.prompt))
+  const [aiDraft, setAiDraft] = useState(() => String(storedAi?.prompt || ''))
   const [ranking, setRanking] = useState(null)
   const [matchNotice, setMatchNotice] = useState('')
   const [matchBusy, setMatchBusy] = useState(false)
@@ -52,13 +109,31 @@ export default function JobsBrowser({
   // same page/filters must still dispatch a request (retry after a failure).
   const [matchNonce, setMatchNonce] = useState(0)
   const matchSeq = useRef(0)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(initial.page)
   const [jobs, setJobs] = useState([])
   const [savedIds, setSavedIds] = useState(() => getSavedJobIds())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => subscribeSavedJobs(() => setSavedIds(getSavedJobIds())), [])
+
+  // Every change writes the URL back with replace, so history keeps a single
+  // browse entry: Back from a job detail lands on the last search, not on a
+  // trail of keystrokes.
+  useEffect(() => {
+    const next = paramsFromState(searchParams, { query, filters, page })
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
+  }, [filters, page, query, searchParams, setSearchParams])
+
+  // Restore the AI request on return; an inactive request is not worth keeping.
+  useEffect(() => {
+    if (saved) return
+    if (!matchingPrompt) {
+      window.sessionStorage.removeItem(AI_STATE_KEY)
+      return
+    }
+    window.sessionStorage.setItem(AI_STATE_KEY, JSON.stringify({ open: aiMode, prompt: matchingPrompt }))
+  }, [saved, aiMode, matchingPrompt])
 
   useEffect(() => {
     let cancelled = false
@@ -109,7 +184,7 @@ export default function JobsBrowser({
   // list the user has moved on from. Turning matching off clears the ranking
   // instantly in applyMatching.
   useEffect(() => {
-    if (saved || !matchingPrompt || !candidates.length) return
+    if (saved || !isJobSeeker || !matchingPrompt || !candidates.length) return
     const seq = (matchSeq.current += 1)
     matchJobs(matchingPrompt, candidates.map((job) => job.id))
       .then((result) => {
@@ -121,13 +196,17 @@ export default function JobsBrowser({
         })
         setMatchNotice('')
       })
-      .catch(() => {
+      .catch((err) => {
         if (seq !== matchSeq.current) return
         setRanking(null)
-        setMatchNotice(MATCH_UNAVAILABLE)
+        setMatchNotice(
+          err?.status === 401 ? MATCH_LOGIN_REQUIRED
+            : err?.status === 403 ? MATCH_SEEKER_ONLY
+              : MATCH_UNAVAILABLE,
+        )
       })
       .finally(() => { if (seq === matchSeq.current) setMatchBusy(false) })
-  }, [saved, matchingPrompt, candidates, matchNonce])
+  }, [saved, isJobSeeker, matchingPrompt, candidates, matchNonce])
 
   function updateFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }))
@@ -154,6 +233,19 @@ export default function JobsBrowser({
       setRanking(null)
       setMatchBusy(false)
     }
+  }
+
+  function chooseMode(showAi) {
+    // Search mode cannot keep an AI ranking it no longer shows: clear now so the
+    // list order matches the mode the user is looking at.
+    if (!showAi && matchingPrompt) applyMatching('')
+    setAiMode(showAi)
+  }
+
+  function submitMatching() {
+    const prompt = aiDraft.trim()
+    if (!prompt || matchBusy) return
+    applyMatching(prompt)
   }
 
   const records = useMemo(() => {
@@ -248,23 +340,60 @@ export default function JobsBrowser({
       <div className="flex flex-col gap-7 lg:flex-row">
         {!saved && (
           <aside className="surface h-fit w-full shrink-0 lg:sticky lg:top-[90px] lg:z-10 lg:max-h-[calc(100vh-110px)] lg:w-[235px] lg:self-start lg:overflow-y-auto">
-            {/* Search + AI live in the same floating panel as the filters, so the
-                whole refinement stack rides along while the results scroll. */}
-            <div className="mb-4 flex h-9 items-center gap-2">
-              <SearchInput
-                value={query}
-                onChange={(value) => { setQuery(value); setPage(1) }}
-                label="Search your recommendations"
-                placeholder="Search jobs…"
-                className="[&_[data-slot=input-group]]:h-9"
-              />
-              <PreferenceMatching
-                compact
-                prompt={matchingPrompt}
-                mode={ranking?.mode ?? null}
-                busy={matchBusy}
-                onSubmit={applyMatching}
-              />
+            {/* Search and AI are two modes of one panel, so it is always clear
+                whether results are AI-ranked. Filters stay below both. */}
+            <div className="mb-4 inline-flex w-full rounded-lg border border-border bg-card p-1" role="group" aria-label="Choose search mode">
+              <button type="button" aria-pressed={!aiMode} onClick={() => chooseMode(false)} className={modeTabClass(!aiMode)}>
+                Search
+              </button>
+              <button type="button" aria-pressed={aiMode} onClick={() => chooseMode(true)} className={modeTabClass(aiMode)}>
+                AI
+              </button>
+            </div>
+            <div className="mb-4">
+              {aiMode ? (
+                isJobSeeker ? (
+                  <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); submitMatching() }}>
+                    <label htmlFor="sidebar-matching-prompt" className="sr-only">Your job preferences</label>
+                    <Textarea
+                      id="sidebar-matching-prompt"
+                      value={aiDraft}
+                      onChange={(event) => setAiDraft(event.target.value)}
+                      placeholder="What kind of job are you looking for?"
+                      maxLength={500}
+                      rows={3}
+                    />
+                    <Button type="submit" size="sm" disabled={!aiDraft.trim() || matchBusy}>
+                      <Send data-icon="inline-start" />
+                      Match jobs
+                    </Button>
+                    <p className="text-xs leading-5 text-muted-foreground">{DIALOG_AI_NOTICE}</p>
+                    {matchingPrompt && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                        <p role="status" className="text-xs font-medium text-muted-foreground">{matchModeLabel(ranking?.mode)}</p>
+                        <Button type="button" variant="ghost" size="xs" onClick={() => applyMatching('')}>
+                          Turn off
+                        </Button>
+                      </div>
+                    )}
+                  </form>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sm leading-6 text-muted-foreground">
+                      {user ? MATCH_SEEKER_ONLY : MATCH_LOGIN_REQUIRED}
+                    </p>
+                    {!user && <LinkButton href="/login">Log in</LinkButton>}
+                  </div>
+                )
+              ) : (
+                <SearchInput
+                  value={query}
+                  onChange={(value) => { setQuery(value); setPage(1) }}
+                  label="Search your recommendations"
+                  placeholder="Search jobs…"
+                  className="[&_[data-slot=input-group]]:h-9"
+                />
+              )}
             </div>
             <div className="mb-4 flex items-center gap-2 border-t pt-4">
               <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
@@ -287,7 +416,7 @@ export default function JobsBrowser({
           <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
             {records.length} {saved ? 'saved opportunities' : 'matching vacancies'}
           </p>
-          {matchingPrompt && (
+          {isJobSeeker && matchingPrompt && (
             <p role="status" className="mb-4 text-xs text-muted-foreground">{matchModeLabel(ranking?.mode)}</p>
           )}
           {matchNotice && (
@@ -304,8 +433,6 @@ export default function JobsBrowser({
                   key={job.id}
                   job={job}
                   href={jobHref(job.id)}
-                  showMatch={!saved && Boolean(user?.skills?.length)}
-                  match={matchJob(job, user)}
                   matchReason={ranking?.reasons.get(String(job.id))}
                   saved={savedIds.includes(job.id)}
                   canSave={user?.role === 'job-seeker'}

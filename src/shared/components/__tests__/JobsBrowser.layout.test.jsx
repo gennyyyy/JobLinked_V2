@@ -72,7 +72,8 @@ describe('JobsBrowser layout', () => {
 
     const sidebar = screen.getByRole('complementary')
     expect(within(sidebar).getByLabelText('Search your recommendations')).toBeEnabled()
-    expect(within(sidebar).getByRole('button', { name: 'Skills-based matching' })).toBeInTheDocument()
+    expect(within(sidebar).getByRole('button', { name: 'Search' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(sidebar).getByRole('button', { name: 'AI' })).toHaveAttribute('aria-pressed', 'false')
     expect(within(sidebar).getByRole('heading', { level: 2, name: 'Narrow your search' })).toBeInTheDocument()
     for (const label of ['Barangay', 'Job field', 'Employment type', 'Monthly salary', 'Experience level']) {
       expect(within(sidebar).getByLabelText(label)).toBeEnabled()
@@ -100,7 +101,7 @@ describe('JobsBrowser layout', () => {
     renderBrowser({ saved: true })
 
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Skills-based matching' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'AI' })).toBeNull()
     expect(screen.queryByRole('heading', { name: /narrow your search/i })).toBeNull()
     expect(screen.getByLabelText('Search saved opportunities')).toBeInTheDocument()
   })

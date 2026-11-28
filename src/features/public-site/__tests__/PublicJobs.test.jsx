@@ -7,17 +7,22 @@ vi.mock('@/shared/hooks/useAuth', () => ({
   default: () => ({ user: null, loading: false }),
 }))
 
-// The browser itself is covered by JobsBrowser.test.jsx; here we pin the props
-// the public page hands it.
-vi.mock('@/shared/components/JobsBrowser', () => ({
-  default: ({ jobHref, initialQuery, initialBarangay }) => (
-    <div>
-      <p>Query: {initialQuery}</p>
-      <p>Barangay: {initialBarangay}</p>
-      <a href={jobHref('job-9')}>Open job</a>
-    </div>
-  ),
-}))
+// The browser itself is covered by JobsBrowser.test.jsx; here we pin what the
+// public page hands it. It owns its URL state, so the mock asserts it receives
+// no seed props and can read the keyword/location params itself.
+vi.mock('@/shared/components/JobsBrowser', async () => {
+  const { useLocation } = await import('react-router-dom')
+  function MockJobsBrowser({ jobHref }) {
+    const location = useLocation()
+    return (
+      <div>
+        <p data-testid="browse-url">{`${location.pathname}${location.search}`}</p>
+        <a href={jobHref('job-9')}>Open job</a>
+      </div>
+    )
+  }
+  return { default: MockJobsBrowser }
+})
 
 function renderPage(path = '/jobs') {
   return render(
@@ -34,16 +39,14 @@ describe('PublicJobs', () => {
     expect(screen.getByRole('link', { name: 'Open job' })).toHaveAttribute('href', '/jobs/job-9')
   })
 
-  it('seeds the search fields from the URL and defaults them empty', () => {
+  it('leaves the incoming keyword and location params in the URL for the browser to read', () => {
     const { unmount } = renderPage('/jobs?keyword=nurse&location=Guyong')
 
-    expect(screen.getByText('Query: nurse')).toBeInTheDocument()
-    expect(screen.getByText('Barangay: Guyong')).toBeInTheDocument()
+    expect(screen.getByTestId('browse-url').textContent).toBe('/jobs?keyword=nurse&location=Guyong')
 
     unmount()
     renderPage()
 
-    expect(screen.getByText('Query:')).toBeInTheDocument()
-    expect(screen.getByText('Barangay:')).toBeInTheDocument()
+    expect(screen.getByTestId('browse-url').textContent).toBe('/jobs')
   })
 })
