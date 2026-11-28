@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import SavedJobs from '../SavedJobs'
-import { listJobs } from '@/shared/services/jobs'
+import { listJobsByIds } from '@/shared/services/jobs'
 
-vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn() }))
+vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn(), listJobsByIds: vi.fn() }))
 
 vi.mock('@/shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1', role: 'job-seeker', skills: [] } }),
@@ -43,7 +43,7 @@ describe('SavedJobs', () => {
   beforeEach(() => {
     window.localStorage.clear()
     vi.clearAllMocks()
-    listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
+    listJobsByIds.mockResolvedValue({ jobs: JOBS })
   })
 
   it('lists only saved jobs and removes one in place', async () => {

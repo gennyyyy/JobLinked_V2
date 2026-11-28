@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import Jobs from '../Jobs'
 import { listJobs } from '../../../shared/services/jobs'
 import { matchJobs } from '../../../shared/services/ai'
+import { getReferenceValues } from '@/shared/services/reference'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1', skills: [] } }),
@@ -11,16 +12,20 @@ vi.mock('../../../shared/hooks/useAuth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listJobs: vi.fn(),
+  listJobsByIds: vi.fn(),
 }))
 
 vi.mock('../../../shared/services/ai', () => ({
   matchJobs: vi.fn(),
 }))
 
+vi.mock('@/shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
+
 describe('Jobs loading state', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     matchJobs.mockResolvedValue({ mode: 'deterministic', ranking: [], reasons: [] })
+    getReferenceValues.mockResolvedValue([])
   })
 
   it('keeps the header, sidebar controls, and a reachable search while the list loads', async () => {

@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import JobsBrowser from '../JobsBrowser'
-import { listJobs } from '@/shared/services/jobs'
+import { listJobs, listJobsByIds } from '@/shared/services/jobs'
+import { getReferenceValues } from '@/shared/services/reference'
 
-vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn() }))
+vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn(), listJobsByIds: vi.fn() }))
 vi.mock('@/shared/services/ai', () => ({ matchJobs: vi.fn() }))
+vi.mock('@/shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
 vi.mock('@/shared/hooks/useAuth', () => ({ default: () => ({ user: null }) }))
 
 const JOBS = [
@@ -64,6 +66,8 @@ describe('JobsBrowser layout', () => {
     window.localStorage.clear()
     vi.clearAllMocks()
     listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
+    listJobsByIds.mockResolvedValue({ jobs: [] })
+    getReferenceValues.mockResolvedValue(['Administrative & Office', 'Information Technology', 'Logistics & Delivery'])
   })
 
   it('keeps the search, matching, and every filter in the sidebar beside the results', async () => {
@@ -87,6 +91,10 @@ describe('JobsBrowser layout', () => {
   })
 
   it('narrows the results by the structured job field', async () => {
+    listJobs
+      .mockResolvedValueOnce({ jobs: JOBS, total: JOBS.length })
+      .mockResolvedValueOnce({ jobs: [JOBS[1]], total: 1 })
+
     renderBrowser()
     await screen.findByText('Administrative Assistant')
 
@@ -95,6 +103,7 @@ describe('JobsBrowser layout', () => {
     await waitFor(() => expect(cardTitles()).toEqual(['Junior Web Developer']))
     expect(screen.queryByText('Administrative Assistant')).toBeNull()
     expect(screen.getByText('1 matching vacancies')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ field: 'Information Technology', page: 1 }))
   })
 
   it('keeps the saved-jobs variant search-only, without a sidebar', async () => {

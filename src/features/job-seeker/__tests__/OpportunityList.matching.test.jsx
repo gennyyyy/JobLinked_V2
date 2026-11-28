@@ -4,9 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import JobsBrowser from '@/shared/components/JobsBrowser'
 import { listJobs } from '@/shared/services/jobs'
 import { matchJobs } from '@/shared/services/ai'
+import { getReferenceValues } from '@/shared/services/reference'
 
-vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn() }))
+vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn(), listJobsByIds: vi.fn() }))
 vi.mock('@/shared/services/ai', () => ({ matchJobs: vi.fn() }))
+vi.mock('@/shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
 
 vi.mock('@/shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1', role: 'job-seeker', skills: [] } }),
@@ -75,6 +77,7 @@ describe('OpportunityList AI matching', () => {
     vi.clearAllMocks()
     listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
     matchJobs.mockResolvedValue({ mode: 'ai', ranking: [], reasons: [] })
+    getReferenceValues.mockResolvedValue(['Administrative & Office'])
   })
 
   it('ranks the visible jobs by the server order and passes the per-job reason', async () => {
@@ -182,7 +185,7 @@ describe('OpportunityList AI matching', () => {
     expect(screen.queryByText('Late reason')).toBeNull()
   })
 
-  it('does not re-run matching when filters or page change', async () => {
+  it('re-ranks only the current page after a filter change', async () => {
     matchJobs.mockResolvedValue({ mode: 'ai', ranking: ['j3', 'j1', 'j2'], reasons: [] })
     renderList()
     await screen.findByText('Administrative Assistant')
@@ -190,10 +193,14 @@ describe('OpportunityList AI matching', () => {
     await submitPrompt('night shift')
     await waitFor(() => expect(matchJobs).toHaveBeenCalledTimes(1))
 
-    // Task 13: page/filters are deliberately absent from the match effect deps,
-    // so refining the list must not burn another AI request.
+    // ADR-065: the server refetches the filtered page, and the ranking follows
+    // that page's ids — the previous page's ids are never re-sent.
+    listJobs.mockResolvedValue({ jobs: [job()], total: 1 })
     fireEvent.change(screen.getByLabelText('Job field'), { target: { value: 'Administrative & Office' } })
-    await waitFor(() => expect(matchJobs).toHaveBeenCalledTimes(1))
+
+    await waitFor(() => expect(matchJobs).toHaveBeenCalledTimes(2))
+    expect(matchJobs).toHaveBeenLastCalledWith('night shift', ['j1'])
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ field: 'Administrative & Office', page: 1 }))
   })
 
   it('labels a deterministic ranking as skills-based in both the AI tab and the results', async () => {

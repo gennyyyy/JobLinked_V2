@@ -6,7 +6,7 @@ import { listAllApplications, listAllJobs, listUsers } from '@/shared/services/a
 import LoadingScreen from '@/shared/components/LoadingScreen'
 import { Notice, PageHeading, Panel, StatCards, TextField } from '@/shared/components/design'
 import { BarangayVacancyChart, EmploymentActivityChart, EmploymentTypeChart } from '@/shared/components/EmploymentCharts'
-import { SANTA_MARIA_BARANGAYS } from '@/shared/constants'
+import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
 const quarterStart = () => {
@@ -81,7 +81,7 @@ export default function Reports() {
     }
   }, [applications, jobs, users, from, to])
 
-  const employmentTypes = ['Full-time', 'Part-time', 'Contractual', 'Seasonal', 'Casual', 'Job Order', 'Project-based', 'Internship']
+  const employmentTypes = EMPLOYMENT_TYPES
     .map((name) => ({ name, value: jobs.filter((job) => job.employment_type === name && (job.status === 'published' || job.status === 'Published')).length }))
 
   function exportReport() {

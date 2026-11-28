@@ -5,7 +5,7 @@ import { mockApi } from '../../../test/api-helper'
 vi.mock('../../../shared/lib/api', () => ({ api: mockApi(), clearApiCache: vi.fn() }))
 
 import { api } from '../../../shared/lib/api'
-import { changeJobStatus, duplicateJob, listJobs, createJob } from '../jobs'
+import { changeJobStatus, duplicateJob, listJobs, listJobsByIds, createJob } from '../jobs'
 
 describe('changeJobStatus', () => {
   it('calls api.post with status and remarks', async () => {
@@ -34,9 +34,33 @@ describe('duplicateJob', () => {
 describe('listJobs', () => {
   it('calls api.get with search params', async () => {
     api.get.mockResolvedValue([{ id: 'j1', title: 'Dev' }])
-    const result = await listJobs({ search: 'dev', page: 1 })
+    const result = await listJobs({
+      search: 'dev',
+      page: 1,
+      field: 'Information Technology',
+      experience: 'Entry level',
+      salaryMin: 15000,
+      salaryMax: 25000,
+      fields: 'card',
+    })
     expect(result).toHaveLength(1)
-    expect(api.get).toHaveBeenCalledWith('jobs', expect.objectContaining({ search: 'dev', page: 1 }))
+    expect(api.get).toHaveBeenCalledWith('jobs', expect.objectContaining({
+      search: 'dev',
+      page: 1,
+      field: 'Information Technology',
+      experience: 'Entry level',
+      salaryMin: 15000,
+      salaryMax: 25000,
+      fields: 'card',
+    }))
+  })
+})
+
+describe('listJobsByIds', () => {
+  it('posts the id list to the by-ids route', async () => {
+    api.post.mockResolvedValue({ jobs: [] })
+    await listJobsByIds(['j1', 'j2'])
+    expect(api.post).toHaveBeenCalledWith('jobs/by-ids', { ids: ['j1', 'j2'] })
   })
 })
 

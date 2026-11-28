@@ -4,7 +4,7 @@ import { Label } from "../../components/ui/label";
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Briefcase, Send, X } from "lucide-react";
-import { JOB_TAGS, JOB_BENEFITS, JOB_EDUCATION_LEVELS, JOB_EXPERIENCE_PRESETS, SANTA_MARIA_BARANGAYS } from "../../shared/constants";
+import { EMPLOYMENT_TYPES, JOB_TAGS, JOB_BENEFITS, JOB_EDUCATION_LEVELS, JOB_EXPERIENCE_PRESETS, SANTA_MARIA_BARANGAYS } from "../../shared/constants";
 import useDialog from "../../shared/hooks/useDialog";
 import { TextField, SelectField } from "../../shared/components/design";
 import VocabularyPicker from "../../shared/components/VocabularyPicker";
@@ -164,7 +164,7 @@ export default function JobPostFormDialog({ form, setForm, setErrors, errors, sa
               label={<>Employment Type <span aria-hidden="true" className="text-destructive">*</span></>}
               value={form.employment_type}
               onChange={(e) => setForm({ ...form, employment_type: e.target.value })}
-              options={["Full-time", "Part-time", "Contractual", "Seasonal", "Casual", "Job Order", "Project-based", "Internship"]}
+              options={EMPLOYMENT_TYPES}
             />
             <SelectField
               id="job-work-arrangement"

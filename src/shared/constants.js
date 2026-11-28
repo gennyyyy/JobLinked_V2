@@ -152,6 +152,19 @@ export const INDUSTRIES = [
   'Other',
 ];
 
+// The eight employment types a vacancy can carry; shared by the posting form,
+// the reports chart, and the browser's type facet.
+export const EMPLOYMENT_TYPES = [
+  'Full-time',
+  'Part-time',
+  'Contractual',
+  'Seasonal',
+  'Casual',
+  'Job Order',
+  'Project-based',
+  'Internship',
+];
+
 export const JOB_TAGS = [
   'Urgent Hiring',
   'Fresh Grad Friendly',

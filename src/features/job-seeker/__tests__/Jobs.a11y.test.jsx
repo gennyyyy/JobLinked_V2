@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Jobs from '../Jobs'
 import { listJobs } from '../../../shared/services/jobs'
+import { getReferenceValues } from '@/shared/services/reference'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1', skills: ['Communication'] } }),
@@ -10,7 +11,10 @@ vi.mock('../../../shared/hooks/useAuth', () => ({
 
 vi.mock('../../../shared/services/jobs', () => ({
   listJobs: vi.fn(),
+  listJobsByIds: vi.fn(),
 }))
+
+vi.mock('@/shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
 
 function job(overrides = {}) {
   return {
@@ -29,6 +33,18 @@ function job(overrides = {}) {
   }
 }
 
+// The list is filtered and sliced server-side now; this mirrors the contract
+// for the two params these tests drive.
+function serverPage(rows, params = {}) {
+  const { search = '', location = '' } = params
+  const text = search.toLowerCase()
+  const matching = rows.filter((row) => (
+    (!text || `${row.title} ${row.employers?.company_name || ''}`.toLowerCase().includes(text))
+    && (!location || String(row.location || '').split(',')[0].trim() === location)
+  ))
+  return { jobs: matching, total: matching.length }
+}
+
 async function renderJobs() {
   render(
     <MemoryRouter>
@@ -38,11 +54,17 @@ async function renderJobs() {
   return screen.findByRole('heading', { name: /browse jobs/i })
 }
 
+const mockJobs = (rows) => listJobs.mockImplementation((params) => Promise.resolve(serverPage(rows, params)))
+
 describe('Jobs accessibility', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    getReferenceValues.mockResolvedValue([])
+  })
 
   it('labels the recommendation search field', async () => {
-    listJobs.mockResolvedValue({ jobs: [job()], total: 1 })
+    mockJobs([job()])
     await renderJobs()
     expect(screen.getByLabelText('Search your recommendations')).toBeInTheDocument()
   })
@@ -56,79 +78,67 @@ describe('Jobs accessibility', () => {
   })
 
   it('does not show the retired match notice and still reports the vacancy count', async () => {
-    listJobs.mockResolvedValue({ jobs: [job()], total: 1 })
+    mockJobs([job()])
     await renderJobs()
     expect(screen.queryByText('A match you can understand')).not.toBeInTheDocument()
     expect(await screen.findByText('1 matching vacancies')).toBeInTheDocument()
   })
 
   it('filters the grid by the search field', async () => {
-    listJobs.mockResolvedValue({
-      jobs: [job(), job({ id: 'job-2', title: 'Cashier' })],
-      total: 2,
-    })
+    mockJobs([job(), job({ id: 'job-2', title: 'Cashier' })])
     await renderJobs()
 
     fireEvent.change(screen.getByLabelText('Search your recommendations'), { target: { value: 'cashier' } })
 
-    expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument())
     expect(screen.getByText('Cashier')).toBeInTheDocument()
   })
 
   it('filters the grid from the sidebar controls', async () => {
-    listJobs.mockResolvedValue({
-      jobs: [
-        job({ id: 'job-1', location: 'Poblacion', requirements: 'Experience: 1 year\nCommunication' }),
-        job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin', requirements: 'Experience: 4 years\nCustomer Service' }),
-      ],
-      total: 2,
-    })
+    mockJobs([
+      job({ id: 'job-1', location: 'Poblacion', requirements: 'Experience: 1 year\nCommunication' }),
+      job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin', requirements: 'Experience: 4 years\nCustomer Service' }),
+    ])
     await renderJobs()
 
     fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Bagbaguin' } })
 
-    expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument())
     expect(screen.getByText('Cashier')).toBeInTheDocument()
   })
 
   it('clears every filter and the search with Reset all filters', async () => {
-    listJobs.mockResolvedValue({
-      jobs: [
-        job({ id: 'job-1', location: 'Poblacion', requirements: 'Experience: 1 year\nCommunication' }),
-        job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin', requirements: 'Experience: 4 years\nCustomer Service' }),
-      ],
-      total: 2,
-    })
+    mockJobs([
+      job({ id: 'job-1', location: 'Poblacion', requirements: 'Experience: 1 year\nCommunication' }),
+      job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin', requirements: 'Experience: 4 years\nCustomer Service' }),
+    ])
     await renderJobs()
 
     fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Bagbaguin' } })
     fireEvent.change(screen.getByLabelText('Search your recommendations'), { target: { value: 'cashier' } })
-    expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /reset all filters/i }))
 
-    expect(screen.getByText('Barangay Health Worker')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Barangay Health Worker')).toBeInTheDocument())
     expect(screen.getByText('Cashier')).toBeInTheDocument()
     expect(screen.getByLabelText('Barangay')).toHaveValue('')
     expect(screen.getByLabelText('Search your recommendations')).toHaveValue('')
   })
 
   it('matches the barangay filter against full-address and bare locations', async () => {
-    listJobs.mockResolvedValue({
-      jobs: [
-        job({ id: 'job-1', location: 'Poblacion, Santa Maria, Bulacan' }),
-        job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin' }),
-      ],
-      total: 2,
-    })
+    mockJobs([
+      job({ id: 'job-1', location: 'Poblacion, Santa Maria, Bulacan' }),
+      job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin' }),
+    ])
     await renderJobs()
 
     fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Poblacion' } })
+    await waitFor(() => expect(screen.queryByText('Cashier')).not.toBeInTheDocument())
     expect(screen.getByText('Barangay Health Worker')).toBeInTheDocument()
-    expect(screen.queryByText('Cashier')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Bagbaguin' } })
-    expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument())
     expect(screen.getByText('Cashier')).toBeInTheDocument()
   })
 })

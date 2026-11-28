@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Send, SlidersHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import useAuth from '@/shared/hooks/useAuth'
-import { listJobs } from '@/shared/services/jobs'
+import { listJobs, listJobsByIds } from '@/shared/services/jobs'
 import { matchJobs } from '@/shared/services/ai'
+import { getReferenceValues } from '@/shared/services/reference'
 import { getSavedJobIds, subscribeSavedJobs, toggleSavedJob } from '@/shared/lib/savedJobs'
 import { EmptyState, LinkButton, SearchInput, SelectField } from '@/shared/components/design'
 import { Button } from '@/components/ui/button'
@@ -11,15 +12,11 @@ import { Textarea } from '@/components/ui/textarea'
 import JobCard from '@/shared/components/JobCard'
 import { JobListSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
-import { SANTA_MARIA_BARANGAYS } from '@/shared/constants'
+import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 import { experienceLevel, isJobOpen, jobType, matchJob, preferenceScore } from '@/shared/utils/jobDisplay'
 import { DIALOG_AI_NOTICE, MATCH_LOGIN_REQUIRED, MATCH_SEEKER_ONLY, MATCH_UNAVAILABLE, matchModeLabel } from '@/shared/content/matching'
 
 const PAGE_SIZE = 15
-// The list is filtered and ranked in memory, so it needs the whole published
-// set. The API clamps pageSize to 100, hence the paged load below.
-const LOAD_PAGE_SIZE = 100
-const MAX_LOAD_PAGES = 30
 const EMPTY_FILTERS = { barangay: '', field: '', type: '', salary: '', experience: '' }
 const SALARY_OPTIONS = [
   { label: 'Below ₱15,000', value: '0-15000' },
@@ -111,11 +108,24 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   const matchSeq = useRef(0)
   const [page, setPage] = useState(initial.page)
   const [jobs, setJobs] = useState([])
+  const [total, setTotal] = useState(0)
   const [savedIds, setSavedIds] = useState(() => getSavedJobIds())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [fieldOptions, setFieldOptions] = useState([])
+  // Last request wins: a slow response for an older query/page cannot replace
+  // the rows the user is looking at now.
+  const reqSeq = useRef(0)
 
   useEffect(() => subscribeSavedJobs(() => setSavedIds(getSavedJobIds())), [])
+
+  // 300 ms of quiet is the keyword's signal to fetch; select filters stay
+  // instant (they already reset the page).
+  const [debouncedQuery, setDebouncedQuery] = useState(initial.query)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
   // Every change writes the URL back with replace, so history keeps a single
   // browse entry: Back from a job detail lands on the last search, not on a
@@ -135,43 +145,75 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     window.sessionStorage.setItem(AI_STATE_KEY, JSON.stringify({ open: aiMode, prompt: matchingPrompt }))
   }, [saved, aiMode, matchingPrompt])
 
+  // Browse mode: one card-sized, server-filtered request per view. The server
+  // owns filtering, ordering, and the page slice, so `total` is the real match
+  // count, not the length of this page.
   useEffect(() => {
+    if (saved) return undefined
     let cancelled = false
+    const seq = (reqSeq.current += 1)
+    // Deferred one microtask: the hooks lint rule forbids synchronous setState
+    // in an effect body (same pattern as PublicEmployerProfile).
+    Promise.resolve().then(() => {
+      if (cancelled) return
+      setLoading(true)
+      setError('')
+    })
+    listJobs({
+      search: debouncedQuery,
+      location: filters.barangay,
+      field: filters.field,
+      employmentType: filters.type,
+      experience: filters.experience,
+      salaryMin: filters.salary ? Number(filters.salary.split('-')[0]) : null,
+      salaryMax: filters.salary ? Number(filters.salary.split('-')[1]) : null,
+      fields: 'card',
+      page,
+      pageSize: PAGE_SIZE,
+      order: 'created_at.desc',
+    })
+      .then((result) => {
+        if (cancelled || seq !== reqSeq.current) return
+        setJobs(Array.isArray(result?.jobs) ? result.jobs : [])
+        setTotal(Number(result?.total) || 0)
+      })
+      .catch((err) => {
+        if (!cancelled && seq === reqSeq.current) setError(err.message || 'Failed to load jobs')
+      })
+      .finally(() => {
+        if (!cancelled && seq === reqSeq.current) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [saved, debouncedQuery, filters, page])
 
-    async function loadAll() {
-      const collected = []
-      const seen = new Set()
-      for (let pageNumber = 1; pageNumber <= MAX_LOAD_PAGES; pageNumber += 1) {
-        const result = await listJobs({ page: pageNumber, pageSize: LOAD_PAGE_SIZE, order: 'created_at.desc' })
-        if (cancelled) return
-        const rows = Array.isArray(result?.jobs) ? result.jobs : []
-        // A stubbed endpoint that repeats the same page must not loop.
-        const fresh = rows.filter((job) => !seen.has(job.id))
-        if (!fresh.length) break
-        fresh.forEach((job) => seen.add(job.id))
-        collected.push(...fresh)
-        const total = Number(result?.total)
-        if (!Number.isFinite(total) || collected.length >= total) break
-      }
-      setJobs(collected)
-    }
-
-    loadAll()
+  // Saved mode: one bounded read for the saved ids (server caps at 500, so the
+  // tail of a very long collection is left out rather than rejected). An empty
+  // collection still resolves through the same path instead of branching.
+  useEffect(() => {
+    if (!saved) return undefined
+    let cancelled = false
+    Promise.resolve().then(() => {
+      if (cancelled) return
+      setLoading(true)
+      setError('')
+    })
+    listJobsByIds(savedIds.slice(0, 500))
+      .then((result) => { if (!cancelled) setJobs(Array.isArray(result?.jobs) ? result.jobs : []) })
       .catch((err) => { if (!cancelled) setError(err.message || 'Failed to load jobs') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [])
+  }, [saved, savedIds])
 
-  // Only the structured field is a field; legacy rows without one stay under
-  // "All fields" instead of inventing a category out of their tags.
-  const fieldOptions = useMemo(
-    () => [...new Set(jobs.map((job) => job.field).filter(Boolean))].sort(),
-    [jobs],
-  )
-  const typeOptions = useMemo(
-    () => [...new Set(jobs.map(jobType).filter(Boolean))].sort(),
-    [jobs],
-  )
+  // Field options come from the shared vocabulary (page-cached); a failed read
+  // leaves the select empty rather than inventing categories.
+  useEffect(() => {
+    if (saved) return undefined
+    let active = true
+    getReferenceValues('job_field')
+      .then((values) => { if (active) setFieldOptions(Array.isArray(values) ? values : []) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [saved])
 
   // The AI may only rank the jobs that already pass the open + accredited gate.
   const candidates = useMemo(
@@ -184,7 +226,9 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   // list the user has moved on from. Turning matching off clears the ranking
   // instantly in applyMatching.
   useEffect(() => {
-    if (saved || !isJobSeeker || !matchingPrompt || !candidates.length) return
+    // Rank only settled rows: the page the effects just replaced is not the page
+    // the user is looking at, and ranking it would burn a second AI request.
+    if (saved || !isJobSeeker || !matchingPrompt || !candidates.length || loading) return
     const seq = (matchSeq.current += 1)
     matchJobs(matchingPrompt, candidates.map((job) => job.id))
       .then((result) => {
@@ -206,7 +250,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         )
       })
       .finally(() => { if (seq === matchSeq.current) setMatchBusy(false) })
-  }, [saved, isJobSeeker, matchingPrompt, candidates, matchNonce])
+  }, [saved, isJobSeeker, matchingPrompt, candidates, matchNonce, loading])
 
   function updateFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }))
@@ -249,9 +293,24 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   }
 
   const records = useMemo(() => {
+    // Unknown ids (NaN when both are absent from ranking) sort last and fall
+    // through to the standard order, so the fallback is never a reshuffle.
+    const rank = ranking?.order
+    const compare = (a, b) => {
+      const byRank = rank
+        ? (rank.get(String(a.id)) ?? Infinity) - (rank.get(String(b.id)) ?? Infinity) || 0
+        : 0
+      if (byRank) return byRank
+      return (matchingPrompt ? preferenceScore(b, matchingPrompt) - preferenceScore(a, matchingPrompt) : 0)
+        || matchJob(b, user).score - matchJob(a, user).score
+    }
+    // Browse rows are already filtered and sliced by the server; the open +
+    // accredited gate stays because it decides what may reach the AI, not what
+    // the API returns.
+    if (!saved) return [...candidates].sort(compare)
+
     const text = query.toLowerCase()
     const [salaryLow, salaryHigh] = filters.salary ? filters.salary.split('-').map(Number) : [null, null]
-    const rank = ranking?.order
     return candidates
       .filter((job) => `${job.title} ${job.employers?.company_name || ''}`.toLowerCase().includes(text))
       .filter((job) => (!filters.barangay || jobBarangay(job) === filters.barangay.toLowerCase()))
@@ -265,23 +324,10 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         const max = Number.isFinite(Number(job.salary_max)) ? Number(job.salary_max) : min
         return max >= salaryLow && min <= salaryHigh
       })
-      .sort((a, b) => {
-        // Unknown ids (NaN when both are absent from ranking) sort last and fall
-        // through to the standard order, so the fallback is never a reshuffle.
-        const byRank = rank
-          ? (rank.get(String(a.id)) ?? Infinity) - (rank.get(String(b.id)) ?? Infinity) || 0
-          : 0
-        if (byRank) return byRank
-        return saved
-          ? String(b.created_at).localeCompare(String(a.created_at))
-          : (matchingPrompt ? preferenceScore(b, matchingPrompt) - preferenceScore(a, matchingPrompt) : 0)
-            || matchJob(b, user).score - matchJob(a, user).score
-      })
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
   }, [candidates, saved, query, filters, matchingPrompt, user, ranking])
 
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
-  const currentPage = saved ? 1 : Math.min(page, pages)
-  const visible = saved ? records : records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const count = saved ? records.length : total
 
   function toggleSave(id) {
     setSavedIds(toggleSavedJob(id))
@@ -309,7 +355,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         id={`${prefix}-type`}
         label="Employment type"
         placeholder="All types"
-        options={typeOptions}
+        options={EMPLOYMENT_TYPES}
         value={filters.type}
         onChange={(event) => updateFilter('type', event.target.value)}
       />
@@ -414,7 +460,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
             </div>
           )}
           <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
-            {records.length} {saved ? 'saved opportunities' : 'matching vacancies'}
+            {count} {saved ? 'saved opportunities' : 'matching vacancies'}
           </p>
           {isJobSeeker && matchingPrompt && (
             <p role="status" className="mb-4 text-xs text-muted-foreground">{matchModeLabel(ranking?.mode)}</p>
@@ -428,7 +474,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
             <InlineError message={error} />
           ) : records.length ? (
             <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-              {visible.map((job) => (
+              {records.map((job) => (
                 <JobCard
                   key={job.id}
                   job={job}
@@ -457,8 +503,8 @@ export default function JobsBrowser({ saved = false, jobHref }) {
           )}
         </div>
       </div>
-      {!saved && records.length > 0 && (
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={records.length} onChange={setPage} align="center" label="jobs" />
+      {!saved && total > 0 && (
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} align="center" label="jobs" />
       )}
     </>
   )

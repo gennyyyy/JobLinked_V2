@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router-dom'
 import JobsBrowser from '../JobsBrowser'
-import { listJobs } from '@/shared/services/jobs'
+import { listJobs, listJobsByIds } from '@/shared/services/jobs'
 import { matchJobs } from '@/shared/services/ai'
+import { getReferenceValues } from '@/shared/services/reference'
 
-vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn() }))
+vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn(), listJobsByIds: vi.fn() }))
 vi.mock('@/shared/services/ai', () => ({ matchJobs: vi.fn() }))
+vi.mock('@/shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
 
 // Public visitor by default, so cards carry no save control; a test may sign in
 // as an employer to cover the seeker-only block.
@@ -18,6 +20,7 @@ const JOBS = [
     id: 'job-1',
     title: 'Barangay Health Worker',
     status: 'published',
+    field: 'Healthcare',
     location: 'Poblacion',
     employment_type: 'Full-time',
     salary_min: 12000,
@@ -29,6 +32,7 @@ const JOBS = [
     id: 'job-2',
     title: 'Junior Web Developer',
     status: 'published',
+    field: 'Information Technology',
     location: 'Guyong',
     employment_type: 'Part-time',
     salary_min: 25000,
@@ -37,6 +41,22 @@ const JOBS = [
     employers: { company_name: 'Hiraya Digital Studio', accreditation_status: 'approved' },
   },
 ]
+
+const FIELDS = ['Healthcare', 'Information Technology', 'Sales & Retail']
+
+// The browser now trusts the server for filtering and slicing; this emulator
+// applies the same contract so the UI assertions stay about rendering.
+function serverPage(rows, params = {}) {
+  const { search = '', location = '', field = '', employmentType = '', page = 1, pageSize = 15 } = params
+  const text = search.toLowerCase()
+  const matching = rows.filter((job) => (
+    (!text || `${job.title} ${job.employers?.company_name || ''}`.toLowerCase().includes(text))
+    && (!location || String(job.location || '').split(',')[0].trim() === location)
+    && (!field || job.field === field)
+    && (!employmentType || job.employment_type === employmentType)
+  ))
+  return { jobs: matching.slice((page - 1) * pageSize, page * pageSize), total: matching.length }
+}
 
 // Shows the live URL next to the browser, so a test can prove the browse state
 // lives in the address bar (the thing browser back restores).
@@ -70,7 +90,10 @@ describe('JobsBrowser (public mode)', () => {
     window.localStorage.clear()
     window.sessionStorage.clear()
     vi.clearAllMocks()
-    listJobs.mockResolvedValue({ jobs: JOBS, total: JOBS.length })
+    listJobs.mockImplementation((params) => Promise.resolve(serverPage(JOBS, params)))
+    listJobsByIds.mockResolvedValue({ jobs: [] })
+    matchJobs.mockResolvedValue({ mode: 'ai', ranking: [], reasons: [] })
+    getReferenceValues.mockResolvedValue(FIELDS)
   })
 
   it('links each job to jobHref(id)', async () => {
@@ -86,6 +109,51 @@ describe('JobsBrowser (public mode)', () => {
     expect(card.getAllByText('Full-time').length).toBeGreaterThan(0)
   })
 
+  it('makes one card-sized server request per view with every filter mapped', async () => {
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    expect(listJobs).toHaveBeenCalledTimes(1)
+    expect(listJobs).toHaveBeenLastCalledWith({
+      search: '',
+      location: '',
+      field: '',
+      employmentType: '',
+      experience: '',
+      salaryMin: null,
+      salaryMax: null,
+      fields: 'card',
+      page: 1,
+      pageSize: 15,
+      order: 'created_at.desc',
+    })
+  })
+
+  it('debounces a keyword burst into one request and the last value wins', async () => {
+    vi.useFakeTimers()
+    try {
+      renderBrowser()
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(listJobs).toHaveBeenCalledTimes(1)
+
+      const input = screen.getByLabelText('Search your recommendations')
+      fireEvent.change(input, { target: { value: 'd' } })
+      fireEvent.change(input, { target: { value: 'de' } })
+      fireEvent.change(input, { target: { value: 'dev' } })
+      // Typing alone never fires a request.
+      expect(listJobs).toHaveBeenCalledTimes(1)
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(299) })
+      expect(listJobs).toHaveBeenCalledTimes(1)
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(listJobs).toHaveBeenCalledTimes(2)
+      expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'dev', page: 1 }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('filters the cards from the search input', async () => {
     renderBrowser()
     await screen.findByText('Barangay Health Worker')
@@ -94,6 +162,7 @@ describe('JobsBrowser (public mode)', () => {
 
     await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).toBeNull())
     expect(screen.getByText('Junior Web Developer')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'developer' }))
   })
 
   it('filters the cards from the Barangay select', async () => {
@@ -104,57 +173,73 @@ describe('JobsBrowser (public mode)', () => {
 
     await waitFor(() => expect(screen.queryByText('Barangay Health Worker')).toBeNull())
     expect(screen.getByText('Junior Web Developer')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ location: 'Guyong' }))
   })
 
-  it('offers only structured fields and leaves legacy rows under All fields', async () => {
-    listJobs.mockResolvedValue({
-      jobs: [
-        { ...JOBS[0], field: 'Healthcare' },
-        { ...JOBS[1], field: 'Information Technology' },
-        { ...JOBS[0], id: 'job-3', title: 'Warehouse Helper', field: null, tags: ['Urgent Hiring'] },
-      ],
-      total: 3,
-    })
+  it('offers the job_field vocabulary and sends the chosen field', async () => {
     renderBrowser()
     await screen.findByText('Barangay Health Worker')
 
     const fieldSelect = screen.getByLabelText('Job field')
+    await waitFor(() => expect(within(fieldSelect).getAllByRole('option')).toHaveLength(FIELDS.length + 1))
+    expect(getReferenceValues).toHaveBeenCalledWith('job_field')
     const options = within(fieldSelect).getAllByRole('option').map((option) => option.textContent)
-    expect(options).toEqual(['All fields', 'Healthcare', 'Information Technology'])
+    expect(options).toEqual(['All fields', ...FIELDS])
 
     fireEvent.change(fieldSelect, { target: { value: 'Healthcare' } })
 
-    await waitFor(() => expect(screen.queryByText('Junior Web Developer')).toBeNull())
-    expect(screen.queryByText('Warehouse Helper')).toBeNull()
-    expect(screen.getByText('Barangay Health Worker')).toBeInTheDocument()
-    expect(screen.getByText('1 matching vacancies')).toBeInTheDocument()
+    await waitFor(() => expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ field: 'Healthcare' })))
   })
 
-  it('loads every page when the API reports more jobs than one request returns', async () => {
-    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+  it('takes the vacancy count and pager from the response total, not the row count', async () => {
+    const rows = Array.from({ length: 15 }, (_, index) => ({
       ...JOBS[0],
-      id: `job-page-1-${index}`,
-      title: `Paged Vacancy ${index + 1}`,
-      created_at: '2026-10-01T00:00:00.000Z',
+      id: `job-total-${index + 1}`,
+      title: `Vacancy ${index + 1}`,
     }))
-    const secondPage = [{ ...JOBS[1], id: 'job-page-2-1', created_at: '2026-09-30T00:00:00.000Z' }]
-    listJobs
-      .mockResolvedValueOnce({ jobs: firstPage, total: 101 })
-      .mockResolvedValueOnce({ jobs: secondPage, total: 101 })
+    listJobs.mockResolvedValue({ jobs: rows, total: 40 })
 
     renderBrowser()
 
-    expect(await screen.findByText('101 matching vacancies')).toBeInTheDocument()
-    expect(screen.getByText('1–15 of 101 jobs')).toBeInTheDocument()
-    // The pager centers across the whole page, so it sits after the two-column
-    // row (sidebar + results), never inside either.
-    const results = document.querySelector('.job-card').closest('.min-w-0.flex-1')
-    const pager = screen.getByText(/of 101 jobs/).parentElement
-    expect(results.contains(pager)).toBe(false)
-    expect(pager.closest('aside')).toBeNull()
-    expect(listJobs).toHaveBeenCalledTimes(2)
-    expect(listJobs).toHaveBeenNthCalledWith(1, { page: 1, pageSize: 100, order: 'created_at.desc' })
-    expect(listJobs).toHaveBeenNthCalledWith(2, { page: 2, pageSize: 100, order: 'created_at.desc' })
+    expect(await screen.findByText('40 matching vacancies')).toBeInTheDocument()
+    expect(screen.getByText('1–15 of 40 jobs')).toBeInTheDocument()
+    expect(screen.getByText('1 / 3')).toBeInTheDocument()
+  })
+
+  it('sends the match endpoint only the ids on the current page', async () => {
+    auth.user = { id: 'seeker-1', role: 'job-seeker', skills: [] }
+    const rows = Array.from({ length: 15 }, (_, index) => ({
+      ...JOBS[0],
+      id: `job-match-${index + 1}`,
+      title: `Vacancy ${index + 1}`,
+    }))
+    listJobs.mockResolvedValue({ jobs: rows, total: 40 })
+
+    renderBrowser()
+    await screen.findByText('Vacancy 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }))
+    fireEvent.change(screen.getByLabelText('Your job preferences'), { target: { value: 'night shift' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Match jobs' }))
+
+    await waitFor(() => expect(matchJobs).toHaveBeenCalledWith('night shift', rows.map((job) => job.id)))
+  })
+
+  it('fetches saved jobs by id and truncates the list at 500', async () => {
+    const ids = Array.from({ length: 501 }, (_, index) => `job-saved-${index + 1}`)
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(ids))
+    listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: 'job-saved-1' }] })
+
+    render(
+      <MemoryRouter>
+        <JobsBrowser saved jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(listJobsByIds).toHaveBeenCalledTimes(1)
+    expect(listJobsByIds).toHaveBeenCalledWith(ids.slice(0, 500))
+    expect(listJobs).not.toHaveBeenCalled()
   })
 
   it('shows the empty state instead of crashing on a malformed payload', async () => {
@@ -168,10 +253,10 @@ describe('JobsBrowser (public mode)', () => {
 
   it('hydrates the search, filters, and page from the URL', async () => {
     listJobs.mockResolvedValue({
-      jobs: Array.from({ length: 18 }, (_, index) => ({
+      jobs: Array.from({ length: 3 }, (_, index) => ({
         ...JOBS[0],
-        id: `job-url-${index + 1}`,
-        title: `Vacancy ${index + 1}`,
+        id: `job-url-${index + 16}`,
+        title: `Vacancy ${index + 16}`,
       })),
       total: 18,
     })
@@ -182,6 +267,12 @@ describe('JobsBrowser (public mode)', () => {
     expect(screen.getByLabelText('Barangay')).toHaveValue('Poblacion')
     expect(screen.getByLabelText('Employment type')).toHaveValue('Full-time')
     expect(screen.getByText('18 matching vacancies')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: 'vacancy',
+      location: 'Poblacion',
+      employmentType: 'Full-time',
+      page: 2,
+    }))
   })
 
   it('ignores an unparseable page param instead of showing an empty page', async () => {
@@ -212,21 +303,21 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('writes the current page to the URL', async () => {
-    listJobs.mockResolvedValue({
-      jobs: Array.from({ length: 16 }, (_, index) => ({
-        ...JOBS[0],
-        id: `job-page-url-${index + 1}`,
-        title: `Vacancy ${index + 1}`,
-      })),
-      total: 16,
-    })
+    const rows = Array.from({ length: 16 }, (_, index) => ({
+      ...JOBS[0],
+      id: `job-page-url-${index + 1}`,
+      title: `Vacancy ${index + 1}`,
+    }))
+    listJobs.mockImplementation((params) => Promise.resolve(serverPage(rows, params)))
+
     renderBrowser()
     await screen.findByText('1–15 of 16 jobs')
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
 
     await waitFor(() => expect(currentUrl()).toBe('/jobs?page=2'))
-    expect(screen.getByText('16–16 of 16 jobs')).toBeInTheDocument()
+    expect(await screen.findByText('16–16 of 16 jobs')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
   })
 
   it('asks a signed-out visitor to log in instead of showing the AI form', async () => {
