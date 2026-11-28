@@ -18,7 +18,7 @@ const PAGE_SIZE = 15
 // The list is filtered and ranked in memory, so it needs the whole published
 // set. The API clamps pageSize to 100, hence the paged load below.
 const LOAD_PAGE_SIZE = 100
-const MAX_LOAD_PAGES = 10
+const MAX_LOAD_PAGES = 30
 const EMPTY_FILTERS = { barangay: '', field: '', type: '', salary: '', experience: '' }
 const SALARY_OPTIONS = [
   { label: 'Below ₱15,000', value: '0-15000' },
