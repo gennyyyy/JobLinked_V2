@@ -9,19 +9,6 @@ const upload = srv('src/upload.js');
 const between = (src, start, end) => src.slice(src.indexOf(start), src.indexOf(end));
 
 describe('file-storage regressions (2026-11-05 audit)', () => {
-  it('serialises resume uploads per user before replace+insert', () => {
-    const route = between(profiles, "router.post('/files/resumes'", "router.post('/files/documents'");
-    expect(route).toContain('pg_advisory_xact_lock(hashtext($1))');
-    expect(route).toContain("insert into resumes (seeker_id, file_path, file_name, is_active)");
-    expect(route).toContain('fs.unlinkSync(req.file.path)');
-  });
-
-  it('cleans up disk on delete', () => {
-    const route = between(profiles, "router.delete('/files/resumes/:id'", "router.get('/files/resumes/mine'");
-    expect(route).toContain('pg_advisory_xact_lock(hashtext($1))');
-    expect(route).toContain('rmdirSync');
-  });
-
   it('marks authenticated file downloads private and varies on Authorization', () => {
     const route = between(profiles, "router.get('/files/:bucket/*'", 'export default router');
     expect(route).toContain("Cache-Control', 'private, max-age=0, must-revalidate");

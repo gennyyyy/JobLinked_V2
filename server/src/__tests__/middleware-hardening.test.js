@@ -41,20 +41,21 @@ describe('C3 — security headers (helmet)', () => {
     expect(csp).toContain("frame-ancestors 'self'");
   });
 
-  // The CSP must not disturb the flows the plan called out. The SPA fetches the
-  // resume as a blob (api.blob -> object URL), so the response only has to
-  // stream the bytes intact.
-  it('streams a resume byte-for-byte with the CSP header applied', async () => {
+  // The CSP must not disturb the flows the plan called out. The SPA fetches an
+  // employer document as a blob, so the response only has to stream the bytes
+  // intact.
+  it('streams a document byte-for-byte with the CSP header applied', async () => {
     const id = '33333333-3333-4333-8333-333333333333';
-    const token = loginAs({ id, role: 'job-seeker' });
-    on(/select seeker_id, file_name from resumes/, () => ({ rows: [{ seeker_id: id, file_name: 'cv.pdf' }] }));
-    const dir = path.join(uploadDir, 'resumes', id);
+    const token = loginAs({ id, role: 'employer' });
+    on(/select file_name from employer_documents where file_path = \$1 and company_id = \$2/,
+      () => ({ rows: [{ file_name: 'permit.pdf' }] }));
+    const dir = path.join(uploadDir, 'documents', id);
     fs.mkdirSync(dir, { recursive: true });
     const bytes = Buffer.from('%PDF-1.4\ncsp stream test\n');
     fs.writeFileSync(path.join(dir, 'csp-stream-test.pdf'), bytes);
     try {
       const res = await request(app)
-        .get(`/api/files/resumes/${id}/csp-stream-test.pdf`)
+        .get(`/api/files/documents/${id}/csp-stream-test.pdf`)
         .set('Cookie', token);
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('application/pdf');

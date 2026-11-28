@@ -47,7 +47,7 @@ describe('profiles storeDocument compensation', () => {
 describe('F-04 — POST /files/documents requires doc_type', () => {
   const src = readFileSync(path.join(process.cwd(), 'server', 'src/routes/profiles.js'), 'utf8');
   const start = src.indexOf("router.post('/files/documents'");
-  const end = src.indexOf("router.delete('/files/resumes/:id'");
+  const end = src.indexOf('// Addendum A: seeker profile children');
   const route = src.slice(start, end === -1 ? undefined : end);
   // rejectUpload + checkedDocType: the one gate both upload routes share.
   const gate = src.slice(src.indexOf('const rejectUpload'), src.indexOf('async function storeDocument'));

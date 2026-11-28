@@ -78,7 +78,7 @@ function readHead(filePath, bytes = 16) {
 
 const unlinkQuiet = (p) => { try { fs.unlinkSync(p); } catch { /* already gone */ } };
 
-// Disk uploads (resumes, accreditation documents): bucket is fixed per route,
+// Disk uploads (accreditation documents): bucket is fixed per route,
 // single file field 'file'.
 export const uploadSingle = (bucket) => (req, res, next) => {
   req.uploadBucket = bucket;
@@ -120,5 +120,5 @@ export const uploadImage = () => (req, res, next) => {
   });
 };
 
-// Relative DB path: resumes/<userId>/<uuid>-<name>
+// Relative DB path: documents/<userId>/<uuid>-<name>
 export const relPath = (bucket, userId, filename) => `${bucket}/${userId}/${filename}`;

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
-import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId, withTransaction } from '../util.js';
+import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId } from '../util.js';
 import { uploadSingle, uploadImage, uploadDir, relPath, mimeForExt } from '../upload.js';
 import { putImage, getImage, deleteImage } from '../profileImages.js';
 import { MAX_SKILLS, canonicalizeField, canonicalizeSkills } from '../vocabulary.js';
@@ -111,8 +111,8 @@ meRoutes('/employers/me', 'employers', 'employer', EMPLOYER_ALLOW);
 meRoutes('/seekers/me', 'job_seekers', 'job-seeker', SEEKER_ALLOW);
 
 // ─── Profile images (ADR-040) ───────────────────────────────────────────────
-// Small images live in Postgres (profile_images); resumes/documents stay on
-// disk. The bytes are never part of a profile SELECT — only presence/version.
+// Small images live in Postgres (profile_images); accreditation documents stay
+// on disk. The bytes are never part of a profile SELECT — only presence/version.
 const sendImage = (res, image, { publicImage = false } = {}) => {
   // Logos are versioned by ?v=<updated_at> (CompanyProfile), so a long public
   // cache can never serve a replaced logo. Avatars are fetched with the bearer
@@ -333,43 +333,6 @@ router.patch('/documents/:id', auth, requireRole('super-admin'), ah(async (req, 
   res.json(rows[0]);
 }));
 
-// Upload + resume row. One resume per seeker: a second upload replaces the
-// existing row in place (row id kept, so job_applications.resume_id resolves
-// to the new file). The advisory lock serialises replace vs. concurrent ops.
-router.post('/files/resumes', auth, requireRole('job-seeker'), uploadSingle('resumes'), ah(async (req, res) => {
-  const rel = relPath('resumes', req.user.id, path.basename(req.file.path));
-  let row;
-  let oldFile = null;
-  try {
-    row = await withTransaction(async (client) => {
-      await client.query('select pg_advisory_xact_lock(hashtext($1))', [req.user.id]);
-      const { rows: existing } = await client.query('select file_path from resumes where seeker_id = $1', [req.user.id]);
-      if (existing[0]) {
-        oldFile = existing[0].file_path;
-        const { rows } = await client.query(
-          'update resumes set file_path = $1, file_name = $2, uploaded_at = now(), is_active = true where seeker_id = $3 returning *',
-          [rel, req.file.originalname, req.user.id]);
-        return rows[0];
-      }
-      const { rows } = await client.query(
-        'insert into resumes (seeker_id, file_path, file_name, is_active) values ($1,$2,$3,true) returning *',
-        [req.user.id, rel, req.file.originalname]);
-      return rows[0];
-    });
-  } catch (e) {
-    // B4: multer already wrote the file to disk — a failed write must not leak
-    // the orphan. Same compensation as storeDocument.
-    try { fs.unlinkSync(req.file.path); } catch { /* compensation best-effort */ }
-    throw e;
-  }
-  if (oldFile && oldFile !== rel) {
-    try { fs.unlinkSync(path.join(uploadDir, oldFile)); } catch { /* file already gone */ }
-    try { fs.rmdirSync(path.dirname(path.join(uploadDir, oldFile))); } catch { /* not empty or missing */ }
-  }
-  void audit(req.user.id, 'resume.upload', 'resumes', rel);
-  res.status(201).json({ path: rel, resume: row });
-}));
-
 // Raw file store for the documents bucket; creates the employer_documents row when doc_type is given.
 router.post('/files/documents', auth, requireRole('employer'), uploadSingle('documents'), ah(async (req, res) => {
   const { accreditation_id = null } = req.body || {};
@@ -383,33 +346,6 @@ router.post('/files/documents', auth, requireRole('employer'), uploadSingle('doc
   void audit(req.user.id, 'document.upload', 'employer_documents', document.id, { doc_type });
   void notifyDocAdmins(doc_type);
   res.status(201).json({ path: rel, document });
-}));
-
-router.delete('/files/resumes/:id', auth, ah(async (req, res) => {
-  if (!isUuid(req.params.id)) return err(res, 404, 'NOT_FOUND', 'Resume not found');
-  const { rows } = await pool.query('select seeker_id, file_path, is_active from resumes where id = $1', [req.params.id]);
-  if (!rows[0]) return err(res, 404, 'NOT_FOUND', 'Resume not found');
-  if (req.user.role !== 'super-admin' && rows[0].seeker_id !== req.user.id) {
-    return err(res, 403, 'FORBIDDEN', 'Not your resume');
-  }
-  const removedFile = rows[0].file_path;
-  const removed = await withTransaction(async (client) => {
-    await client.query('select pg_advisory_xact_lock(hashtext($1))', [rows[0].seeker_id]);
-    const del = await client.query('delete from resumes where id = $1 returning id', [req.params.id]);
-    if (!del.rowCount) return false;
-    return true;
-  });
-  if (!removed) return err(res, 404, 'NOT_FOUND', 'Resume not found');
-  try { fs.unlinkSync(path.join(uploadDir, removedFile)); } catch { /* file already gone */ }
-  // Remove the per-user folder once its last file is gone (audit F10).
-  try { fs.rmdirSync(path.dirname(path.join(uploadDir, removedFile))); } catch { /* not empty or missing */ }
-  res.json({ deleted: true });
-}));
-
-// Addendum A: own resume list (listResumes).
-router.get('/files/resumes/mine', auth, requireRole('job-seeker'), ah(async (req, res) => {
-  const { rows } = await pool.query('select * from resumes where seeker_id = $1 order by uploaded_at desc', [req.user.id]);
-  res.json(rows);
 }));
 
 // Addendum A: seeker profile children. Education/experience are seeker-owned
@@ -482,10 +418,10 @@ seekerChild('/seekers/me/experience', 'work_experience', 'id desc',
   ['company', 'position', 'start_date', 'end_date', 'description'], ['company', 'position']);
 seekerChild('/seekers/me/employment', 'employment_history', 'created_at desc');
 
-// Replaces signedUrl: auth + ownership check (own resume, own-company doc, or admin).
+// Replaces signedUrl: auth + ownership check (own-company document, or admin).
 router.get('/files/:bucket/*', auth, ah(async (req, res) => {
   const { bucket } = req.params;
-  if (!['resumes', 'documents'].includes(bucket)) return err(res, 404, 'NOT_FOUND', 'Unknown bucket');
+  if (bucket !== 'documents') return err(res, 404, 'NOT_FOUND', 'Unknown bucket');
   const rel = req.params[0] || '';
   const abs = path.normalize(path.join(uploadDir, bucket, rel));
   if (!abs.startsWith(path.join(uploadDir, bucket) + path.sep)) {
@@ -494,28 +430,13 @@ router.get('/files/:bucket/*', auth, ah(async (req, res) => {
   const fullRel = `${bucket}/${rel}`;
   let fileName = path.basename(abs);
   if (req.user.role !== 'super-admin') {
-    if (bucket === 'resumes') {
-      const { rows } = await pool.query('select seeker_id, file_name from resumes where file_path = $1', [fullRel]);
-      if (!rows[0]) return err(res, 404, 'NOT_FOUND', 'File not found');
-      fileName = rows[0].file_name || fileName;
-      if (rows[0].seeker_id !== req.user.id) {
-        // Addendum A: an employer may read a resume linked to one of their
-        // jobs via a job_applications row (same join rule as credential reads).
-        if (req.user.role !== 'employer') return err(res, 403, 'FORBIDDEN', 'Not your file');
-        const { rows: link } = await pool.query(
-          `select 1 from job_applications a join job_vacancies j on j.id = a.job_id
-           where j.company_id = $1 and a.seeker_id = $2 limit 1`, [req.user.id, rows[0].seeker_id]);
-        if (!link[0]) return err(res, 403, 'FORBIDDEN', 'Not your file');
-      }
-    } else {
-      const { rows } = await pool.query('select file_name from employer_documents where file_path = $1 and company_id = $2', [fullRel, req.user.id]);
-      if (!rows[0]) return err(res, 403, 'FORBIDDEN', 'Not your file');
-      fileName = rows[0].file_name || fileName;
-    }
+    const { rows } = await pool.query('select file_name from employer_documents where file_path = $1 and company_id = $2', [fullRel, req.user.id]);
+    if (!rows[0]) return err(res, 403, 'FORBIDDEN', 'Not your file');
+    fileName = rows[0].file_name || fileName;
   }
   if (!fs.existsSync(abs)) return err(res, 404, 'NOT_FOUND', 'File not found');
   void audit(req.user.id, 'document.view', bucket, fullRel);
-  // Private PII (audit F5): never let a shared cache reuse a resume/document.
+  // Private PII (audit F5): never let a shared cache reuse a document.
   res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
   res.vary('Authorization');
   res.setHeader('Content-Disposition', `inline; filename="${path.basename(String(fileName)).replace(/["\r\n]/g, '')}"`);

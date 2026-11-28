@@ -17,7 +17,6 @@ import referenceRoutes from './routes/reference.js';
 import notificationsRoutes from './routes/notifications.js';
 import accountRoutes from './routes/account.js';
 import reportsRoutes from './routes/reports.js';
-import resumesRoutes from './routes/resumes.js';
 import aiRoutes from './routes/ai.js';
 import aiMatchRoutes from './routes/aiMatch.js';
 import health from './routes/health.js';import metricsRoutes from './routes/metrics.js';
@@ -55,7 +54,7 @@ export function createApp() {
   // CSP review (docs/plan/2026-11-04-04-security-compliance-plan.md item 4):
   // helmet's default CSP is the shipped policy, deliberately not overridden —
   // a hand-copied duplicate would drift from helmet's defaults. The
-  // resume-streaming and CSV-attachment flows are pinned in
+  // file-streaming and CSV-attachment flows are pinned in
   // server/src/__tests__/middleware-hardening.test.js. Revisit only if this
   // API ever serves HTML documents.
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -133,7 +132,7 @@ export function createApp() {
   // only (attachPrincipal reads Authorization), so nothing above needs a body.
   // /auth/provision parses its own body at the route (routes/auth.js).
   app.use(express.json({ limit: '1mb' }));
-  app.use('/api', jobsRoutes, applicationsRoutes, profilesRoutes, adminRoutes, adminUsersRoutes, adminJobsRoutes, adminReferenceRoutes, legalRoutes, referenceRoutes, notificationsRoutes, reportsRoutes, resumesRoutes, aiRoutes, aiMatchRoutes, accountRoutes);
+  app.use('/api', jobsRoutes, applicationsRoutes, profilesRoutes, adminRoutes, adminUsersRoutes, adminJobsRoutes, adminReferenceRoutes, legalRoutes, referenceRoutes, notificationsRoutes, reportsRoutes, aiRoutes, aiMatchRoutes, accountRoutes);
   app.use('/api', (_req, res) => err(res, 404, 'NOT_FOUND', 'Route not found'));
   // eslint-disable-next-line no-unused-vars
   app.use((e, _req, res, _next) => {

@@ -64,7 +64,7 @@ const EMPLOYER_PROFILE = {
 };
 
 describe('GET /api/account/export — job seeker', () => {
-  it('returns the seeker envelope with applications, status history and resumes', async () => {
+  it('returns the seeker envelope with applications and status history', async () => {
     mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: SEEKER_PROFILE });
     on(/from notifications/, [{ type: 'application', title: 'Shortlisted', message: 'You were shortlisted', created_at: '2026-11-22T00:00:00.000Z' }]);
     on(/from job_applications a/, [{
@@ -73,7 +73,6 @@ describe('GET /api/account/export — job seeker', () => {
       employer_notes: null, interview_instructions: null,
       status_history: [{ status: 'Applied', remarks: null, changed_at: '2026-11-21T00:00:00.000Z' }],
     }]);
-    on(/from resumes/, [{ file_name: 'cv.pdf', uploaded_at: '2026-11-20T00:00:00.000Z' }]);
 
     const r = await getExport();
     expect(r.status).toBe(200);
@@ -94,7 +93,7 @@ describe('GET /api/account/export — job seeker', () => {
     expect(r.body.notifications).toEqual([
       { type: 'application', title: 'Shortlisted', message: 'You were shortlisted', created_at: '2026-11-22T00:00:00.000Z' },
     ]);
-    expect(r.body.documents).toEqual({ resumes: [{ file_name: 'cv.pdf', uploaded_at: '2026-11-20T00:00:00.000Z' }] });
+    expect(r.body).not.toHaveProperty('documents');
   });
 
   it("scopes every query to the caller — another user's rows are never read", async () => {
@@ -154,7 +153,7 @@ describe('GET /api/account/export — employer', () => {
     expect(r.body).not.toHaveProperty('applications');
     expect(r.body).not.toHaveProperty('notifications');
     for (const q of queries()) {
-      expect(q.sql).not.toMatch(/job_applications|job_seekers|resumes|notifications|decided_by|reviewed_by|remarks/);
+      expect(q.sql).not.toMatch(/job_applications|job_seekers|notifications|decided_by|reviewed_by|remarks/);
       expect(q.params).toEqual(['user-1']);
     }
     expect(JSON.stringify(r.body)).not.toContain('decided_by');

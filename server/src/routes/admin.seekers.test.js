@@ -1,11 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 
-// Addendum A admin reads: the three seeker-child routes and the new
-// /resumes route all run through the shared seekerChildRead helper — the
-// same uuid 404 guard, the same `where seeker_id = $1` shape. The resumes
-// route exists so a super-admin can learn a resume's file_path (the
-// /files/* stream endpoint never exposes it).
+// Addendum A admin reads: the three seeker-child routes all run through the
+// shared seekerChildRead helper — the same uuid 404 guard, the same
+// `where seeker_id = $1` shape.
 vi.mock('../db.js', async () => { const h = await import('../__tests__/helpers/db.js'); return { pool: h.pool, query: h.query, clientQuery: h.clientQuery, connect: h.connect }; });
 vi.mock('../ba.js', async () => { const h = await import('../__tests__/helpers/auth.js'); return { auth: h.baAuth }; });
 
@@ -22,36 +20,6 @@ beforeEach(() => { reset(); resetAuth(); });
 
 const asAdmin = () => loginAs({ id: ADMIN, role: 'super-admin' });
 const get = (path, token) => request(app).get(`/api${path}`).set('Cookie', token);
-
-describe('GET /api/admin/seekers/:id/resumes', () => {
-  it('returns the seeker resume rows as stored, active first', async () => {
-    const rows = [
-      { id: 2, seeker_id: SEEKER, file_path: `resumes/${SEEKER}/b.pdf`, file_name: 'b.pdf', is_active: true, uploaded_at: '2026-06-01T00:00:00.000Z' },
-      { id: 1, seeker_id: SEEKER, file_path: `resumes/${SEEKER}/a.pdf`, file_name: 'a.pdf', is_active: false, uploaded_at: '2026-05-01T00:00:00.000Z' },
-    ];
-    on((sql) => sql.includes('from resumes where seeker_id = $1'), () => ({ rows }));
-    const res = await get(`/admin/seekers/${SEEKER}/resumes`, asAdmin());
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(rows);
-    const call = callsOf(/from resumes where seeker_id = \$1/)[0];
-    expect(call.params).toEqual([SEEKER]);
-    expect(call.sql).toContain('order by is_active desc, uploaded_at desc');
-  });
-
-  it('404s a malformed id without querying Postgres', async () => {
-    const res = await get('/admin/seekers/not-a-uuid/resumes', asAdmin());
-    expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('NOT_FOUND');
-    expect(callsOf(/from resumes/)).toHaveLength(0);
-  });
-
-  it('403s a non-admin without querying Postgres', async () => {
-    const token = loginAs({ id: '22222222-2222-2222-2222-222222222222', role: 'employer' });
-    const res = await get(`/admin/seekers/${SEEKER}/resumes`, token);
-    expect(res.status).toBe(403);
-    expect(callsOf(/from resumes/)).toHaveLength(0);
-  });
-});
 
 describe('shared seekerChildRead helper', () => {
   it('education still answers with the same shape through the helper', async () => {

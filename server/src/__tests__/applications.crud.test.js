@@ -21,7 +21,7 @@ const publishJob = (s = 'published', company = EMPLOYER) =>
   on((sql) => /from job_vacancies where id = \$1/.test(sql),
     () => ({ rows: [{ id: JOB, title: 'Dev', status: s, company_id: company }] }));
 
-const appRow = { id: APP, job_id: JOB, seeker_id: SEEKER, resume_id: null, status: 'Applied', job: { title: 'Dev' } };
+const appRow = { id: APP, job_id: JOB, seeker_id: SEEKER, status: 'Applied', job: { title: 'Dev' } };
 
 const app = makeApp();
 beforeEach(() => { reset(); resetAuth(); });
@@ -33,7 +33,7 @@ describe('POST /api/applications', () => {
     on((sql) => /insert into job_applications/.test(sql), () => ({ rows: [appRow] }));
     const res = await request(app).post('/api/applications')
       .set('Cookie', token)
-      .send({ job_id: JOB, resume_id: null });
+      .send({ job_id: JOB });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('Applied');
     expect(callsOf(/insert into job_applications/)[0].params[1]).toBe(SEEKER); // seeker_id from token
@@ -149,25 +149,6 @@ describe('POST /api/applications/:id/status', () => {
       .send({ status: 'Interview' });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
-  });
-});
-
-describe('GET /api/applications/company/:companyId', () => {
-  it('embeds the linked resume, falling back to the seeker\'s active resume', async () => {
-    const token = loginAs({ id: EMPLOYER, role: 'employer' });
-    const resume = { id: APP, file_name: 'cv.pdf', file_path: 'resumes/cv.pdf' };
-    on((sql) => /where j\.company_id = \$1/.test(sql), () => ({ rows: [{ ...appRow, resume }] }));
-    const res = await request(app).get(`/api/applications/company/${EMPLOYER}`)
-      .set('Cookie', token);
-    expect(res.status).toBe(200);
-    const list = callsOf(/where j\.company_id = \$1/)[0];
-    expect(list.params).toEqual([EMPLOYER]);
-    // Applied-with resume first, then the seeker's current active resume, so a
-    // null resume_id still yields a resume object the modal can link to.
-    expect(list.sql).toContain('r.id = a.resume_id');
-    expect(list.sql).toContain('r.seeker_id = a.seeker_id and r.is_active');
-    expect(list.sql).toMatch(/order by r\.uploaded_at desc limit 1/);
-    expect(res.body[0].resume).toEqual(resume);
   });
 });
 

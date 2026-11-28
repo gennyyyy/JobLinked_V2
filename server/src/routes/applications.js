@@ -10,15 +10,8 @@ const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, emp
 const appSelect = (seekerJoin, withHistory = false) => `select a.*,
   json_build_object('id', j.id, 'title', j.title, 'location', j.location,
     'employment_type', j.employment_type, 'company_id', j.company_id,
-    'employers', json_build_object('id', e.id, 'company_name', e.company_name)) as job,
-  ${seekerJoin ? `json_build_object(${SEEKER_COLS.split(', ').map((c) => `'${c.trim()}', s.${c.trim()}`).join(', ')}) as seeker,` : ''}
-  coalesce(
-    (select json_build_object('id', r.id, 'file_name', r.file_name, 'file_path', r.file_path)
-       from resumes r where r.id = a.resume_id),
-    (select json_build_object('id', r.id, 'file_name', r.file_name, 'file_path', r.file_path)
-       from resumes r where r.seeker_id = a.seeker_id and r.is_active
-       order by r.uploaded_at desc limit 1)
-  ) as resume${withHistory ? `,
+    'employers', json_build_object('id', e.id, 'company_name', e.company_name)) as job${seekerJoin ? `,
+  json_build_object(${SEEKER_COLS.split(', ').map((c) => `'${c.trim()}', s.${c.trim()}`).join(', ')}) as seeker` : ''}${withHistory ? `,
   (select coalesce(json_agg(json_build_object('status', h.status, 'changed_at', h.changed_at) order by h.changed_at), '[]'::json)
    from application_status_history h where h.application_id = a.id) as history` : ''}
 from job_applications a
@@ -48,18 +41,11 @@ const ownOrAdmin = async (req, res, app) => {
 };
 
 router.post('/applications', auth, requireRole('job-seeker'), ah(async (req, res) => {
-  const { job_id, resume_id = null } = req.body || {};
+  const { job_id } = req.body || {};
   if (!job_id) return err(res, 400, 'BAD_REQUEST', 'job_id is required');
   const job = await loadJob(job_id);
   if (!job) return err(res, 404, 'NOT_FOUND', 'Job not found');
   if (job.status !== 'published') return err(res, 400, 'BAD_REQUEST', 'This job is not accepting applications');
-  if (resume_id && !isUuid(resume_id)) {
-    return err(res, 400, 'BAD_REQUEST', 'The selected resume is no longer available. Please reload and try again.');
-  }
-  if (resume_id) {
-    const { rows } = await pool.query('select id from resumes where id = $1 and seeker_id = $2', [resume_id, req.user.id]);
-    if (!rows[0]) return err(res, 400, 'BAD_REQUEST', 'The selected resume is no longer available. Please reload and try again.');
-  }
   let row;
   try {
     // B3: the deadline is enforced at the trust boundary, inside the SAME
@@ -68,14 +54,14 @@ router.post('/applications', auth, requireRole('job-seeker'), ah(async (req, res
     // application through — no check-then-act TOCTOU. current_date in SQL
     // avoids the JS-vs-Postgres timezone question on a DATE column.
     const r = await pool.query(
-      `insert into job_applications (job_id, seeker_id, resume_id)
-       select $1, $2, $3
+      `insert into job_applications (job_id, seeker_id)
+       select $1, $2
         where exists (
           select 1 from job_vacancies
            where id = $1 and status = 'published'
              and (deadline is null or deadline >= current_date))
-       returning id, job_id, seeker_id, resume_id, status, applied_at, updated_at`,
-      [job_id, req.user.id, resume_id]);
+       returning id, job_id, seeker_id, status, applied_at, updated_at`,
+      [job_id, req.user.id]);
     row = r.rows[0];
     if (!row) return err(res, 400, 'BAD_REQUEST', 'The application deadline for this job has passed.');
   } catch (e) {
@@ -119,8 +105,8 @@ router.get('/applications/company/:companyId', auth, ah(async (req, res) => {
 }));
 
 // Dashboard summary: the 4 counters + 5 recent applicants the employer
-// dashboard renders. One request instead of the full applicant list (with its
-// per-row resume subquery) that Applicants.jsx still uses. company_id comes
+// dashboard renders. One request instead of the full applicant list that
+// Applicants.jsx still uses. company_id comes
 // from the session token only — never a client-supplied id.
 router.get('/applications/employers/me/dashboard', auth, requireRole('employer'), ah(async (req, res) => {
   const companyId = req.user.id;
@@ -182,8 +168,8 @@ router.post('/applications/:id/status', auth, ah(async (req, res) => {
   res.json(updated);
 }));
 
-// Addendum B: employer credential reads — same join rule as the resume-file
-// exception (a job_applications row links the seeker to one of their jobs).
+// Addendum B: employer credential reads — a job_applications row links the
+// seeker to one of their jobs.
 const credByLink = (table, order) => ah(async (req, res) => {
   const seekerId = req.params.seekerId;
   if (!isUuid(seekerId)) return err(res, 400, 'BAD_REQUEST', 'Invalid id');

@@ -123,9 +123,8 @@ describe('DELETE /api/account — job seeker', () => {
     role: 'job-seeker', profile: { id: 'user-1', status: 'active' },
   });
 
-  it('scrubs the row, unlinks the resume, retains applications, audits in-transaction', async () => {
+  it('scrubs the row, retains applications, audits in-transaction', async () => {
     asSeeker();
-    on(/select file_path from resumes/, [{ file_path: 'resumes/user-1/cv.pdf' }]);
 
     const r = await del({ confirm: 'ERASE' });
     expect(r.status).toBe(200);
@@ -148,20 +147,19 @@ describe('DELETE /api/account — job seeker', () => {
 
     expect(txOf(/delete from public\.education/)).toHaveLength(1);
     expect(txOf(/delete from public\.work_experience/)).toHaveLength(1);
-    expect(txOf(/delete from public\.resumes/)).toHaveLength(1);
     expect(txOf(/delete from public\.profile_images/)).toHaveLength(1);
 
-    // Placement records stay; only the free text and the file reference go.
+    // Placement records stay; only the free text goes.
     expect(txOf(/delete from public\.job_applications/)).toHaveLength(0);
     expect(txOf(/delete from public\.employment_history/)).toHaveLength(0);
     const apps = txOf(/update public\.job_applications/);
     expect(apps).toHaveLength(1);
-    for (const frag of ['employer_notes = null', 'interview_instructions = null', 'interview_at = null', 'resume_id = null']) {
+    for (const frag of ['employer_notes = null', 'interview_instructions = null', 'interview_at = null']) {
       expect(apps[0].sql).toContain(frag);
     }
     expect(txOf(/update public\.application_status_history h set remarks = null/)).toHaveLength(1);
 
-    expect(unlink).toHaveBeenCalledWith(path.join('/uploads', 'resumes/user-1/cv.pdf'));
+    expect(unlink).not.toHaveBeenCalled();
 
     expect(txOf(/delete from public\.pending_signups/)).toHaveLength(1);
     expect(txOf(/delete from public\.notifications/)).toHaveLength(1);
@@ -191,19 +189,6 @@ describe('DELETE /api/account — job seeker', () => {
     expect(mocks.clearTokenCache).toHaveBeenCalledTimes(1);
   });
 
-  it('logs a failed unlink and still completes the erasure', async () => {
-    asSeeker();
-    on(/select file_path from resumes/, [{ file_path: 'resumes/user-1/cv.pdf' }]);
-    unlink.mockImplementation(() => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); });
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    const r = await del({ confirm: 'ERASE' });
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ erased: true, role: 'job-seeker' });
-    expect(logged.mock.calls.flat().join(' ')).toContain('erasure_file_unlink_failed');
-    expect(txOf(/^commit/)).toHaveLength(1);
-  });
-
   it('two different seekers erase to distinct sentinel emails (no unique violation)', async () => {
     mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: { id: 'user-1', status: 'active' } });
     expect((await del({ confirm: 'ERASE' })).status).toBe(200);
@@ -229,6 +214,19 @@ describe('DELETE /api/account — employer', () => {
     mocks.state.owned = { seeker: false, employer: true };
     mocks.resolveRole.mockResolvedValue({ role: 'employer', profile: { id: 'user-1', status: 'active' } });
   };
+
+  it('logs a failed unlink and still completes the erasure', async () => {
+    asEmployer();
+    on(/select file_path from public\.employer_documents/, [{ file_path: 'documents/user-1/permit.pdf' }]);
+    unlink.mockImplementation(() => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const r = await del({ confirm: 'ERASE' });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ erased: true, role: 'employer' });
+    expect(logged.mock.calls.flat().join(' ')).toContain('erasure_file_unlink_failed');
+    expect(txOf(/^commit/)).toHaveLength(1);
+  });
 
   it('scrubs the company, clears vacancy text, rewrites employment_history, keeps accreditations', async () => {
     asEmployer();
@@ -304,7 +302,6 @@ describe('DELETE /api/account — employer', () => {
     // still the user's data and must be scrubbed too.
     mocks.state.owned = { seeker: true, employer: true };
     mocks.resolveRole.mockResolvedValue({ role: 'employer', profile: { id: 'user-1', status: 'active' } });
-    on(/select file_path from resumes/, [{ file_path: 'resumes/user-1/cv.pdf' }]);
     on(/select file_path from public\.employer_documents/, [{ file_path: 'documents/user-1/permit.pdf' }]);
 
     const r = await del({ confirm: 'ERASE' });
@@ -319,12 +316,11 @@ describe('DELETE /api/account — employer', () => {
     expect(seekerScrub[0].params[1]).toBe('erased+user-1@invalid.local');
     expect(employerScrub[0].params[1]).toBe('erased+user-1@invalid.local');
 
-    // Both child trees are scrubbed: seeker education/resumes AND employer docs/jobs.
+    // Both child trees are scrubbed: seeker education AND employer docs/jobs.
     expect(txOf(/delete from public\.education/)).toHaveLength(1);
-    expect(txOf(/delete from public\.resumes/)).toHaveLength(1);
     expect(txOf(/delete from public\.employer_documents\b/)).toHaveLength(1);
     expect(txOf(/update public\.job_vacancies set/)).toHaveLength(1);
-    expect(unlink).toHaveBeenCalledTimes(2);
+    expect(unlink).toHaveBeenCalledTimes(1);
 
     expect(txOf(/insert into audit_logs/)[0].params[2]).toBe('account');
   });

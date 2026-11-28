@@ -4,7 +4,7 @@ import request from 'supertest';
 vi.mock('../db.js', async () => { const h = await import('./helpers/db.js'); return { pool: h.pool, query: h.query, clientQuery: h.clientQuery, connect: h.connect }; });
 vi.mock('../ba.js', async () => { const h = await import('./helpers/auth.js'); return { auth: h.baAuth }; });
 
-import { on, reset, callsOf } from './helpers/db.js';
+import { reset, callsOf } from './helpers/db.js';
 import { loginAs, resetAuth } from './helpers/auth.js';
 import { makeApp } from './helpers/app.js';
 
@@ -32,22 +32,13 @@ describe('S1 — malformed uuid :id never reaches Postgres', () => {
     expect(callsOf(/job_vacancies/)).toHaveLength(0);
   });
 
-  it('POST /api/applications with a malformed job_id → 404 (body param too)', async () => {
+  it('POST /api/applications with a malformed job_id → 404, no query', async () => {
     const token = loginAs({ id: SEEKER, role: 'job-seeker' });
     const res = await request(app).post('/api/applications')
       .set('Cookie', token).send({ job_id: 'xyz' });
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
-  });
-
-  it('POST /api/applications with a malformed resume_id → 400, no query', async () => {
-    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
-    on((sql) => /from job_vacancies where id = \$1/.test(sql),
-      () => ({ rows: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'published', company_id: EMPLOYER }] }));
-    const res = await request(app).post('/api/applications')
-      .set('Cookie', token).send({ job_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', resume_id: 'nope' });
-    expect(res.status).toBe(400);
-    expect(callsOf(/from resumes where id/)).toHaveLength(0);
+    expect(callsOf(/from job_vacancies where id/)).toHaveLength(0);
   });
 
   it('PATCH /api/admin/users/:id → 404 via findUserTable', async () => {
@@ -56,20 +47,6 @@ describe('S1 — malformed uuid :id never reaches Postgres', () => {
       .set('Cookie', token).send({ full_name: 'X' });
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
-  });
-
-  it('DELETE /api/files/resumes/:id → 404, no query', async () => {
-    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
-    const res = await request(app).delete('/api/files/resumes/abc').set('Cookie', token);
-    expect(res.status).toBe(404);
-    expect(callsOf(/from resumes where id/)).toHaveLength(0);
-  });
-
-  it('POST /api/files/resumes/:id/activate → 404, no query', async () => {
-    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
-    const res = await request(app).post('/api/files/resumes/abc/activate').set('Cookie', token);
-    expect(res.status).toBe(404);
-    expect(callsOf(/from resumes where id/)).toHaveLength(0);
   });
 
   it('PATCH /api/accreditations/:id → 404, no query', async () => {

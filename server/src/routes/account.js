@@ -116,7 +116,6 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
     const scrubbed = [];
 
     if (owned?.seeker) {
-      const { rows: resumes } = await client.query('select file_path from resumes where seeker_id = $1', [req.user.id]);
       await client.query(
         `update public.job_seekers set
            first_name = '', middle_name = '', last_name = '', suffix = '', full_name = '', email = $2,
@@ -132,18 +131,16 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
          where id = $1`, [req.user.id, erasedEmail]);
       await client.query('delete from public.education where seeker_id = $1', [req.user.id]);
       await client.query('delete from public.work_experience where seeker_id = $1', [req.user.id]);
-      // Placement records survive (RA 8759/10691); only free text and the file ref go.
+      // Placement records survive (RA 8759/10691); only free text goes.
       await client.query(
         `update public.job_applications
             set employer_notes = null, interview_instructions = null, interview_at = null,
-                resume_id = null, updated_at = now()
+                updated_at = now()
           where seeker_id = $1`, [req.user.id]);
       await client.query(
         `update public.application_status_history h set remarks = null
            from public.job_applications a
           where a.id = h.application_id and a.seeker_id = $1`, [req.user.id]);
-      await client.query('delete from public.resumes where seeker_id = $1', [req.user.id]);
-      for (const r of resumes) unlink(r.file_path);
       scrubbed.push('job_seekers');
     }
 
@@ -254,9 +251,6 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
          join employers e on e.id = j.company_id
         where a.seeker_id = $1
         order by a.applied_at desc`, [req.user.id])).rows;
-    const resumes = (await pool.query(
-      'select file_name, uploaded_at from resumes where seeker_id = $1 order by uploaded_at desc',
-      [req.user.id])).rows;
     body = {
       exported_at: new Date().toISOString(),
       role,
@@ -264,7 +258,6 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
       consents,
       applications,
       notifications,
-      documents: { resumes },
     };
   } else {
     // ADR-060: notifications are operational records that can name applicants

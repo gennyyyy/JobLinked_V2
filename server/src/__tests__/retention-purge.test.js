@@ -101,7 +101,7 @@ describe('runRetentionPurge — every data class and its cutoff', () => {
     expect(callsOf(/^rollback/)).toHaveLength(0);
 
     // Lawful employment records and other users' live data are out of scope.
-    expect(callsOf(/delete from (employment_history|employer_accreditations|job_vacancies|employers|job_seekers|profile_images|resumes)/))
+    expect(callsOf(/delete from (employment_history|employer_accreditations|job_vacancies|employers|job_seekers|profile_images)/))
       .toHaveLength(0);
     expect(callsOf(/delete from auth\."user"/)[0].params).toEqual([30]);
   });
