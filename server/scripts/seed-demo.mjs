@@ -197,6 +197,113 @@ const INDUSTRY_FIELD = {
 
 const BENEFITS = ['Health insurance', 'Paid leave', '13th month pay', 'Training provided', 'Meal allowance', 'Transportation allowance', 'Performance bonus', 'Career growth opportunities'];
 
+// Presentation accounts: one per role, on the reserved @joblinked.test domain.
+// They sit outside the @demo.joblinked.test marker so the bulk verification
+// totals below are unchanged. The purge recreates @joblinked.test accounts
+// EXCEPT super-admins (KEEP_SQL rule 1), so seedPresentationAccounts() deletes
+// its own three emails before inserting — a re-run never collides.
+const PRESENTATION_DOMAIN = '@joblinked.test';
+const PRESENTATION_EMAILS = [
+  `superadmin${PRESENTATION_DOMAIN}`,
+  `hr${PRESENTATION_DOMAIN}`,
+  `juan.delacruz${PRESENTATION_DOMAIN}`,
+];
+
+// 10 published IT posts for TechBridge IT Solutions. Skills are canonical
+// 'skill' vocabulary values (db/seed.sql); tech keywords live in tags.
+const PRESENTATION_JOBS = [
+  {
+    title: 'Software Developer',
+    summary: 'You will design, build, and maintain the web applications and internal tools that power our clients\' daily operations.',
+    requirement: "Bachelor's degree in Computer Science, Information Technology, or a related field; 2 years of experience building web applications with JavaScript and SQL; strong problem-solving skills.",
+    skills: ['Problem Solving', 'Attention to Detail', 'Teamwork', 'Troubleshooting', 'Computer Literacy'],
+    tags: ['react', 'node.js', 'javascript', 'sql', 'urgent hiring'],
+    vacancies: 3, salaryMin: 45000, salaryMax: 75000, workArrangement: 'Hybrid',
+    publishedDaysAgo: 0, deadlineDays: 21,
+  },
+  {
+    title: 'Web Developer',
+    summary: 'You will turn design mockups into responsive, accessible pages and keep our client websites fast and secure.',
+    requirement: "Bachelor's degree in Information Technology or a related field; 1 year of experience with HTML, CSS, and JavaScript; familiarity with React is a plus.",
+    skills: ['Communication', 'Teamwork', 'Attention to Detail', 'Problem Solving', 'Time Management'],
+    tags: ['html', 'css', 'javascript', 'react', 'flexible schedule'],
+    vacancies: 2, salaryMin: 35000, salaryMax: 60000, workArrangement: 'Hybrid',
+    publishedDaysAgo: 1, deadlineDays: 18,
+  },
+  {
+    title: 'IT Support Specialist',
+    summary: 'You will be the first point of contact for staff and client technical issues, resolving hardware, software, and network tickets.',
+    requirement: 'Vocational or college degree in Information Technology; 1 year of helpdesk experience; working knowledge of Windows and basic networking.',
+    skills: ['Troubleshooting', 'Computer Literacy', 'Communication', 'Customer Service'],
+    tags: ['windows', 'networking', 'helpdesk', 'fresh grad friendly'],
+    vacancies: 3, salaryMin: 25000, salaryMax: 35000, workArrangement: 'On-site',
+    publishedDaysAgo: 2, deadlineDays: 14,
+  },
+  {
+    title: 'Network Administrator',
+    summary: 'You will install, monitor, and secure the routers, switches, and VPN links that connect our offices and client sites.',
+    requirement: "Bachelor's degree in Information Technology; 2 years of network administration experience; hands-on knowledge of TCP/IP, firewalls, and Cisco equipment.",
+    skills: ['Troubleshooting', 'Problem Solving', 'Attention to Detail', 'Report Writing'],
+    tags: ['cisco', 'tcp/ip', 'vpn', 'firewall'],
+    vacancies: 2, salaryMin: 35000, salaryMax: 55000, workArrangement: 'On-site',
+    publishedDaysAgo: 3, deadlineDays: 22,
+  },
+  {
+    title: 'QA Tester',
+    summary: 'You will write and run test cases, log defects, and work closely with developers to ship reliable releases.',
+    requirement: "Bachelor's degree in Information Technology or a related field; 1 year of software testing experience; working knowledge of manual testing and defect tracking.",
+    skills: ['Attention to Detail', 'Problem Solving', 'Report Writing', 'Computer Literacy'],
+    tags: ['manual testing', 'selenium', 'test cases', 'attention to detail'],
+    vacancies: 3, salaryMin: 30000, salaryMax: 45000, workArrangement: 'Remote / Work from home',
+    publishedDaysAgo: 4, deadlineDays: 25,
+  },
+  {
+    title: 'Database Administrator',
+    summary: 'You will keep our PostgreSQL databases fast, backed up, and available around the clock.',
+    requirement: "Bachelor's degree in Computer Science or Information Technology; 2 years of database administration experience; strong SQL and performance-tuning skills.",
+    skills: ['Data Entry', 'MS Excel', 'Attention to Detail', 'Problem Solving'],
+    tags: ['postgresql', 'sql', 'backup and recovery', 'performance tuning'],
+    vacancies: 1, salaryMin: 45000, salaryMax: 70000, workArrangement: 'Hybrid',
+    publishedDaysAgo: 5, deadlineDays: 28,
+  },
+  {
+    title: 'Cybersecurity Analyst',
+    summary: 'You will monitor security alerts, investigate incidents, and harden our systems against evolving threats.',
+    requirement: "Bachelor's degree in Information Technology or Cybersecurity; 2 years of security operations experience; familiarity with SIEM tools and vulnerability assessment.",
+    skills: ['Attention to Detail', 'Problem Solving', 'Report Writing', 'Time Management'],
+    tags: ['siem', 'incident response', 'vulnerability assessment', 'firewall'],
+    vacancies: 2, salaryMin: 50000, salaryMax: 80000, workArrangement: 'Hybrid',
+    publishedDaysAgo: 6, deadlineDays: 30,
+  },
+  {
+    title: 'UI/UX Designer',
+    summary: 'You will research user needs, design wireframes and prototypes, and refine the interfaces our clients rely on.',
+    requirement: "Bachelor's degree in Design, Information Technology, or a related field; 1 year of UI/UX design experience; a portfolio and working knowledge of Figma.",
+    skills: ['Communication', 'Problem Solving', 'Attention to Detail', 'Time Management'],
+    tags: ['figma', 'wireframes', 'prototyping', 'design systems'],
+    vacancies: 2, salaryMin: 35000, salaryMax: 60000, workArrangement: 'Hybrid',
+    publishedDaysAgo: 7, deadlineDays: 35,
+  },
+  {
+    title: 'Systems Analyst',
+    summary: 'You will gather business requirements, map processes, and translate them into clear technical specifications for the development team.',
+    requirement: "Bachelor's degree in Information Technology, Computer Science, or Business; 2 years of systems analysis experience; strong documentation and SQL skills.",
+    skills: ['Report Writing', 'Problem Solving', 'Communication', 'MS Excel'],
+    tags: ['business analysis', 'sql', 'documentation', 'process mapping'],
+    vacancies: 1, salaryMin: 40000, salaryMax: 65000, workArrangement: 'On-site',
+    publishedDaysAgo: 8, deadlineDays: 40,
+  },
+  {
+    title: 'DevOps Engineer',
+    summary: 'You will automate builds and deployments, manage cloud infrastructure, and keep our release pipeline reliable.',
+    requirement: "Bachelor's degree in Computer Science or Information Technology; 3 years of DevOps or systems engineering experience; hands-on knowledge of Docker, Kubernetes, and CI/CD.",
+    skills: ['Troubleshooting', 'Time Management', 'Problem Solving', 'Computer Literacy'],
+    tags: ['docker', 'kubernetes', 'ci/cd', 'aws', 'linux'],
+    vacancies: 3, salaryMin: 60000, salaryMax: 90000, workArrangement: 'Remote / Work from home',
+    publishedDaysAgo: 10, deadlineDays: 45,
+  },
+];
+
 // Deterministic PRNG so a rerun produces the same shape (not the same ids).
 let rng = 0x5eed2026;
 const rnd = () => {
@@ -270,7 +377,7 @@ function createSink() {
     },
     async flush(client) {
       const order = [
-        'auth."user"', 'auth."account"',
+        'auth."user"', 'auth."account"', 'public.super_admins',
         'public.employers', 'public.employer_accreditations',
         'public.job_seekers', 'public.education', 'public.work_experience',
         'public.job_vacancies', 'public.job_status_history',
@@ -507,11 +614,11 @@ function seedJob(sink, employer, n, options = {}) {
   const id = randomUUID();
   const barangay = employer.barangay;
   const vocab = FIELD_VOCAB[employer.field];
-  const title = pick(vocab.titles);
-  const skills = pickUnique(vocab.skills, int(3, 5));
-  const vacancies = int(1, 10);
-  const salaryMin = int(16000, 40000);
-  const salaryMax = Math.min(60000, salaryMin + int(3000, 20000));
+  const title = options.title ?? pick(vocab.titles);
+  const skills = options.skills ?? pickUnique(vocab.skills, int(3, 5));
+  const vacancies = options.vacancies ?? int(1, 10);
+  const salaryMin = options.salaryMin ?? int(16000, 40000);
+  const salaryMax = options.salaryMax ?? Math.min(60000, salaryMin + int(3000, 20000));
   const status = options.status ?? 'published';
   const expired = status === 'published' && Boolean(options.expired);
   const createdAtMs = options.createdAtMs ?? (expired
@@ -520,7 +627,7 @@ function seedJob(sink, employer, n, options = {}) {
   const publishedAtMs = createdAtMs + 2 * 3600000;
   const closedAtMs = status === 'closed' ? Math.min(NOW - 3600000, publishedAtMs + int(1, 4) * DAY) : null;
   const deadlineMs = options.deadlineMs ?? (expired ? NOW - int(1, 10) * DAY : NOW + int(7, 60) * DAY);
-  const copy = jobCopy(employer, title, barangay, vacancies, skills);
+  const copy = options.copy ?? jobCopy(employer, title, barangay, vacancies, skills);
 
   sink.add('public.job_vacancies', {
     id,
@@ -529,8 +636,8 @@ function seedJob(sink, employer, n, options = {}) {
     field: employer.field,
     office: pick(['Head Office', 'Branch Office', employer.companyName]),
     location: barangay,
-    employment_type: pick(EMPLOYMENT_TYPES),
-    work_arrangement: pick(['On-site', 'On-site', 'On-site', 'Hybrid', 'Remote / Work from home']),
+    employment_type: options.employmentType ?? pick(EMPLOYMENT_TYPES),
+    work_arrangement: options.workArrangement ?? pick(['On-site', 'On-site', 'On-site', 'Hybrid', 'Remote / Work from home']),
     salary_min: salaryMin,
     salary_max: salaryMax,
     description: copy.description,
@@ -539,7 +646,7 @@ function seedJob(sink, employer, n, options = {}) {
     vacancies,
     deadline: isoDay(deadlineMs),
     instructions: copy.instructions,
-    tags: pickUnique(JOB_TAGS, int(1, 3)).map((t) => t.toLowerCase()),
+    tags: options.tags ?? pickUnique(JOB_TAGS, int(1, 3)).map((t) => t.toLowerCase()),
     skills,
     status,
     remarks: null,
@@ -900,6 +1007,171 @@ async function ensureJarvit(client, sink, hash) {
   return id;
 }
 
+async function seedPresentationAccounts(client, sink, hash, decidedBy) {
+  // The purge recreates @joblinked.test accounts except super-admins (KEEP_SQL
+  // rule 1), so a re-run would collide on the presentation super-admin. Drop
+  // our own three emails first; cascades take the employer's jobs and the
+  // seeker's education/work history with them.
+  await client.query('delete from public.employers where email = any($1::text[])', [PRESENTATION_EMAILS]);
+  await client.query('delete from public.job_seekers where email = any($1::text[])', [PRESENTATION_EMAILS]);
+  await client.query('delete from public.super_admins where email = any($1::text[])', [PRESENTATION_EMAILS]);
+  await client.query('delete from auth."user" where lower(email) = any($1::text[])', [PRESENTATION_EMAILS]);
+
+  // 1. Super admin — auth role must be super-admin: auth.js only grants the
+  // super_admins row when the provider-side role agrees (ADR-056 decision 7).
+  const adminId = randomUUID();
+  const adminCreatedAt = new Date(NOW - 60 * DAY);
+  seedAuthAccount(sink, hash, {
+    id: adminId, name: 'Maria Santos Reyes', email: PRESENTATION_EMAILS[0], role: 'super-admin',
+  });
+  sink.add('public.super_admins', {
+    id: adminId,
+    first_name: 'Maria', middle_name: 'Santos', last_name: 'Reyes', suffix: '',
+    full_name: 'Maria Santos Reyes',
+    email: PRESENTATION_EMAILS[0],
+    status: 'active',
+    custom_role_id: null,
+    created_at: adminCreatedAt,
+    updated_at: adminCreatedAt,
+  });
+
+  // 2. Employer — accreditation approved; the trigger syncs
+  // employers.accreditation_status. Employers has no lot/block columns, so the
+  // address carries a digits-only house_number_unit instead.
+  const employerId = randomUUID();
+  const employerCreatedAt = new Date(NOW - 30 * DAY);
+  const companyName = 'TechBridge IT Solutions';
+  seedAuthAccount(sink, hash, {
+    id: employerId, name: 'Carlos Mendoza', email: PRESENTATION_EMAILS[1], role: 'employer',
+  });
+  sink.add('public.employers', {
+    id: employerId,
+    first_name: 'Carlos', middle_name: '', last_name: 'Mendoza', suffix: '',
+    full_name: 'Carlos Mendoza',
+    email: PRESENTATION_EMAILS[1],
+    phone: '+639171234567',
+    company_name: companyName,
+    company_email: 'careers@techbridge.test',
+    industry: 'Information Technology',
+    house_number_unit: '12',
+    street_address: 'Rizal Street',
+    subdivision_building: null,
+    barangay_district: 'Poblacion',
+    city_municipality: MUNICIPALITY,
+    province_state: PROVINCE,
+    postal_code: POSTAL,
+    country: 'Philippines',
+    representative_email: PRESENTATION_EMAILS[1],
+    representative_position: 'HR Manager',
+    representative_phone: '+639171234568',
+    website: 'https://techbridge.test',
+    description: `${companyName} is a Bulacan-based information technology company providing web development, managed IT support, and cloud services to small and medium businesses across Central Luzon. Our team of engineers and designers builds practical software that helps local companies grow. We invest in continuous training and a collaborative, family-friendly workplace.`,
+    logo_path: null,
+    accreditation_status: null,
+    accreditation_remarks: null,
+    terms_accepted_at: employerCreatedAt,
+    terms_version: null,
+    status: 'active',
+    custom_role_id: null,
+    created_at: employerCreatedAt,
+    updated_at: employerCreatedAt,
+    name_changed_at: null,
+  });
+  sink.add('public.employer_accreditations', {
+    id: randomUUID(),
+    company_id: employerId,
+    status: 'approved',
+    remarks: null,
+    decided_by: decidedBy,
+    submitted_at: new Date(employerCreatedAt.getTime() + DAY),
+    decided_at: new Date(employerCreatedAt.getTime() + 2 * DAY),
+  });
+
+  const employer = {
+    id: employerId, companyName, barangay: 'Poblacion',
+    industry: 'Information Technology', field: 'Information Technology',
+  };
+  const jobs = PRESENTATION_JOBS.map((job, i) => seedJob(sink, employer, i + 1, {
+    status: 'published',
+    adminId: decidedBy,
+    title: job.title,
+    skills: job.skills,
+    tags: job.tags,
+    vacancies: job.vacancies,
+    salaryMin: job.salaryMin,
+    salaryMax: job.salaryMax,
+    employmentType: 'Full-time',
+    workArrangement: job.workArrangement,
+    createdAtMs: NOW - job.publishedDaysAgo * DAY - 4 * 3600000,
+    deadlineMs: NOW + job.deadlineDays * DAY,
+    copy: {
+      description: `${companyName} is hiring a ${job.title} for our growing IT team in Poblacion, ${MUNICIPALITY}, ${PROVINCE}. ${job.summary}`,
+      requirements: `${job.requirement} The role is ${job.workArrangement === 'Remote / Work from home' ? 'remote' : job.workArrangement.toLowerCase()}.`,
+      benefits: pickUnique(BENEFITS, 4).join('\n'),
+      instructions: 'Apply through JobLinked. Shortlisted applicants will be contacted for an interview.',
+    },
+  }));
+
+  // 3. Jobseeker — every profileCompletion check in
+  // src/features/job-seeker/Dashboard.jsx is filled to reach 100%.
+  const seekerId = randomUUID();
+  const seekerCreatedAt = new Date(NOW - 14 * DAY);
+  seedAuthAccount(sink, hash, {
+    id: seekerId, name: 'Juan Dela Cruz', email: PRESENTATION_EMAILS[2], role: 'job-seeker',
+  });
+  sink.add('public.job_seekers', {
+    id: seekerId,
+    first_name: 'Juan', middle_name: '', last_name: 'Dela Cruz', suffix: '',
+    full_name: 'Juan Dela Cruz',
+    email: PRESENTATION_EMAILS[2],
+    phone: '+639181234567',
+    lot: '7', block: '3',
+    house_number_unit: '12',
+    street_address: 'Rizal Street',
+    subdivision_building: null,
+    barangay_district: 'Poblacion',
+    city_municipality: MUNICIPALITY,
+    province_state: PROVINCE,
+    postal_code: POSTAL,
+    country: 'Philippines',
+    nationality: 'Filipino',
+    birthdate: '1996-03-14',
+    headline: `Junior Web Developer with 2 years of experience building responsive web applications in ${PROVINCE}`,
+    education_summary: 'College - Bulacan State University',
+    experience_summary: '2 years as a Junior Web Developer at Digital Minds Solutions, building and maintaining client websites.',
+    skills: ['Troubleshooting', 'Computer Literacy', 'Problem Solving', 'Teamwork', 'Communication', 'Attention to Detail', 'Time Management'],
+    employment_status: 'Unemployed',
+    preferred_position: 'Web Developer',
+    field: 'Information Technology',
+    preferred_location: `Poblacion, ${MUNICIPALITY}, ${PROVINCE}`,
+    status: 'active',
+    terms_accepted_at: seekerCreatedAt,
+    terms_version: null,
+    custom_role_id: null,
+    created_at: seekerCreatedAt,
+    updated_at: seekerCreatedAt,
+    name_changed_at: null,
+  });
+  sink.add('public.education', {
+    seeker_id: seekerId,
+    level: 'College',
+    school: 'Bulacan State University',
+    field: 'Information Technology',
+    start_year: 2016,
+    end_year: 2020,
+  });
+  sink.add('public.work_experience', {
+    seeker_id: seekerId,
+    company: 'Digital Minds Solutions',
+    position: 'Junior Web Developer',
+    start_date: '2022-06-01',
+    end_date: '2024-08-31',
+    description: 'Built and maintained responsive client websites, fixed front-end bugs, and coordinated with designers to ship new landing pages.',
+  });
+
+  return { adminId, employerId, seekerId, jobs };
+}
+
 async function seed(client, hash) {
   const { rows: adminRows } = await client.query(
     `select id from public.super_admins
@@ -949,13 +1221,14 @@ async function seed(client, hash) {
   const notifications = seedNotifications(sink, employers, allSeekers);
   const moderation = seedModeration(sink, hash, adminId, uploadDir);
   const jarvitId = await ensureJarvit(client, sink, hash);
+  const presentation = await seedPresentationAccounts(client, sink, hash, adminId);
 
   // One extra pending job from an accredited demo employer (chain stops before approve).
   const extraEmployer = employers[0];
   const extraJob = seedJob(sink, extraEmployer, 11, { status: 'pending', adminId });
 
   await sink.flush(client);
-  return { adminId, employers, seekers: allSeekers, applications, notifications, moderation, extraJob, jarvitId, uploadDir };
+  return { adminId, employers, seekers: allSeekers, applications, notifications, moderation, extraJob, jarvitId, presentation, uploadDir };
 }
 
 async function verifyAndReport(client) {
@@ -1077,6 +1350,58 @@ async function verifyAndReport(client) {
   assert.equal(moderation.pending_documents, 1, 'pending document');
 }
 
+async function verifyPresentation(client) {
+  const [adminEmail, employerEmail, seekerEmail] = PRESENTATION_EMAILS;
+  const { rows: [p] } = await client.query(`
+    select
+      (select count(*)::int from auth."user" u
+        where u.email = $1 and u.role = 'super-admin' and u."emailVerified") as admin_auth,
+      (select count(*)::int from public.super_admins s join auth."user" u on u.id = s.id
+        where s.email = $1 and s.status = 'active') as admin_row,
+      (select count(*)::int from public.employers e
+        where e.email = $2 and e.accreditation_status = 'approved') as employer,
+      (select count(*)::int from public.job_vacancies j join public.employers e on e.id = j.company_id
+        where e.email = $2 and j.status = 'published' and j.field = 'Information Technology'
+          and j.deadline >= current_date) as jobs,
+      (select count(*)::int from public.job_vacancies j join public.employers e on e.id = j.company_id
+        where e.email = $2 and j.status = 'published'
+          and not (exists (select 1 from public.job_status_history h where h.job_id = j.id and h.status = 'draft')
+               and exists (select 1 from public.job_status_history h where h.job_id = j.id and h.status = 'pending')
+               and exists (select 1 from public.job_status_history h where h.job_id = j.id and h.status = 'approved')
+               and exists (select 1 from public.job_status_history h where h.job_id = j.id and h.status = 'published'))) as jobs_without_chain,
+      (select count(*)::int from public.job_vacancies j join public.employers e on e.id = j.company_id
+        where e.email = $2 and exists (
+          select 1 from unnest(j.skills) s
+           where s not in (select value from public.reference_data where category = 'skill'))) as off_vocab_skills,
+      (select count(*)::int from public.job_seekers s
+        where s.email = $3
+          and coalesce(btrim(s.first_name), '') <> '' and coalesce(btrim(s.last_name), '') <> ''
+          and coalesce(btrim(s.phone), '') <> '' and coalesce(btrim(s.barangay_district), '') <> ''
+          and s.birthdate is not null and coalesce(btrim(s.employment_status), '') <> ''
+          and coalesce(btrim(s.preferred_position), '') <> '' and coalesce(btrim(s.preferred_location), '') <> ''
+          and coalesce(array_length(s.skills, 1), 0) > 0
+          and (coalesce(btrim(s.street_address), '') <> '' or coalesce(btrim(s.subdivision_building), '') <> '')) as seeker_complete,
+      (select count(*)::int from public.education ed join public.job_seekers s on s.id = ed.seeker_id
+        where s.email = $3) as seeker_education,
+      (select count(*)::int from public.work_experience w join public.job_seekers s on s.id = w.seeker_id
+        where s.email = $3) as seeker_experience
+  `, [adminEmail, employerEmail, seekerEmail]);
+
+  console.log('\n== Presentation accounts (@joblinked.test) ==');
+  console.log(`  super-admin ${adminEmail}  auth role ok ${p.admin_auth}  profile row ${p.admin_row}`);
+  console.log(`  employer ${employerEmail}  accredited ${p.employer}  published IT jobs ${p.jobs}  chain missing ${p.jobs_without_chain}  skills outside vocabulary ${p.off_vocab_skills}`);
+  console.log(`  seeker ${seekerEmail}  100% complete ${p.seeker_complete}  education ${p.seeker_education}  work experience ${p.seeker_experience}`);
+  assert.equal(p.admin_auth, 1, 'presentation super-admin auth role');
+  assert.equal(p.admin_row, 1, 'presentation super-admin profile row');
+  assert.equal(p.employer, 1, 'presentation employer accredited');
+  assert.equal(p.jobs, 10, 'presentation employer published IT jobs');
+  assert.equal(p.jobs_without_chain, 0, 'presentation jobs without full status chain');
+  assert.equal(p.off_vocab_skills, 0, 'presentation job skills outside the vocabulary');
+  assert.equal(p.seeker_complete, 1, 'presentation seeker below 100% profile completion');
+  assert.equal(p.seeker_education, 1, 'presentation seeker education');
+  assert.equal(p.seeker_experience, 1, 'presentation seeker work experience');
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -1104,6 +1429,7 @@ async function main() {
       if (!PURGE_ONLY) {
         await seed(client, hash);
         await verifyAndReport(client);
+        await verifyPresentation(client);
       }
       await client.query('commit');
     } catch (e) {
