@@ -5,6 +5,7 @@ import JobsBrowser from '../JobsBrowser'
 import { listJobs, listJobsByIds } from '@/shared/services/jobs'
 import { matchJobs } from '@/shared/services/ai'
 import { getReferenceValues } from '@/shared/services/reference'
+import { toggleSavedJob } from '@/shared/lib/savedJobs'
 
 vi.mock('@/shared/services/jobs', () => ({ listJobs: vi.fn(), listJobsByIds: vi.fn() }))
 vi.mock('@/shared/services/ai', () => ({ matchJobs: vi.fn() }))
@@ -86,6 +87,13 @@ const currentUrl = () => screen.getByTestId('url').textContent
 
 // Saved ids must be UUID-shaped to reach /jobs/by-ids; the counter keeps them unique.
 const savedId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+// A promise whose resolution the test controls, for ordering two in-flight reads.
+function deferred() {
+  let resolve
+  const promise = new Promise((res) => { resolve = res })
+  return { promise, resolve }
+}
 
 describe('JobsBrowser (public mode)', () => {
   beforeEach(() => {
@@ -465,5 +473,63 @@ describe('JobsBrowser (public mode)', () => {
     expect(screen.getByLabelText('Search your recommendations')).toHaveValue('developer')
     expect(screen.getByLabelText('Barangay')).toHaveValue('Guyong')
     expect(screen.queryByText('Barangay Health Worker')).toBeNull()
+  })
+
+  it('keeps the newest saved-jobs response when the older one resolves last', async () => {
+    const older = deferred()
+    const newer = deferred()
+    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify([savedId(1)]))
+    listJobsByIds.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+
+    render(
+      <MemoryRouter>
+        <JobsBrowser saved jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(listJobsByIds).toHaveBeenCalledTimes(1))
+    expect(listJobsByIds).toHaveBeenNthCalledWith(1, [savedId(1)])
+
+    // A save lands while the first read is still in flight, so the effect re-runs.
+    act(() => { toggleSavedJob(savedId(2)) })
+    await waitFor(() => expect(listJobsByIds).toHaveBeenCalledTimes(2))
+    expect(listJobsByIds).toHaveBeenNthCalledWith(2, [savedId(1), savedId(2)])
+
+    // The newest request lands first...
+    await act(async () => {
+      newer.resolve({ jobs: [{ ...JOBS[1], id: savedId(2) }] })
+      await newer.promise
+    })
+    expect(await screen.findByText('Junior Web Developer')).toBeInTheDocument()
+
+    // ...and the stale one must not overwrite it.
+    await act(async () => {
+      older.resolve({ jobs: [{ ...JOBS[0], id: savedId(1) }] })
+      await older.promise
+    })
+    expect(screen.queryByText('Barangay Health Worker')).toBeNull()
+    expect(screen.getByText('Junior Web Developer')).toBeInTheDocument()
+  })
+
+  it('hydrates a valid salary range and experience from the URL', async () => {
+    renderBrowser('/jobs?salary=15000-25000&experience=Entry level')
+
+    expect(await screen.findByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(listJobs).toHaveBeenCalledTimes(1)
+    expect(listJobs).toHaveBeenLastCalledWith({
+      search: '',
+      location: '',
+      field: '',
+      employmentType: '',
+      experience: 'Entry level',
+      salaryMin: 15000,
+      salaryMax: 25000,
+      fields: 'card',
+      page: 1,
+      pageSize: 15,
+      order: 'created_at.desc',
+    })
+    expect(screen.getByLabelText('Monthly salary')).toHaveValue('15000-25000')
+    expect(screen.getByLabelText('Experience level')).toHaveValue('Entry level')
   })
 })
