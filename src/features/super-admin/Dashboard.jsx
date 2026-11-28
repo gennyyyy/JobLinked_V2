@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BriefcaseBusiness, Building2, ChartNoAxesCombined, CheckCircle2, ClipboardCheck, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, BriefcaseBusiness, Building2, CheckCircle2, ClipboardCheck, ShieldCheck, Users } from 'lucide-react'
 import { getStats, listAllAccreditations, listAllApplications, listAuditLogs } from '@/shared/services/admin'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError } from '@/shared/components/dashboard'
 import { EmploymentActivityChart } from '@/shared/components/lazyCharts'
 import useAuth from '@/shared/hooks/useAuth'
-import { CompanyMark, EmptyState, LinkButton, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
+import { CompanyMark, EmptyState, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
 import { titleCase } from '@/shared/utils/titleCase'
 
 export default function Dashboard() {
@@ -60,7 +60,6 @@ export default function Dashboard() {
       <PageHeading
         title="A clearer picture of local opportunity."
         description={`Welcome, ${firstName}. Here’s your Santa Maria employment workspace at a glance.`}
-        action={<LinkButton href="/super-admin/reports" variant="outline"><ChartNoAxesCombined data-icon="inline-start" />View reports</LinkButton>}
       />
       <StatCards
         countUp

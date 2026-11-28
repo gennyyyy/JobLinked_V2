@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BriefcaseBusiness, ClipboardCheck, Handshake, Plus, ShieldCheck, UserCheck, Users } from 'lucide-react'
+import { ArrowRight, BriefcaseBusiness, ClipboardCheck, Handshake, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import useAuth from '@/shared/hooks/useAuth'
 import { getEmployerDashboard } from '@/shared/services/applications'
 import { getEmployer } from '@/shared/services/auth'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError } from '@/shared/components/dashboard'
-import { EmptyState, LinkButton, Notice, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
+import { EmptyState, Notice, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { titleCase } from '@/shared/utils/titleCase'
 import { ACCREDITATION_LABELS } from './jobPostFields'
@@ -49,7 +49,6 @@ export default function Dashboard() {
       <PageHeading
         title={`Welcome back, ${firstName}.`}
         description={`Good people make great teams. Here’s what’s happening at ${titleCase(companyName)}.`}
-        action={<LinkButton href="/employer/job-posts"><Plus data-icon="inline-start" />Post a Job</LinkButton>}
       />
       {accreditation && accreditation !== 'approved' && (
         <Notice title={`Accreditation: ${accreditation}`} warning>

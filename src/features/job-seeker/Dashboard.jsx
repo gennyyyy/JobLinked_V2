@@ -11,7 +11,7 @@ import { listNotifications } from '@/shared/services/notifications'
 import { getSavedJobIds, subscribeSavedJobs, toggleSavedJob } from '@/shared/lib/savedJobs'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError } from '@/shared/components/dashboard'
-import { CompanyMark, EmptyState, LinkButton, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
+import { CompanyMark, EmptyState, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
 import { titleCase } from '@/shared/utils/titleCase'
 
 function splitPref(value) {
@@ -117,7 +117,6 @@ export default function Dashboard() {
       <PageHeading
         title={`Good to see you, ${firstName}.`}
         description="A little progress today can open a new door tomorrow. Let’s find your next local opportunity."
-        action={<LinkButton href="/job-seeker/jobs"><BriefcaseBusiness data-icon="inline-start" />Explore jobs</LinkButton>}
       />
       <StatCards
         stats={[
