@@ -251,6 +251,41 @@ describe('POST /api/ai/job-match', () => {
     expect(body.ranking).toEqual(rankPool(jobRows, profileRows[0]).order);
   });
 
+  it('returns mode ai with no reasons when the model answers an empty array', async () => {
+    configureProvider();
+    mocks.fetch.mockResolvedValueOnce(okReply('[]'));
+
+    const { status, body } = await post(requestBody());
+
+    expect(status).toBe(200);
+    expect(body.mode).toBe('ai');
+    expect(body.reasons).toEqual([]);
+    expect(body.ranking).toEqual(rankPool(jobRows, profileRows[0]).order);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('caches an empty ai answer instead of re-calling the provider', async () => {
+    configureProvider();
+    mocks.fetch.mockResolvedValueOnce(fenced([]));
+
+    const body = requestBody('welder in poblacion');
+    const first = await post(body);
+    expect(first.status).toBe(200);
+    expect(first.body.mode).toBe('ai');
+    expect(first.body.reasons).toEqual([]);
+    expect(remaining(first)).toBe(29);
+
+    const second = await post(body);
+    expect(second.status).toBe(200);
+    expect(second.body.mode).toBe('ai');
+    expect(second.body.reasons).toEqual([]);
+    expect(second.body.ranking).toEqual(first.body.ranking);
+    // Served from cache: no provider call, no second pipeline run, no limiter count.
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(pool.query).toHaveBeenCalledTimes(2);
+    expect(remaining(second)).toBeNull();
+  });
+
   it('retries the provider after a failed AI call instead of caching the fallback', async () => {
     configureProvider();
     mocks.fetch.mockResolvedValue({ ok: false, status: 503 });

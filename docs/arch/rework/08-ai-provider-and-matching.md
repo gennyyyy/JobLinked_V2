@@ -173,6 +173,26 @@ calls `callChat` from `server/src/aiProvider.js` and answers 503 `AI_NOT_CONFIGU
 for an unresolvable/model-less config; see the amended ADR-023 (`07-ai-help-chat.md`)
 and Addendum F.]**
 
+## Amendment 2026-11-29 — picks-only client view
+
+- The browser fetches the newest 100 jobs matching the active filters (the list
+  API's max page size) and sends those ids. The AI ranks that bounded pool; the
+  client renders **only** the model's picks (`reasons`, in model order) and
+  paginates them at 15 per page. The full filtered set is not paginated while
+  matching is active.
+- A valid empty model answer (`[]`) is now `mode: 'ai'` with `reasons: []` —
+  “the AI answered, nothing matches” — distinct from `mode: 'deterministic'`,
+  which means the provider was not attempted or failed. The client uses the
+  distinction to show either a no-matches empty state or a large
+  “AI matching is unavailable” state with Retry and Show all jobs.
+- `ranking` is unchanged in shape; the client no longer orders by it in the AI
+  view (the `reasons` order is authoritative). No request-shape change; the
+  candidate cap and cache/limiter semantics are untouched.
+- **ponytail:** the 100-job pool is a ceiling forced by the list API's page
+  size. If real pools exceed it, move the filter WHERE into `POST /ai/job-match`
+  and rank up to `MAX_CANDIDATES` (3,000) server-side; the client contract then
+  drops `candidateIds`.
+
 ## Consequences
 
 - Zero new dependencies and no schema change.

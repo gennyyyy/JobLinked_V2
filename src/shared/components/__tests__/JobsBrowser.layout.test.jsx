@@ -102,8 +102,8 @@ describe('JobsBrowser layout', () => {
 
     await waitFor(() => expect(cardTitles()).toEqual(['Junior Web Developer']))
     expect(screen.queryByText('Administrative Assistant')).toBeNull()
-    expect(screen.getByText('1 matching vacancies')).toBeInTheDocument()
     expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ field: 'Information Technology', page: 1 }))
+    expect(screen.getByText('1 matching vacancies')).toBeInTheDocument()
   })
 
   it('keeps the saved-jobs variant search-only, without a sidebar', async () => {

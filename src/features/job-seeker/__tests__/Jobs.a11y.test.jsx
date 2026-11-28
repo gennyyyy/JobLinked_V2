@@ -67,6 +67,7 @@ describe('Jobs accessibility', () => {
     mockJobs([job()])
     await renderJobs()
     expect(screen.getByLabelText('Search your recommendations')).toBeInTheDocument()
+    expect(await screen.findByText('1 matching vacancies')).toBeInTheDocument()
   })
 
   it('announces a failed load in a live region', async () => {
@@ -81,7 +82,6 @@ describe('Jobs accessibility', () => {
     mockJobs([job()])
     await renderJobs()
     expect(screen.queryByText('A match you can understand')).not.toBeInTheDocument()
-    expect(await screen.findByText('1 matching vacancies')).toBeInTheDocument()
   })
 
   it('filters the grid by the search field', async () => {

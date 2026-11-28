@@ -69,6 +69,9 @@ function parseModelRanking(reply, jobs, deterministicOrder) {
     return null;
   }
   if (!Array.isArray(entries)) return null;
+  // A parsed [] is a definite "nothing matches", not a failure: it stays an AI
+  // answer so the client can tell it apart from AI unavailable.
+  if (!entries.length) return { ranking: [...deterministicOrder], reasons: [] };
 
   const live = new Set(jobs.map((job) => String(job.id)));
   const seen = new Set();

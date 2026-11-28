@@ -268,6 +268,17 @@ shared admin constants live in `routes/admin-shared.js`. ADR-026 is done.)
   latency. The prompt is free text the seeker types, and the dialog warns against including personal details.
   Contract detail: `server/src/routes/aiMatch.js`; ADR: `docs/arch/rework/08-ai-provider-and-matching.md`.
 
+  **[Reconciliation 2026-11-29 — picks-only client view.]** No shape change. The
+  browser now sends the newest 100 ids matching its filters (one `GET /jobs` at
+  `pageSize=100`) instead of its visible page, and renders only the returned
+  `reasons` — the model's picks — paginated at 15 per page. `mode: "ai"` may now
+  carry `reasons: []`, meaning “the model answered and no candidate is a
+  reasonable match”; `mode: "deterministic"` remains “AI not configured or the
+  provider/parse failed”. The client uses that distinction for its no-matches vs
+  unavailable states. `ranking` keeps its existing shape and is not used for
+  display order in the AI view. Cache, limiter, `MAX_CANDIDATES`, and validation
+  are unchanged.
+
 ## Addendum F (2026-11-05, role-aware AI help — plan `2026-11-05-role-aware-help-plan`)
 
 Supersedes the role clause of Addendum D: `POST /api/ai/help` is no longer

@@ -25,7 +25,6 @@ class ErrorBoundary extends Component {
         <div className="w-full max-w-md bg-card border border-border rounded-panel p-6 text-center space-y-3">
           <h1 className="text-lg font-semibold text-foreground">Something went wrong</h1>
           <p className="text-sm text-muted-foreground">This page could not be displayed. Reloading usually fixes it.</p>
-          <p className="text-xs text-danger break-words">{this.state.error.message || "Unknown error"}</p>
           <Button
             type="button"
             onClick={() => window.location.reload()}

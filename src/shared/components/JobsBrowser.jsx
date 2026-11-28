@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Send, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import useAuth from '@/shared/hooks/useAuth'
 import { listJobs, listJobsByIds } from '@/shared/services/jobs'
@@ -10,13 +10,18 @@ import { EmptyState, LinkButton, SearchInput, SelectField } from '@/shared/compo
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import JobCard from '@/shared/components/JobCard'
+import Flash from '@/shared/components/Flash'
 import { JobListSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
-import { experienceLevel, isJobOpen, jobType, matchJob, preferenceScore } from '@/shared/utils/jobDisplay'
-import { DIALOG_AI_NOTICE, MATCH_LOGIN_REQUIRED, MATCH_SEEKER_ONLY, MATCH_UNAVAILABLE, matchModeLabel } from '@/shared/content/matching'
+import { experienceLevel, isJobOpen, jobType, matchJob } from '@/shared/utils/jobDisplay'
+import { DIALOG_AI_NOTICE, MATCH_BUTTON_BUSY, MATCH_LOGIN_REQUIRED, MATCH_RETRY, MATCH_RUNNING, MATCH_SEEKER_ONLY, MATCH_SHOW_ALL, MATCH_UNAVAILABLE_BODY, MATCH_UNAVAILABLE_TITLE, matchDoneLabel } from '@/shared/content/matching'
 
 const PAGE_SIZE = 15
+// The list API caps pageSize at 100; AI ranks this bounded newest-100 filtered
+// pool. ponytail: upgrade path is filters on POST /ai/job-match ranking up to
+// 3,000 server-side if pools ever exceed 100.
+const AI_POOL_SIZE = 100
 const EMPTY_FILTERS = { barangay: '', field: '', type: '', salary: '', experience: '' }
 const SALARY_OPTIONS = [
   { label: 'Below ₱15,000', value: '0-15000' },
@@ -107,14 +112,17 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   const [matchingPrompt, setMatchingPrompt] = useState(() => String(storedAi?.prompt || ''))
   const [aiMode, setAiMode] = useState(() => Boolean(storedAi?.open) || Boolean(storedAi?.prompt))
   const [aiDraft, setAiDraft] = useState(() => String(storedAi?.prompt || ''))
-  const [ranking, setRanking] = useState(null)
-  const [matchNotice, setMatchNotice] = useState('')
+  const [matchResult, setMatchResult] = useState(null)
+  const [matchError, setMatchError] = useState('')
   const [matchBusy, setMatchBusy] = useState(false)
   // Every explicit submit bumps the nonce: re-sending the same prompt on the
   // same page/filters must still dispatch a request (retry after a failure).
   const [matchNonce, setMatchNonce] = useState(0)
   const matchSeq = useRef(0)
   const [page, setPage] = useState(initial.page)
+  // A failed pool fetch is retried by bumping this; page changes never refetch
+  // the pool while matching is active.
+  const [poolNonce, setPoolNonce] = useState(0)
   const [jobs, setJobs] = useState([])
   const [total, setTotal] = useState(0)
   const [savedIds, setSavedIds] = useState(() => getSavedJobIds())
@@ -153,9 +161,13 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     window.sessionStorage.setItem(AI_STATE_KEY, JSON.stringify({ open: aiMode, prompt: matchingPrompt }))
   }, [saved, aiMode, matchingPrompt])
 
-  // Browse mode: one card-sized, server-filtered request per view. The server
-  // owns filtering, ordering, and the page slice, so `total` is the real match
-  // count, not the length of this page.
+  // While a matching request is active the list shows only the AI's picks, so
+  // the pool is one bounded newest-100 read instead of a paginated browse.
+  const aiActive = Boolean(matchingPrompt) && !saved && isJobSeeker
+  const poolPage = aiActive ? 1 : page
+
+  // Browse mode: one server-filtered read per view. The server owns filtering
+  // and ordering; in AI mode it returns the candidate pool for the model.
   useEffect(() => {
     if (saved) return undefined
     let cancelled = false
@@ -176,8 +188,8 @@ export default function JobsBrowser({ saved = false, jobHref }) {
       salaryMin: filters.salary ? Number(filters.salary.split('-')[0]) : null,
       salaryMax: filters.salary ? Number(filters.salary.split('-')[1]) : null,
       fields: 'card',
-      page,
-      pageSize: PAGE_SIZE,
+      page: poolPage,
+      pageSize: aiActive ? AI_POOL_SIZE : PAGE_SIZE,
       order: 'created_at.desc',
     })
       .then((result) => {
@@ -188,7 +200,8 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         setTotal(count)
         // A stale bookmark can point past the last page once filters/count move;
         // land on the last real page instead of an empty list under "N matching".
-        if (page > 1 && !rows.length && count > 0) setPage(Math.ceil(count / PAGE_SIZE))
+        // AI mode always reads page 1 of a bounded pool, so it never clamps.
+        if (!aiActive && poolPage > 1 && !rows.length && count > 0) setPage(Math.ceil(count / PAGE_SIZE))
       })
       .catch((err) => {
         if (!cancelled && seq === reqSeq.current) setError(err.message || 'Failed to load jobs')
@@ -197,7 +210,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         if (!cancelled && seq === reqSeq.current) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [saved, debouncedQuery, filters, page])
+  }, [saved, aiActive, debouncedQuery, filters, poolPage, poolNonce])
 
   // Saved mode: one bounded read for the saved ids (server caps at 500, so the
   // tail of a very long collection is left out rather than rejected). An empty
@@ -245,32 +258,38 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     [jobs, saved, savedIds],
   )
 
-  // Local sequence guard: prompt/page/filter changes and explicit resubmits
-  // invalidate an in-flight ranking, so a late response can never reorder a
-  // list the user has moved on from. Turning matching off clears the ranking
-  // instantly in applyMatching.
+  // Local sequence guard: prompt/filter changes and explicit resubmits invalidate
+  // an in-flight ranking, so a late response can never replace the picks the user
+  // is looking at now. Turning matching off clears them in applyMatching.
   useEffect(() => {
-    // Rank only settled rows: the page the effects just replaced is not the page
+    // Rank only settled rows: the pool the effects just replaced is not the pool
     // the user is looking at, and ranking it would burn a second AI request.
     if (saved || !isJobSeeker || !matchingPrompt || !candidates.length || loading) return
     const seq = (matchSeq.current += 1)
+    // Deferred one microtask for the same reason as the list effect: the hooks
+    // lint rule forbids a synchronous setState in an effect body. The .finally
+    // below clears it, so every re-rank (submit, filter) shows pending.
+    Promise.resolve().then(() => {
+      if (seq === matchSeq.current) setMatchBusy(true)
+    })
     matchJobs(matchingPrompt, candidates.map((job) => job.id))
       .then((result) => {
         if (seq !== matchSeq.current) return
-        setRanking({
-          mode: result?.mode ?? null,
-          order: new Map((result?.ranking ?? []).map((id, index) => [String(id), index])),
-          reasons: new Map((result?.reasons ?? []).map(({ jobId, reason }) => [String(jobId), reason])),
+        setMatchResult({
+          mode: result?.mode === 'ai' ? 'ai' : 'deterministic',
+          picks: (Array.isArray(result?.reasons) ? result.reasons : [])
+            .map(({ jobId, reason }) => ({ jobId: String(jobId), reason }))
+            .filter((pick) => pick.jobId),
         })
-        setMatchNotice('')
+        setMatchError('')
       })
       .catch((err) => {
         if (seq !== matchSeq.current) return
-        setRanking(null)
-        setMatchNotice(
+        setMatchResult(null)
+        setMatchError(
           err?.status === 401 ? MATCH_LOGIN_REQUIRED
             : err?.status === 403 ? MATCH_SEEKER_ONLY
-              : MATCH_UNAVAILABLE,
+              : MATCH_UNAVAILABLE_BODY,
         )
       })
       .finally(() => { if (seq === matchSeq.current) setMatchBusy(false) })
@@ -279,12 +298,23 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   function updateFilter(name, value) {
     setFilters((previous) => ({ ...previous, [name]: value }))
     setPage(1)
+    // Drop the picks now: they belong to the previous pool and must not flash
+    // before the refetch and re-rank settle. The sequence bump also invalidates
+    // the in-flight request's .finally, so clear its busy flag here.
+    matchSeq.current += 1
+    setMatchResult(null)
+    setMatchError('')
+    setMatchBusy(false)
   }
 
   function resetFilters() {
     setFilters(EMPTY_FILTERS)
     setQuery('')
     setPage(1)
+    matchSeq.current += 1
+    setMatchResult(null)
+    setMatchError('')
+    setMatchBusy(false)
   }
 
   function applyMatching(prompt) {
@@ -293,14 +323,24 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     matchSeq.current += 1
     setMatchingPrompt(prompt)
     setPage(1)
-    setMatchNotice('')
+    setMatchResult(null)
+    setMatchError('')
+    setMatchBusy(false)
     if (prompt) {
-      setMatchBusy(candidates.length > 0)
+      // Activating refetches the pool this render; hold the match until that
+      // settled read, or the old page would burn an AI request. A resubmit while
+      // active keeps the same pool, so it must not wait on a fetch that never runs.
+      if (!matchingPrompt) setLoading(true)
       setMatchNonce((nonce) => nonce + 1)
-    } else {
-      setRanking(null)
-      setMatchBusy(false)
     }
+  }
+
+  function retryMatching() {
+    const refetchPool = Boolean(error) || !candidates.length
+    setMatchError('')
+    setError('')
+    if (refetchPool) setPoolNonce((nonce) => nonce + 1)
+    else setMatchNonce((nonce) => nonce + 1)
   }
 
   function chooseMode(showAi) {
@@ -316,22 +356,13 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     applyMatching(prompt)
   }
 
+  // Browse rows are already filtered and ordered by the server; the open +
+  // accredited gate stays because it decides what may reach the AI, not what
+  // the API returns. Search mode keeps the deterministic skills order; AI mode
+  // never reads this (it renders ``aiRecords``). Saved mode filters its bounded
+  // local collection itself.
   const records = useMemo(() => {
-    // Unknown ids (NaN when both are absent from ranking) sort last and fall
-    // through to the standard order, so the fallback is never a reshuffle.
-    const rank = ranking?.order
-    const compare = (a, b) => {
-      const byRank = rank
-        ? (rank.get(String(a.id)) ?? Infinity) - (rank.get(String(b.id)) ?? Infinity) || 0
-        : 0
-      if (byRank) return byRank
-      return (matchingPrompt ? preferenceScore(b, matchingPrompt) - preferenceScore(a, matchingPrompt) : 0)
-        || matchJob(b, user).score - matchJob(a, user).score
-    }
-    // Browse rows are already filtered and sliced by the server; the open +
-    // accredited gate stays because it decides what may reach the AI, not what
-    // the API returns.
-    if (!saved) return [...candidates].sort(compare)
+    if (!saved) return [...candidates].sort((a, b) => matchJob(b, user).score - matchJob(a, user).score)
 
     const text = query.toLowerCase()
     const [salaryLow, salaryHigh] = filters.salary ? filters.salary.split('-').map(Number) : [null, null]
@@ -349,9 +380,41 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         return max >= salaryLow && min <= salaryHigh
       })
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-  }, [candidates, saved, query, filters, matchingPrompt, user, ranking])
+  }, [candidates, saved, query, filters, user])
 
+  // The AI view: only the model's picks, joined back to their cards in the
+  // model's order. Null until an AI answer lands; a deterministic answer is a
+  // failure here, never a list of unranked jobs.
+  const aiRecords = useMemo(() => {
+    if (!aiActive || matchResult?.mode !== 'ai') return null
+    const byId = new Map(candidates.map((job) => [String(job.id), job]))
+    return matchResult.picks
+      .map(({ jobId, reason }) => {
+        const job = byId.get(jobId)
+        return job ? { ...job, matchReason: reason } : null
+      })
+      .filter(Boolean)
+  }, [aiActive, candidates, matchResult])
+
+  const aiFailure = aiActive && !loading && Boolean(matchError || error || (matchResult && matchResult.mode !== 'ai'))
+  const aiPending = aiActive && !aiFailure && (loading || matchBusy || (!matchResult && candidates.length > 0))
+  const aiNoMatches = aiActive && !aiFailure && !aiPending && (aiRecords?.length ?? 0) === 0
+  // Picks paginate at the card page size: 15 picks are one page, 16 are two.
+  const safePage = aiActive
+    ? Math.min(page, Math.max(1, Math.ceil((aiRecords?.length ?? 0) / PAGE_SIZE)))
+    : page
+  const visibleRecords = aiActive
+    ? (aiRecords ?? []).slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+    : records
+  const pagerTotal = aiActive ? (aiRecords?.length ?? 0) : total
   const count = saved ? records.length : total
+
+  // One status strip above the results: request in flight or the AI's completed
+  // verdict. Failures use the large empty state instead, never a strip.
+  const matchFeedback = !aiActive || aiFailure ? null
+    : aiPending ? { variant: 'pending', text: MATCH_RUNNING }
+      : aiRecords?.length ? { variant: 'success', text: matchDoneLabel(aiRecords.length) }
+        : null
 
   function toggleSave(id) {
     setSavedIds(toggleSavedJob(id))
@@ -434,13 +497,11 @@ export default function JobsBrowser({ saved = false, jobHref }) {
                       rows={3}
                     />
                     <Button type="submit" size="sm" disabled={!aiDraft.trim() || matchBusy}>
-                      <Send data-icon="inline-start" />
-                      Match jobs
+                      {matchBusy ? MATCH_BUTTON_BUSY : 'Match jobs'}
                     </Button>
                     <p className="text-xs leading-5 text-muted-foreground">{DIALOG_AI_NOTICE}</p>
                     {matchingPrompt && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                        <p role="status" className="text-xs font-medium text-muted-foreground">{matchModeLabel(ranking?.mode)}</p>
+                      <div className="flex justify-end border-t pt-3">
                         <Button type="button" variant="ghost" size="xs" onClick={() => applyMatching('')}>
                           Turn off
                         </Button>
@@ -483,39 +544,49 @@ export default function JobsBrowser({ saved = false, jobHref }) {
               />
             </div>
           )}
-          <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
-            {count} {saved ? 'saved opportunities' : 'matching vacancies'}
-          </p>
-          {isJobSeeker && matchingPrompt && (
-            <p role="status" className="mb-4 text-xs text-muted-foreground">{matchModeLabel(ranking?.mode)}</p>
+          {matchFeedback && (
+            <Flash variant={matchFeedback.variant} className="mb-4">{matchFeedback.text}</Flash>
           )}
-          {matchNotice && (
-            <p role="status" className="mb-4 text-xs text-muted-foreground">{matchNotice}</p>
+          {!aiActive && (
+            <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
+              {count} {saved ? 'saved opportunities' : 'matching vacancies'}
+            </p>
           )}
-          {loading ? (
+          {aiPending || (!aiActive && loading) ? (
             <JobListSkeleton count={4} />
-          ) : error ? (
+          ) : aiFailure ? (
+            <EmptyState
+              title={MATCH_UNAVAILABLE_TITLE}
+              description={matchError || error || MATCH_UNAVAILABLE_BODY}
+              action={(
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button variant="outline" onClick={retryMatching}>{MATCH_RETRY}</Button>
+                  <Button variant="ghost" onClick={() => applyMatching('')}>{MATCH_SHOW_ALL}</Button>
+                </div>
+              )}
+            />
+          ) : !aiActive && error ? (
             <InlineError message={error} />
-          ) : records.length ? (
+          ) : aiNoMatches ? (
+            <EmptyState
+              title="No jobs match that request."
+              description="Clear the matching request to return to skills-based browsing."
+              action={<Button variant="outline" onClick={() => applyMatching('')}>Clear matching</Button>}
+            />
+          ) : visibleRecords.length ? (
             <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
-              {records.map((job) => (
+              {visibleRecords.map((job) => (
                 <JobCard
                   key={job.id}
                   job={job}
                   href={jobHref(job.id)}
-                  matchReason={ranking?.reasons.get(String(job.id))}
+                  matchReason={job.matchReason}
                   saved={savedIds.includes(job.id)}
                   canSave={user?.role === 'job-seeker'}
                   onToggleSave={toggleSave}
                 />
               ))}
             </div>
-          ) : matchingPrompt ? (
-            <EmptyState
-              title="No jobs match that request."
-              description="Clear the matching request to return to skills-based ranking."
-              action={<Button variant="outline" onClick={() => applyMatching('')}>Clear matching</Button>}
-            />
           ) : (
             <EmptyState
               title={saved ? 'No saved jobs.' : 'No jobs match this search.'}
@@ -527,8 +598,8 @@ export default function JobsBrowser({ saved = false, jobHref }) {
           )}
         </div>
       </div>
-      {!saved && total > 0 && (
-        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} align="center" label="jobs" />
+      {!saved && pagerTotal > 0 && (
+        <Pager page={safePage} pageSize={PAGE_SIZE} total={pagerTotal} onChange={setPage} align="center" label="jobs" />
       )}
     </>
   )
