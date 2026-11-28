@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Cropper from 'react-easy-crop'
-import 'react-easy-crop/react-easy-crop.css'
 import { Button } from '../../components/ui/button'
 import {
   Dialog,
@@ -18,6 +17,7 @@ export default function ImageCropModal({ file, title = 'Crop image', onCancel, o
   const [imageUrl, setImageUrl] = useState('')
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
+  const dismissed = useRef(false)
 
   useEffect(() => {
     const url = URL.createObjectURL(file)
@@ -28,14 +28,29 @@ export default function ImageCropModal({ file, title = 'Crop image', onCancel, o
 
   const handleCropComplete = useCallback((_, pixels) => setAreaPixels(pixels), [])
 
+  const handleDismiss = () => {
+    dismissed.current = true
+    onCancel()
+  }
+
   const handleConfirm = async () => {
     if (!areaPixels || working) return
     setWorking(true)
     setError('')
     try {
-      onConfirm(await cropImage(file, areaPixels))
-    } catch (err) {
-      setError(err?.message || 'Could not process that image.')
+      let cropped
+      try {
+        cropped = await cropImage(file, areaPixels)
+      } catch (err) {
+        setError(err?.message || 'Could not process that image.')
+        return
+      }
+      if (dismissed.current) return
+      try {
+        await onConfirm(cropped)
+      } catch (err) {
+        setError(err?.message || 'Could not save the cropped image.')
+      }
     } finally {
       setWorking(false)
     }
@@ -45,7 +60,7 @@ export default function ImageCropModal({ file, title = 'Crop image', onCancel, o
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next) onCancel()
+        if (!next) handleDismiss()
       }}
     >
       <DialogContent>
@@ -86,7 +101,7 @@ export default function ImageCropModal({ file, title = 'Crop image', onCancel, o
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={working}>Cancel</Button>
+          <Button variant="ghost" onClick={handleDismiss}>Cancel</Button>
           <Button onClick={handleConfirm} disabled={!areaPixels || working}>
             {working ? 'Cropping…' : 'Crop & save'}
           </Button>
