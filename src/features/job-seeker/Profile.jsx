@@ -4,7 +4,7 @@ import { ImagePlus, Settings2, Trash2, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
-import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl } from '@/shared/services/images'
+import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl, validateImageFile } from '@/shared/services/images'
 import { buildFullName, nameChangeLockHelp } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
@@ -23,6 +23,7 @@ import { EDUCATION_LEVELS } from '../auth/jobSeekerRegistration'
 import useVocabulary from '@/shared/hooks/useVocabulary'
 import VocabularyPicker from '@/shared/components/VocabularyPicker'
 import TagField from '@/shared/components/TagField'
+import ImageCropModal from '@/shared/components/ImageCropModal'
 
 const splitList = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean)
 
@@ -106,6 +107,7 @@ function Profile() {
   const [photoStatus, setPhotoStatus] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [photoActionsOpen, setPhotoActionsOpen] = useState(false)
+  const [cropFile, setCropFile] = useState(null)
   const photoActionsRef = useRef(null)
   const [educationList, setEducationList] = useState([])
   const [educationLoading, setEducationLoading] = useState(true)
@@ -343,15 +345,25 @@ function Profile() {
     if (ACCOUNT_SETTINGS_SECTIONS.has(hash.slice(1))) navigate('/job-seeker/profile', { replace: true })
   }
 
-  async function handlePicture(event) {
+  function handlePicture(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     setPhotoError('')
     setPhotoStatus('')
+    try {
+      validateImageFile(file)
+      setCropFile(file)
+    } catch (err) {
+      setPhotoError(err.message || 'Could not use that image')
+    }
+  }
+
+  async function handleCropConfirm(croppedFile) {
+    setCropFile(null)
     setPhotoBusy(true)
     try {
-      await uploadAvatar(file) // resized client-side, bytes persisted in Postgres
+      await uploadAvatar(croppedFile) // resized client-side, bytes persisted in Postgres
       if (refreshUser) await refreshUser(user)
       showAvatar(await fetchAvatarObjectUrl(userId))
       setPhotoStatus('Photo saved.')
@@ -657,6 +669,15 @@ function Profile() {
               </AccountSettings>
             </TabsContent>
       </TabbedProfileLayout>
+
+      {cropFile && (
+        <ImageCropModal
+          file={cropFile}
+          title="Crop profile picture"
+          onCancel={() => setCropFile(null)}
+          onConfirm={handleCropConfirm}
+        />
+      )}
 
       <Toast message={toast?.message} variant={toast?.variant} onClose={closeToast} />
     </>
