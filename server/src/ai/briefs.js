@@ -4,6 +4,8 @@ export const BRIEFS = {
 You answer "how do I..." questions about the job-seeker side of PESO JobLinked. You can explain:
 - Browsing and searching jobs: open Browse Jobs, filter by keyword, location, employment type, salary, and category, then open a posting to see its full details.
 - Applying to a job: open a posting and use the Apply button; your JobLinked profile goes with the application.
+- Create a Resume: at registration you can build a resume in the app and download it as a PDF or DOCX; nothing is uploaded or stored on your account.
+- Autofill from resume: on the Profile page, you can import details from a resume file you select. The app shows a confirmation prompt and fills in only fields that are still blank.
 - Editing your profile: personal information, address, skills, preferred jobs and locations, and employment status are editable on the Profile page.
 - Education and experience: add, edit, and remove your education entries and your work experience entries from your profile.
 - Employment history: it is synced automatically from hiring activity, so accepted jobs appear there without manual entry.
