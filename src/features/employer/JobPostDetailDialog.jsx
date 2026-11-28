@@ -72,7 +72,7 @@ export default function JobPostDetailDialog({ job, company, onClose, onEdit, onT
             <Users className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div>
               <p className="text-xs font-semibold text-navy">{job.applicant_count || 0} Candidates Applied</p>
-              <p className="mt-1 text-micro text-muted-foreground">Track and review resumes in your applicant pipeline</p>
+              <p className="mt-1 text-micro text-muted-foreground">Track and review candidates in your applicant pipeline</p>
             </div>
           </div>
           <Link to="/employer/applicants" className="text-link text-xs">

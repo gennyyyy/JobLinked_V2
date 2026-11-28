@@ -10,7 +10,6 @@ const WORKSPACE_SECTIONS = [
   { title: 'Skills & competencies', path: '/job-seeker/profile', sectionId: 'skills', keywords: ['skills', 'competencies', 'tags'], roles: ['job-seeker'] },
   { title: 'Experience', path: '/job-seeker/profile', sectionId: 'experience', keywords: ['work history', 'jobs', 'employment'], roles: ['job-seeker'] },
   { title: 'Education', path: '/job-seeker/profile', sectionId: 'education', keywords: ['school', 'course', 'training', 'vocational'], roles: ['job-seeker'] },
-  { title: 'My resumes', path: '/job-seeker/profile', sectionId: 'resumes', keywords: ['resume', 'cv', 'upload', 'pdf', 'docx'], roles: ['job-seeker'] },
   { title: 'Account overview', path: '/job-seeker/profile', sectionId: 'account-overview', keywords: ['account', 'email', 'name', 'workspace'], roles: ['job-seeker'] },
   { title: 'Notification preferences', path: '/job-seeker/profile', sectionId: 'notification-preferences', keywords: ['notifications', 'alerts', 'updates', 'announcements', 'preferences'], roles: ['job-seeker'] },
   { title: 'Privacy', path: '/job-seeker/profile', sectionId: 'privacy', keywords: ['privacy', 'data', 'terms'], roles: ['job-seeker'] },

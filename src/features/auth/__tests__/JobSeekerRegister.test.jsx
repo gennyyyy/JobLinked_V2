@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import JobSeekerRegister from '../JobSeekerRegister'
 
 vi.mock('../../../shared/lib/api', () => ({
-  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn(), blob: vi.fn(), postBlob: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn(), blob: vi.fn() },
   clearApiCache: vi.fn(),
   setApiIdentity: vi.fn(),
 }))
@@ -18,18 +18,12 @@ vi.mock('../../../shared/lib/supabase', () => ({
   supabase: { auth: { getUser: vi.fn(), updateUser: vi.fn() } },
 }))
 
-// The modal's only server call: the renderer returns file bytes.
-vi.mock('@/shared/services/documents', () => ({
-  generateResume: vi.fn(),
-}))
-
 vi.mock('../../../shared/services/reference', () => ({
   getReferenceValues: vi.fn(),
 }))
 
 import { api } from '../../../shared/lib/api'
 import { getReferenceValues } from '../../../shared/services/reference'
-import { generateResume } from '@/shared/services/documents'
 import { authClientMock, resetAuthClient } from '../../../test/authClientMock'
 
 // BA returns the created user; the service then parks the form profile.
@@ -113,7 +107,7 @@ describe('JobSeekerRegister form', () => {
 
   it('shows a single full form with no mode toggle', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /create a resume/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /create a resume/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: /registration method/i })).not.toBeInTheDocument()
     expect(screen.getByLabelText(/^first name/i)).toBeInTheDocument()
     expect(screen.getByText('Step 1 — Personal Details')).toBeInTheDocument()
@@ -337,77 +331,6 @@ describe('JobSeekerRegister form', () => {
     const postal = screen.getByLabelText(/postal/i)
     expect(postal).toBeDisabled()
     expect(postal).toHaveValue('3022')
-  })
-})
-
-describe('JobSeekerRegister Create a Resume', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  const openBuilder = () => {
-    fireEvent.click(screen.getByRole('button', { name: /create a resume/i }))
-    return screen.getByRole('dialog', { name: /create a resume/i })
-  }
-
-  it('opens the resume builder from the button', () => {
-    renderPage()
-    expect(screen.queryByRole('dialog', { name: /create a resume/i })).not.toBeInTheDocument()
-
-    const dialog = openBuilder()
-    expect(within(dialog).getByRole('heading', { name: /create a resume/i })).toBeInTheDocument()
-  })
-
-  it('edits the registration form through the modal', () => {
-    renderPage()
-    const dialog = openBuilder()
-    fireEvent.change(within(dialog).getByLabelText(/first name/i), { target: { value: 'Juan' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: /^done$/i }))
-
-    expect(screen.queryByRole('dialog', { name: /create a resume/i })).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/^first name/i)).toHaveValue('Juan')
-  })
-
-  it('keeps an experience entry across steps', () => {
-    renderPage()
-    let dialog = openBuilder()
-    fireEvent.click(within(dialog).getByRole('button', { name: /add experience/i }))
-    fireEvent.change(within(dialog).getByLabelText(/job title/i), { target: { value: 'Carpenter' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: /^done$/i }))
-
-    fillRequired()
-    fireEvent.click(screen.getByRole('button', { name: /^back$/i }))
-    fireEvent.click(screen.getByRole('button', { name: /^back$/i }))
-
-    dialog = openBuilder()
-    expect(within(dialog).getByLabelText(/job title/i)).toHaveValue('Carpenter')
-  })
-
-  it('downloads a PDF through the service', async () => {
-    const file = new Blob(['%PDF-'], { type: 'application/pdf' })
-    generateResume.mockResolvedValue(file)
-    URL.createObjectURL = vi.fn(() => 'blob:resume')
-    URL.revokeObjectURL = vi.fn()
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-
-    renderPage()
-    const dialog = openBuilder()
-    fireEvent.change(within(dialog).getByLabelText(/first name/i), { target: { value: 'Juan' } })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: /^skills$/i }), { target: { value: 'Welding, Data Entry' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: /add experience/i }))
-    fireEvent.change(within(dialog).getByLabelText(/start date/i), { target: { value: '2020-05-15' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: /download pdf/i }))
-
-    await waitFor(() => expect(generateResume).toHaveBeenCalledWith({
-      format: 'pdf',
-      resume: expect.objectContaining({
-        firstName: 'Juan',
-        skills: ['Welding', 'Data Entry'],
-        experience: [expect.objectContaining({ startDate: '2020-05', endDate: '' })],
-      }),
-    }))
-    expect(URL.createObjectURL).toHaveBeenCalledWith(file)
-    expect(click).toHaveBeenCalled()
-
-    click.mockRestore()
   })
 })
 

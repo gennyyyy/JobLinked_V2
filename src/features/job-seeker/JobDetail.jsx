@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { useState, useEffect } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
@@ -7,7 +6,6 @@ import { ArrowLeft, ArrowRight, Banknote, BriefcaseBusiness, CalendarDays, Check
 import useAuth from "@/shared/hooks/useAuth";
 import { getJob } from "@/shared/services/jobs";
 import { applyToJob, listBySeeker } from "@/shared/services/applications";
-import { listResumes } from "@/shared/services/documents";
 import { PageSkeleton } from '@/shared/components/Skeletons';
 import { CompanyMark, LinkButton, Panel } from "@/shared/components/design";
 import { employerLogoUrl } from "@/shared/services/images";
@@ -22,8 +20,6 @@ function JobDetail() {
   const [alreadyApplied, setAlreadyApplied] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState("");
-  const [resumes, setResumes] = useState([]);
-  const [selectedResume, setSelectedResume] = useState("");
   // Snapshot once per mount (same convention as the employer job list) so the
   // deadline comparison stays pure.
   const [today] = useState(() => Date.now());
@@ -34,15 +30,11 @@ function JobDetail() {
     Promise.all([
       getJob(jobId),
       listBySeeker(user.id),
-      listResumes(user.id),
     ])
-      .then(([jobData, apps, resumeList]) => {
+      .then(([jobData, apps]) => {
         if (cancelled) return;
         setJob(jobData);
         setAlreadyApplied(apps.some((a) => a.job_id === jobId));
-        setResumes(resumeList);
-        const active = resumeList.find((r) => r.is_active) || resumeList[0];
-        setSelectedResume(active?.id || "");
       })
       .catch((err) => { if (!cancelled) setError(err.message || "Failed to load job"); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -58,7 +50,7 @@ function JobDetail() {
     setApplying(true);
     setApplyError("");
     try {
-      await applyToJob(job.id, user.id, selectedResume || null);
+      await applyToJob(job.id, user.id);
       setAlreadyApplied(true);
     } catch (err) {
       setApplyError(err.message || "Failed to submit application");
@@ -207,20 +199,6 @@ function JobDetail() {
               ) : (
                 <>
                   <p className="text-xs leading-5 text-muted-foreground">Submitting forwards your registered JobLinked profile to the employer.</p>
-                  {resumes.length > 0 && (
-                    <>
-                      <Label htmlFor="job-resume-select" className="text-xs">Resume to attach</Label>
-                      <select
-                        id="job-resume-select"
-                        value={selectedResume}
-                        onChange={(e) => setSelectedResume(e.target.value)}
-                        className="form-select"
-                      >
-                        {resumes.map((r) => <option key={r.id} value={r.id}>{r.file_name}</option>)}
-                      </select>
-                    </>
-                  )}
-                  <p className="text-micro leading-5 text-muted-foreground">PDF up to 2 MB; DOC or DOCX up to 5 MB.</p>
                   {deadlinePassed && (
                     <p className="text-xs text-danger">Applications are closed — the deadline has passed.</p>
                   )}

@@ -1,27 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { FileText, ImagePlus, MoreHorizontal, Settings2, Trash2, UserRound } from 'lucide-react'
+import { ImagePlus, Settings2, Trash2, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu'
 import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
-import { listResumes, uploadResume, deleteResume, validateFile, signedUrl } from '@/shared/services/documents'
 import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl } from '@/shared/services/images'
 import { buildFullName, nameChangeLockHelp } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
 import { listEducation, addEducation, removeEducation, listEmployment } from '@/shared/services/seekers'
-import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError } from '@/shared/components/dashboard'
-import ConfirmationModal from '@/shared/components/ConfirmationModal'
 import Toast from '@/shared/components/Toast'
-import { TextField, SelectField, Notice, EmptyState, StatusBadge } from '@/shared/components/design'
+import { TextField, SelectField, EmptyState, StatusBadge } from '@/shared/components/design'
 import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
 import AccountSettings, { PrivacyPanel } from '@/shared/components/AccountSettings'
 import MfaPanel from '@/shared/components/MfaPanel'
@@ -33,7 +23,6 @@ import { EDUCATION_LEVELS } from '../auth/jobSeekerRegistration'
 import useVocabulary from '@/shared/hooks/useVocabulary'
 import VocabularyPicker from '@/shared/components/VocabularyPicker'
 import TagField from '@/shared/components/TagField'
-import ResumeAutofill from './ResumeAutofill'
 
 const splitList = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean)
 
@@ -60,7 +49,6 @@ const PROFILE_TABS = [
   { value: 'address', label: 'Address', title: 'Address', description: 'Where employers and PESO can reach you.' },
   { value: 'skills', label: 'Skills & experience', title: 'Skills, field & work experience', description: 'These details power simple, transparent skill matching.' },
   { value: 'education', label: 'Education', title: 'Education history', description: 'Your schools, attainment, and graduation details.' },
-  { value: 'resumes', label: 'My resumes', title: 'My resumes', description: 'Manage the resumes you share with employers.' },
   { value: 'account', label: 'Account settings', title: 'Account settings', description: 'Manage your account preferences, privacy, and password.' },
 ]
 
@@ -102,73 +90,11 @@ function formFromUser(user) {
   }
 }
 
-function ResumeActions({ resume, onReplace, onDelete }) {
-  const [busy, setBusy] = useState('')
-  // Fetch on demand: prefetching every resume made one profile visit download
-  // every file in full just to render two links (audit F9).
-  async function open(kind) {
-    setBusy(kind)
-    // Open the tab inside the click gesture so the popup blocker allows it.
-    const tab = kind === 'view' ? window.open('', '_blank') : null
-    if (tab) tab.opener = null
-    try {
-      const url = await signedUrl('resumes', resume.file_path)
-      if (kind === 'view') {
-        if (tab) tab.location.href = url
-      } else {
-        const a = document.createElement('a')
-        a.href = url
-        a.download = resume.file_name
-        a.rel = 'noopener'
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-      }
-      // Do not revoke: the URL may be handed to a new tab that outlives this
-      // component (Task 12). The browser cleans up on navigation.
-    } catch {
-      tab?.close()
-    } finally {
-      setBusy('')
-    }
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Actions for ${resume.file_name}`}
-          />
-        }
-      >
-        <MoreHorizontal />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={Boolean(busy)} onClick={() => open('view')}>
-          {busy === 'view' ? 'Opening…' : 'View'}<span className="sr-only"> (opens in new tab)</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={Boolean(busy)} onClick={() => open('download')}>
-          {busy === 'download' ? 'Preparing…' : 'Download'}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onReplace}>Replace</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 function Profile() {
   const { user, refreshUser } = useAuth()
   const { hash } = useLocation()
   const navigate = useNavigate()
   const userId = user?.id
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [])
@@ -181,7 +107,6 @@ function Profile() {
   const [photoError, setPhotoError] = useState('')
   const [photoActionsOpen, setPhotoActionsOpen] = useState(false)
   const photoActionsRef = useRef(null)
-  const [resumes, setResumes] = useState([])
   const [educationList, setEducationList] = useState([])
   const [educationLoading, setEducationLoading] = useState(true)
   const [educationLoadError, setEducationLoadError] = useState('')
@@ -191,20 +116,13 @@ function Profile() {
   const [eduForm, setEduForm] = useState({ level: '', school: '', field: '', year: '', studying: false })
   const [eduError, setEduError] = useState('')
   const [eduSaving, setEduSaving] = useState(false)
-  const [draft, setDraft] = useState(null)
   const [tab, setTab] = useState('personal')
   const activeTab = ACCOUNT_SETTINGS_SECTIONS.has(hash.slice(1)) ? 'account' : tab
-  const [uploadError, setUploadError] = useState('')
-  const [pendingDelete, setPendingDelete] = useState(null)
   const skillVocabulary = useVocabulary('skill')
 
   useEffect(() => {
     if (!userId) return
     let live = true
-    listResumes(userId)
-      .then((rows) => { if (live) setResumes(rows || []) })
-      .catch((err) => { if (live) setError(err.message || 'Failed to load profile') })
-      .finally(() => { if (live) setLoading(false) })
     listEducation()
       .then((rows) => { if (live) setEducationList(rows || []) })
       .catch((err) => { if (live) setEducationLoadError(err.message || 'Failed to load education history') })
@@ -252,7 +170,6 @@ function Profile() {
     return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
   }, [photoActionsOpen])
 
-  if (loading) return <PageSkeleton stats={0} panels={2} />
   // A failed save replaces the form with the inline error, so the toast has to
   // render in this branch too.
   if (error) {
@@ -341,25 +258,12 @@ function Profile() {
   async function handleSubmit(event) {
     event.preventDefault()
     setToast(null)
-    const profileValid = validate()
-    // A staged resume still uploads on its own, so a new seeker without
-    // education yet can save a resume with the same button.
-    if (!draft && !profileValid) return
+    if (!validate()) return
     // Optimistic: confirm as soon as the save starts; the catch swaps in the
     // error toast if a request fails.
     setToast({ message: 'Changes saved', variant: 'success' })
     setSaving(true)
-    // Route the error to the step that failed: the resume upload or the profile.
-    let step = 'upload'
     try {
-      if (draft) {
-        await uploadResume(userId, draft)
-        setResumes(await listResumes(userId))
-        setDraft(null)
-        setUploadError('')
-      }
-      if (!profileValid) return
-      step = 'profile'
       const hasComponents = [form.firstName, form.middleName, form.lastName, form.suffix].some((v) => String(v || '').trim())
       const phone = normalizePhone(form.phone)
       const patch = {
@@ -394,8 +298,7 @@ function Profile() {
       if (refreshUser) await refreshUser(user)
       setForm((previous) => ({ ...previous, phone }))
     } catch (err) {
-      if (step === 'upload') setUploadError(err.message || 'Upload failed')
-      else setError(err.message || 'Failed to save profile')
+      setError(err.message || 'Failed to save profile')
       setToast({ message: 'Changes not saved', variant: 'error' })
     } finally {
       setSaving(false)
@@ -435,66 +338,9 @@ function Profile() {
     }
   }
 
-  function applyAutofill(details) {
-    const educationValue = details.education
-    const [educationLevel, educationSchool] = String(educationValue || '').split('—').map((part) => part.trim())
-    const educationDetails = EDUCATION_LEVELS.includes(educationLevel)
-      ? { level: educationLevel, school: educationSchool }
-      : null
-    setForm((previous) => {
-      const next = { ...previous }
-      for (const [key, value] of Object.entries(details)) {
-        if (!value) continue
-        if (key === 'education' || key === 'skills' || key === 'postalCode') continue
-        if (key in next) next[key] = value
-      }
-      return next
-    })
-    // Resume skills are free text: append each detected skill as typed, skipping
-    // case-insensitive duplicates and stopping at the chip limit.
-    const detectedSkills = splitList(details.skills)
-    if (educationDetails) {
-      setEduForm((previous) => ({
-        ...previous,
-        level: educationDetails.level,
-        school: educationDetails.school || previous.school,
-      }))
-    }
-    setTab(educationDetails ? 'education' : 'personal')
-    if (detectedSkills.length) {
-      setForm((previous) => {
-        const next = [...previous.skills]
-        for (const skill of detectedSkills) {
-          if (next.length >= 20) break
-          if (!next.some((entry) => entry.toLowerCase() === skill.toLowerCase())) next.push(skill)
-        }
-        return { ...previous, skills: next }
-      })
-    }
-  }
-
   function handleTabChange(nextTab) {
     setTab(nextTab)
     if (ACCOUNT_SETTINGS_SECTIONS.has(hash.slice(1))) navigate('/job-seeker/profile', { replace: true })
-  }
-
-  // Selecting a file only stages it; handleSubmit uploads it on save.
-  function pickResume(file) {
-    if (!file) return
-    const validationError = validateFile(file)
-    if (validationError) { setUploadError(validationError); setDraft(null); return }
-    setUploadError('')
-    setDraft(file)
-  }
-
-  async function handleDeleteResume(resume) {
-    try {
-      await deleteResume(resume.id, resume.file_path)
-      setResumes((previous) => previous.filter((row) => row.id !== resume.id))
-      setPendingDelete(null)
-    } catch (err) {
-      setError(err.message || 'Failed to delete resume')
-    }
   }
 
   async function handlePicture(event) {
@@ -804,52 +650,6 @@ function Profile() {
             </div>
             </div>
             </TabsContent>
-            <TabsContent value="resumes">
-              <div className="mb-4">
-                <Notice title="Your resume stays private">
-                  Only you, authorized PESO personnel, and the employers you apply to can open the resume attached to your application.
-                </Notice>
-              </div>
-              {resumes[0] ? (
-                <ul className="flex flex-col gap-4">
-                  <li className="rounded-xl border p-4" key={resumes[0].id}>
-                    <div className="flex items-start gap-3">
-                      <span className="soft-icon"><FileText className="size-5" /></span>
-                      <div className="min-w-0 flex-1">
-                        <h2 className="break-all text-sm font-medium">{resumes[0].file_name}</h2>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Added {new Date(resumes[0].uploaded_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </p>
-                      </div>
-                      <div className="shrink-0">
-                        <ResumeActions
-                          resume={resumes[0]}
-                          onReplace={() => document.getElementById('resume-upload')?.click()}
-                          onDelete={() => setPendingDelete(resumes[0])}
-                        />
-                      </div>
-                    </div>
-                  </li>
-                </ul>
-              ) : (
-                <EmptyState title="No resume added." description="Add a PDF, DOC, or DOCX file up to 5 MB." />
-              )}
-              {draft && (
-                <p role="status" className="mt-3 text-xs text-muted-foreground">
-                  Selected {draft.name}. Save my profile to upload it as your resume.
-                </p>
-              )}
-              <div className="mt-4">
-                <ResumeAutofill
-                  inputId="resume-upload"
-                  onApply={applyAutofill}
-                  onFileSelected={pickResume}
-                  uploadError={uploadError}
-                />
-                <p className="mt-3 text-xs leading-6 text-muted-foreground">
-                  Replacing your resume updates what employers see for applications attached to it.                </p>
-              </div>
-            </TabsContent>
             <TabsContent value="account">
               <AccountSettings embedded showPrivacy={false} aside={<SessionsPanel />}>
                 <ChangePassword embedded />
@@ -858,14 +658,6 @@ function Profile() {
             </TabsContent>
       </TabbedProfileLayout>
 
-      {pendingDelete && (
-        <ConfirmationModal
-          message="Are you sure you want to delete this resume? Applications you already sent stay, but they no longer show this resume."          onConfirm={() => handleDeleteResume(pendingDelete)}
-          onCancel={() => setPendingDelete(null)}
-          confirmLabel="Delete"
-          danger
-        />
-      )}
       <Toast message={toast?.message} variant={toast?.variant} onClose={closeToast} />
     </>
   )

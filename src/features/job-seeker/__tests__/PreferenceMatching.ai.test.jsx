@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import PreferenceMatching from '@/shared/components/PreferenceMatching'
 
-const PRIVACY = 'Your request may be processed by an AI provider to re-rank vacancies. Never include personal details; your name and resume are never sent.'
+const PRIVACY = 'Your request may be processed by an AI provider to re-rank vacancies. Never include personal details; nothing about your profile is sent.'
 
 function renderPanel(props = {}) {
   return render(<PreferenceMatching prompt="" onSubmit={vi.fn()} {...props} />)

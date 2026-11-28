@@ -17,8 +17,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { X } from 'lucide-react'
-import { listUsers, updateUser, listRoles, assignRole, assignCustomRole, inviteUser, resetUserPassword, forceSignOut, listAuditLogs, listSeekerEducation, listSeekerExperience, listSeekerEmployment, listSeekerResumes } from '@/shared/services/admin'
-import { signedUrl } from '@/shared/services/documents'
+import { listUsers, updateUser, listRoles, assignRole, assignCustomRole, inviteUser, resetUserPassword, forceSignOut, listAuditLogs, listSeekerEducation, listSeekerExperience, listSeekerEmployment } from '@/shared/services/admin'
 import useAuth from '@/shared/hooks/useAuth'
 import { hasPermission } from '@/shared/lib/permissions'
 import { PageSkeleton } from '@/shared/components/Skeletons'
@@ -166,7 +165,6 @@ function UserManagement() {
   const [detailUser, setDetailUser] = useState(null)
   const [detail, setDetail] = useState(null)
   const [detailError, setDetailError] = useState('')
-  const [viewingResumeId, setViewingResumeId] = useState(null)
 
   const inviteRef = useDialog(() => setShowInvite(false), showInvite)
 
@@ -261,7 +259,7 @@ function UserManagement() {
       .finally(() => setLoading(false))
   }, [canUsers, canRoles, loadHistory])
 
-  // Admin seeker depth (Addendum A): the four child reads fire together when
+  // Admin seeker depth (Addendum A): the three child reads fire together when
   // the dialog opens, so tab switches are instant and there is one error line.
   // Employers and admins render from the row the list already loaded.
   useEffect(() => {
@@ -269,10 +267,10 @@ function UserManagement() {
     let cancelled = false
     const id = detailUser.id
     Promise.all([
-      listSeekerEducation(id), listSeekerExperience(id), listSeekerEmployment(id), listSeekerResumes(id),
+      listSeekerEducation(id), listSeekerExperience(id), listSeekerEmployment(id),
     ])
-      .then(([education, experience, employment, resumes]) => {
-        if (!cancelled) setDetail({ education: education || [], experience: experience || [], employment: employment || [], resumes: resumes || [] })
+      .then(([education, experience, employment]) => {
+        if (!cancelled) setDetail({ education: education || [], experience: experience || [], employment: employment || [] })
       })
       .catch((err) => { if (!cancelled) setDetailError(err.message || 'Failed to load seeker details') })
     return () => { cancelled = true }
@@ -360,24 +358,6 @@ function UserManagement() {
     setDetailError('')
   }
 
-  // Same gesture rule as the seeker's own Profile: the tab opens inside the
-  // click so popup blockers allow it, then receives the fetched blob URL.
-  async function openResume(resume) {
-    setViewingResumeId(resume.id)
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
-    try {
-      const url = await signedUrl('resumes', resume.file_path)
-      if (tab) tab.location.href = url
-      // Do not revoke: tab may still be open (Task 12).
-    } catch (err) {
-      tab?.close()
-      setDetailError(err.message || 'Could not open the resume')
-    } finally {
-      setViewingResumeId(null)
-    }
-  }
-
   // Invite (ADR-024): role select carries either a system role or `custom:<id>`;
   // a custom selection must also send its base_role (spec §5.1).
   const inviteBaseRole = inviteForm.role.startsWith('custom:')
@@ -459,7 +439,7 @@ function UserManagement() {
     ? 'Company, representative, address, and accreditation details.'
     : detailUser?.role === 'super-admin'
       ? 'Account details and assigned custom role.'
-      : 'Education, work experience, employment history, and resumes on file.'
+      : 'Education, work experience, and employment history.'
   const employerAddress = ['house_number_unit', 'street_address', 'subdivision_building', 'barangay_district', 'city_municipality', 'province_state', 'postal_code']
     .map((key) => titleCase(detailUser?.[key]))
     .filter(Boolean)
@@ -1022,35 +1002,6 @@ function UserManagement() {
                   )}
                 </TabsContent>
               </Tabs>
-              <section className="border-t pt-4">
-                <H3 className="text-xs font-semibold text-navy" animated={false}>Resumes</H3>
-                {detail.resumes.length ? (
-                  <ul className="mt-3 flex flex-col gap-3">
-                    {detail.resumes.map((resume) => (
-                      <li key={resume.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-navy">{resume.file_name}</p>
-                          <p className="mt-1 text-micro text-muted-foreground">Uploaded {formatDetailDate(resume.uploaded_at)}</p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          {resume.is_active && <StatusBadge status="Active" />}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => openResume(resume)}
-                            disabled={viewingResumeId === resume.id}
-                          >
-                            {viewingResumeId === resume.id ? 'Opening…' : 'View'}
-                            <span className="sr-only"> {resume.file_name} (opens in new tab)</span>
-                          </Button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="py-6 text-center text-xs text-muted-foreground">No resume on file.</p>
-                )}
-              </section>
             </>
           )}
         </DialogContent>

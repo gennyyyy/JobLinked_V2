@@ -43,7 +43,7 @@ describe('skills-based matching copy', () => {
       'Ranked by exact skill matches, barangay, preferred position, and recency. When available, AI re-ranks the top results and writes the reasons. It is not a hiring score or a guarantee.',
     )
     expect(DIALOG_AI_NOTICE).toBe(
-      'Your request may be processed by an AI provider to re-rank vacancies. Never include personal details; your name and resume are never sent.',
+      'Your request may be processed by an AI provider to re-rank vacancies. Never include personal details; nothing about your profile is sent.',
     )
   })
 

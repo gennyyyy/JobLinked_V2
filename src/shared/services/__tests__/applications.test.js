@@ -8,18 +8,12 @@ import { api } from '../../../shared/lib/api'
 import { applyToJob, updateApplicationStatus, listBySeeker } from '../applications'
 
 describe('applyToJob', () => {
-  it('successfully applies to a job', async () => {
+  it('applies with the job id only — no resume field', async () => {
     api.post.mockResolvedValue({ id: 'a1', job_id: 'j1', status: 'Pending' })
-    const result = await applyToJob('j1', 's1', 'r1')
+    const result = await applyToJob('j1', 's1')
     expect(result.id).toBe('a1')
     expect(result.status).toBe('Pending')
-    expect(api.post).toHaveBeenCalledWith('applications', { job_id: 'j1', resume_id: 'r1' })
-  })
-
-  it('handles null resume', async () => {
-    api.post.mockResolvedValue({ id: 'a1', job_id: 'j1', status: 'Pending' })
-    await applyToJob('j1', 's1')
-    expect(api.post).toHaveBeenCalledWith('applications', { job_id: 'j1', resume_id: null })
+    expect(api.post).toHaveBeenCalledWith('applications', { job_id: 'j1' })
   })
 })
 

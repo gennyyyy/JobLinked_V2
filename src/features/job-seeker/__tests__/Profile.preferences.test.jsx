@@ -13,20 +13,11 @@ vi.mock('../../../shared/services/seekers', () => ({
   removeEducation: vi.fn(),
   listEmployment: vi.fn(),
 }))
-vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
 vi.mock('../../../shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  deleteResume: vi.fn(),
-  validateFile: vi.fn(() => null),
-  signedUrl: vi.fn(),
-}))
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { updateProfile } from '../../../shared/services/auth'
 import { listEducation, listEmployment } from '../../../shared/services/seekers'
-import { listResumes } from '../../../shared/services/documents'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 const STORED = {
@@ -66,7 +57,6 @@ function typeTag(label, text, key = 'Enter') {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listResumes.mockResolvedValue([])
   listEducation.mockResolvedValue([{
     id: 'edu1', level: 'College', school: 'Central College', field: 'Business', end_year: 2022,
   }])

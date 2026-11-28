@@ -141,7 +141,3 @@ export async function listSeekerExperience(id) {
 export async function listSeekerEmployment(id) {
   return api.get(`admin/seekers/${id}/employment`);
 }
-
-export async function listSeekerResumes(id) {
-  return api.get(`admin/seekers/${id}/resumes`);
-}

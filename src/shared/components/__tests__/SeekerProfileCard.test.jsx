@@ -5,7 +5,6 @@ vi.mock('../../services/seekers', () => ({
   listSeekerEducation: vi.fn(),
   listSeekerExperience: vi.fn(),
 }))
-vi.mock('../../services/documents', () => ({ signedUrl: vi.fn() }))
 
 import { listSeekerEducation, listSeekerExperience } from '../../services/seekers'
 import SeekerProfileCard from '../SeekerProfileCard'
@@ -22,7 +21,6 @@ const applicant = {
     preferred_position: 'welder, driver',
     preferred_location: 'santa maria',
   },
-  resume: { id: 'r1', file_name: 'cv.pdf', file_path: 'resumes/u1/cv.pdf' },
 }
 
 describe('SeekerProfileCard', () => {
@@ -43,7 +41,7 @@ describe('SeekerProfileCard', () => {
     expect(screen.getByText('welder, driver')).toBeInTheDocument()
     expect(await screen.findByText(/Sta Maria/)).toBeInTheDocument()
     expect(screen.getByText(/Welder . Acme/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /View Resume \(cv\.pdf\)/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /view resume/i })).not.toBeInTheDocument()
   })
 
   it('wraps a long phone number inside its own contact card', () => {

@@ -8,26 +8,13 @@ import { PASSWORD_HINT } from "@/shared/utils/password";
 import FormSelect from "@/shared/components/FormSelect";
 import PasswordRequirements from "@/shared/components/PasswordRequirements";
 
-function JobSeekerPersonalStep({ form, errors, set, onOpenResumeBuilder, inputClass, labelClass, reqMark }) {
+function JobSeekerPersonalStep({ form, errors, set, inputClass, labelClass, reqMark }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   return (
             <section className="surface p-5">
               <p className="font-mono text-xs tracking-[0.2em] text-primary uppercase mb-4 font-semibold">Step 1 — Personal Details</p>
               <div className="space-y-4">
-              <div className="rounded-xl border border-border bg-muted/40 p-4">
-                <button
-                  type="button"
-                  onClick={onOpenResumeBuilder}
-                  className="min-h-[44px] rounded-xl bg-primary px-5 text-sm font-semibold text-white shadow-md transition-all hover:bg-primary-hover active:scale-[0.98]"
-                >
-                  Create a Resume
-                </button>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Fill your details as a resume — we'll apply them to this form. Download it as PDF or DOCX anytime.
-                </p>
-              </div>
-
             <div className="grid gap-4 sm:grid-cols-2">
               <div data-invalid={!!errors.firstName}>
                 <Label htmlFor="firstName" className={labelClass}>First Name{reqMark}</Label>

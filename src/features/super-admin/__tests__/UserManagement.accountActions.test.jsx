@@ -14,7 +14,6 @@ vi.mock('../../../shared/services/admin', () => ({
   listSeekerEducation: vi.fn(),
   listSeekerExperience: vi.fn(),
   listSeekerEmployment: vi.fn(),
-  listSeekerResumes: vi.fn(),
 }))
 
 vi.mock('../../../shared/services/documents', () => ({

@@ -5,17 +5,8 @@ import Profile from '../Profile'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({ default: vi.fn() }))
 vi.mock('../../../shared/services/auth', () => ({ updateProfile: vi.fn() }))
-vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  deleteResume: vi.fn(),
-  validateFile: vi.fn(() => null),
-  signedUrl: vi.fn(),
-}))
 
 import useAuth from '../../../shared/hooks/useAuth'
-import { listResumes } from '../../../shared/services/documents'
 
 async function openProfile() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
@@ -27,7 +18,6 @@ async function openProfile() {
 describe('Profile barangay field', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listResumes.mockResolvedValue([])
   })
 
   function storedBarangay(value) {

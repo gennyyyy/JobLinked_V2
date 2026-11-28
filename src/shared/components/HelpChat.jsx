@@ -98,7 +98,7 @@ function HelpChat() {
             </div>
             <div ref={transcriptRef} className="min-h-[200px] flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-5 py-4">
               {messages.length === 0 && (
-                <p className="py-8 text-center text-xs text-muted-foreground">Ask me how to apply for a job, upload a resume, or update your profile.</p>
+                <p className="py-8 text-center text-xs text-muted-foreground">Ask me how to apply for a job, update your profile, or track an application.</p>
               )}
               {messages.map((m, i) => (
                 <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>

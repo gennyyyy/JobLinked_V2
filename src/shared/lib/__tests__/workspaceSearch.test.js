@@ -29,7 +29,8 @@ describe('searchWorkspace', () => {
   })
 
   it('matches section keywords', () => {
-    expect(searchWorkspace('resume', 'job-seeker').map((r) => r.title)).toContain('My resumes')
+    expect(searchWorkspace('education', 'job-seeker').map((r) => r.title)).toContain('Education')
+    expect(searchWorkspace('resume', 'job-seeker')).toEqual([])
   })
 
   it('ranks an exact title match first', () => {

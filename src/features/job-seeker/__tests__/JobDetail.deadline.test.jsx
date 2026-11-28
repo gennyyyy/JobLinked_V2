@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import JobDetail from '../JobDetail'
 import { getJob } from '../../../shared/services/jobs'
 import { listBySeeker, applyToJob } from '../../../shared/services/applications'
-import { listResumes } from '../../../shared/services/documents'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'seeker-1' } }),
@@ -17,12 +16,6 @@ vi.mock('../../../shared/services/jobs', () => ({
 vi.mock('../../../shared/services/applications', () => ({
   listBySeeker: vi.fn(),
   applyToJob: vi.fn(),
-}))
-
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  validateFile: vi.fn(),
 }))
 
 function job(overrides = {}) {
@@ -39,7 +32,6 @@ function job(overrides = {}) {
 async function renderDetail(jobData) {
   getJob.mockResolvedValue(jobData)
   listBySeeker.mockResolvedValue([])
-  listResumes.mockResolvedValue([])
   render(
     <MemoryRouter initialEntries={['/job-seeker/jobs/job-1']}>
       <Routes>
@@ -86,9 +78,10 @@ describe('JobDetail deadline handling', () => {
     expect(screen.getByText('Verified Open')).toBeInTheDocument()
   })
 
-  it('does not offer resume upload on the job detail page', async () => {
-    await renderDetail(job({ deadline: null }))
-    expect(screen.queryByLabelText(/upload new resume/i)).not.toBeInTheDocument()
+  it('applies with the profile only — no resume argument', async () => {
+    const apply = await renderDetail(job({ deadline: null }))
+    fireEvent.click(apply)
+    await waitFor(() => expect(applyToJob).toHaveBeenCalledWith('job-1', 'seeker-1'))
   })
 
   it('shows field, skills, and highlights under their own labelled rows and sections', async () => {

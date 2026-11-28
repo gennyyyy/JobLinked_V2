@@ -18,19 +18,10 @@ vi.mock('../../../shared/services/seekers', () => ({
   removeEducation: vi.fn(),
   listEmployment: vi.fn(),
 }))
-vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
 vi.mock('../../../shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  deleteResume: vi.fn(),
-  validateFile: vi.fn(() => null),
-  signedUrl: vi.fn(),
-}))
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { listEducation, listEmployment } from '../../../shared/services/seekers'
-import { listResumes } from '../../../shared/services/documents'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 const STORED = {
@@ -52,7 +43,6 @@ const STORED = {
 describe('Profile account settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listResumes.mockResolvedValue([])
     listEducation.mockResolvedValue([])
     listEmployment.mockResolvedValue([])
     getReferenceValues.mockResolvedValue(['Data Entry'])

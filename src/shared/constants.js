@@ -260,11 +260,6 @@ export const FAQS = [
       "Open My Applications in the Job Seeker portal to see your application’s timeline, from submission through review, shortlisting, interviews, and the employer’s final decision. Rejection is shown as an outcome, not a required step.",
   },
   {
-    question: "Can I apply without a resume?",
-    answer:
-      "You can apply without attaching a resume — your application sends your JobLinked profile. If you attach one, upload a PDF up to 2 MB or a DOC or DOCX up to 5 MB, then choose it before submitting.",
-  },
-  {
     question: "How is my data used on JobLinked?",
     answer:
       "Profile and application details are used to create and manage your account, match you with vacancies, process applications, send service notifications, and prepare authorized PESO employment reports. Employers receive only the information for applications submitted to their own vacancies, and only for recruitment. Your profile is not sold or published as a public applicant directory. See the Privacy notice for retention rules and your rights.",

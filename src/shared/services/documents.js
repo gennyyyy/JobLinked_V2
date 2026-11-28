@@ -14,14 +14,6 @@ export function validateFile(file) {
   return null;
 }
 
-export async function uploadResume(userId, file) {
-  void userId; // path is server-owned now; identity comes from the token
-  const form = new FormData();
-  form.append('file', file);
-  const { path } = await api.post('files/resumes', form);
-  return path;
-}
-
 export async function uploadDocument(userId, docType, file, companyId, accreditationId = null) {
   void userId;
   void companyId;
@@ -30,16 +22,6 @@ export async function uploadDocument(userId, docType, file, companyId, accredita
   form.append('doc_type', docType);
   if (accreditationId) form.append('accreditation_id', accreditationId);
   return api.post('documents', form);
-}
-
-export async function listResumes(seekerId) {
-  void seekerId;
-  return api.get('files/resumes/mine');
-}
-
-export async function deleteResume(resumeId, filePath) {
-  void filePath; // server deletes the DB row + disk file together
-  return api.del(`files/resumes/${resumeId}`);
 }
 
 export async function listCompanyDocuments(companyId) {
@@ -80,12 +62,6 @@ export async function signedUrl(bucket, path, expiresIn) {
 
 export async function createPetition({ docType, reason, accreditationId }) {
   return api.post('petitions', { doc_type: docType, reason, accreditation_id: accreditationId });
-}
-
-// Registration's Create a Resume builder: the server renders the bytes and
-// the browser names the file (cross-origin response headers are not exposed).
-export async function generateResume(payload) {
-  return api.postBlob('resumes/generate', payload);
 }
 
 export async function listCompanyPetitions(companyId) {

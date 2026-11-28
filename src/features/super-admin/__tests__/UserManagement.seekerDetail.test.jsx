@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', () => ({
@@ -12,12 +12,10 @@ vi.mock('../../../shared/services/admin', () => ({
   listSeekerEducation: vi.fn(),
   listSeekerExperience: vi.fn(),
   listSeekerEmployment: vi.fn(),
-  listSeekerResumes: vi.fn(),
 }))
 
 vi.mock('../../../shared/services/documents', () => ({
   latestAccByCompany: () => ({}),
-  signedUrl: vi.fn(),
 }))
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
@@ -26,9 +24,8 @@ vi.mock('../../../shared/hooks/useAuth', () => ({
 
 import {
   listUsers, listRoles, listAuditLogs, listSeekerEducation, listSeekerExperience,
-  listSeekerEmployment, listSeekerResumes,
+  listSeekerEmployment,
 } from '../../../shared/services/admin'
-import { signedUrl } from '../../../shared/services/documents'
 import UserManagement from '../UserManagement'
 
 const employer = {
@@ -46,12 +43,13 @@ async function renderUsers(rows = [employer, seeker]) {
   return screen.findByRole('table')
 }
 
-// Opens the detail dialog from the seeker row's actions menu and waits for the four reads.
+// Opens the detail dialog from the seeker row's actions menu and waits for the
+// child reads.
 async function openDetail() {
   fireEvent.click(await screen.findByRole('button', { name: 'Actions for Ben Cruz' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'View details' }))
   await screen.findByRole('dialog')
-  await waitFor(() => expect(listSeekerResumes).toHaveBeenCalledWith('u-2'))
+  await waitFor(() => expect(listSeekerEducation).toHaveBeenCalledWith('u-2'))
 }
 
 async function openRowDetails(name) {
@@ -60,8 +58,6 @@ async function openRowDetails(name) {
   return screen.findByRole('dialog')
 }
 
-let openSpy
-
 beforeEach(() => {
   vi.clearAllMocks()
   listRoles.mockResolvedValue([])
@@ -69,12 +65,7 @@ beforeEach(() => {
   listSeekerEducation.mockResolvedValue([])
   listSeekerExperience.mockResolvedValue([])
   listSeekerEmployment.mockResolvedValue([])
-  listSeekerResumes.mockResolvedValue([])
-  signedUrl.mockResolvedValue('blob:test')
-  openSpy = vi.spyOn(window, 'open').mockReturnValue({ opener: null, location: {}, close: vi.fn() })
 })
-
-afterEach(() => vi.restoreAllMocks())
 
 describe('UserManagement seeker table columns', () => {
   it('shows barangay, employment status, and preferred position for seekers only', async () => {
@@ -153,25 +144,6 @@ describe('UserManagement seeker detail dialog', () => {
     expect(screen.getByText('Yes')).toBeInTheDocument()
   })
 
-  it('shows the empty resume state when the seeker has none', async () => {
-    await renderUsers()
-    await openDetail()
-    expect(await screen.findByText('No resume on file.')).toBeInTheDocument()
-  })
-
-  it('opens a resume through signedUrl with the stored file path', async () => {
-    listSeekerResumes.mockResolvedValue([
-      { id: 9, seeker_id: 'u-2', file_name: 'cv.pdf', file_path: 'resumes/u-2/cv.pdf', is_active: true, uploaded_at: '2026-05-01T00:00:00.000Z' },
-    ])
-    await renderUsers()
-    await openDetail()
-
-    expect(await screen.findByText('cv.pdf')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /view\s*cv\.pdf.*opens in new tab/i }))
-    await waitFor(() => expect(signedUrl).toHaveBeenCalledWith('resumes', 'resumes/u-2/cv.pdf'))
-    expect(openSpy).toHaveBeenCalledWith('', '_blank')
-  })
-
   it('shows employer account and company details without seeker calls', async () => {
     const employerRow = {
       ...employer,
@@ -197,7 +169,9 @@ describe('UserManagement seeker detail dialog', () => {
     expect(within(dialog).getByText('Approved')).toBeInTheDocument()
     expect(within(dialog).getByText('12, Mabini Street, Poblacion, Santa Maria')).toBeInTheDocument()
     expect(within(dialog).getByText('HR Manager')).toBeInTheDocument()
-    expect(listSeekerResumes).not.toHaveBeenCalled()
+    expect(listSeekerEducation).not.toHaveBeenCalled()
+    expect(listSeekerExperience).not.toHaveBeenCalled()
+    expect(listSeekerEmployment).not.toHaveBeenCalled()
   })
 
   it('shows the assigned custom role for an administrator without seeker calls', async () => {
@@ -211,7 +185,8 @@ describe('UserManagement seeker detail dialog', () => {
 
     expect(within(dialog).getByRole('heading', { name: 'Administrator profile — Grace Hopper' })).toBeInTheDocument()
     expect(within(dialog).getByText('PESO Staff')).toBeInTheDocument()
-    expect(within(dialog).queryByText('Resumes')).toBeNull()
-    expect(listSeekerResumes).not.toHaveBeenCalled()
+    expect(listSeekerEducation).not.toHaveBeenCalled()
+    expect(listSeekerExperience).not.toHaveBeenCalled()
+    expect(listSeekerEmployment).not.toHaveBeenCalled()
   })
 })

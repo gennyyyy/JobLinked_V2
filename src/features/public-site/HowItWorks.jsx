@@ -21,7 +21,7 @@ const CONTENT = {
       {
         step: '01',
         title: 'Create your profile',
-        desc: 'Register with fictional information, add your barangay, education, skills, and a sample resume.',
+        desc: 'Register with fictional information, add your barangay, education, and skills.',
       },
       {
         step: '02',
@@ -31,7 +31,7 @@ const CONTENT = {
       {
         step: '03',
         title: 'Apply with confidence',
-        desc: 'Choose your sample resume, add an optional cover letter, and submit a demo application.',
+        desc: 'Pick a vacancy, add an optional note, and submit a demo application.',
       },
       {
         step: '04',

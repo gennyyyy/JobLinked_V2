@@ -197,11 +197,4 @@ export const api = {
   patch: (path, body) => request('PATCH', path, body),
   del: (path, body) => request('DELETE', path, body),
   blob: (path) => blob(path),
-  // JSON body in, bytes out (resume PDF/DOCX generation).
-  postBlob: (path, body) => blob(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    credentials: 'include',
-  }),
 };

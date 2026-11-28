@@ -2,9 +2,9 @@ import { api } from '../lib/api';
 
 // Seeker identity comes from the session token; seeker embeds and history
 // writes moved server-side (single-query embeds, one transaction).
-export async function applyToJob(jobId, seekerId, resumeId = null) {
+export async function applyToJob(jobId, seekerId) {
   void seekerId;
-  return api.post('applications', { job_id: jobId, resume_id: resumeId || null });
+  return api.post('applications', { job_id: jobId });
 }
 
 export async function listBySeeker(seekerId) {

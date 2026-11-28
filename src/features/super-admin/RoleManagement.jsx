@@ -31,7 +31,7 @@ const SYSTEM_ROLES = [
     key: 'job-seeker',
     label: 'Job Seeker',
     description: 'Browse jobs, manage profile, submit applications.',
-    capabilities: ['Browse jobs', 'Applications', 'Profile & resume', 'Employment history'],
+    capabilities: ['Browse jobs', 'Applications', 'Profile', 'Employment history'],
   },
 ]
 

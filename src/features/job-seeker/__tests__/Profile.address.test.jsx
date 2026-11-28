@@ -12,21 +12,12 @@ vi.mock('../../../shared/services/seekers', () => ({
   removeEducation: vi.fn(),
   listEmployment: vi.fn(),
 }))
-vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
 vi.mock('../../../shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  deleteResume: vi.fn(),
-  validateFile: vi.fn(() => null),
-  signedUrl: vi.fn(),
-}))
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { getPreferences, updatePreferences } from '../../../shared/services/account'
 import { updateProfile } from '../../../shared/services/auth'
 import { listEducation, addEducation, removeEducation, listEmployment } from '../../../shared/services/seekers'
-import { listResumes } from '../../../shared/services/documents'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 const STORED = {
@@ -55,7 +46,6 @@ async function openProfile(entry = '/job-seeker/profile') {
 describe('Profile fields and save', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listResumes.mockResolvedValue([])
     getPreferences.mockResolvedValue({ application_updates: true, community_announcements: true })
     updatePreferences.mockResolvedValue({ application_updates: true, community_announcements: true })
     listEducation.mockResolvedValue([{

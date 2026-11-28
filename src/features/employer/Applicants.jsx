@@ -5,7 +5,6 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import useAuth from '@/shared/hooks/useAuth'
 import { listByCompany, updateApplicationStatus } from '@/shared/services/applications'
-import { signedUrl } from '@/shared/services/documents'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import ApplicationTimeline from '@/shared/components/ApplicationTimeline'
@@ -28,7 +27,7 @@ const initialsOf = (name) => String(name || 'Candidate')
   .join('')
   .toUpperCase()
 
-function CandidateDetail({ application, onClose, onUpdated, onViewResume, resumeError }) {
+function CandidateDetail({ application, onClose, onUpdated }) {
   const [status, setStatus] = useState(application.status)
   const [interviewAt, setInterviewAt] = useState(
     application.interview_at ? String(application.interview_at).slice(0, 16) : '',
@@ -80,22 +79,11 @@ function CandidateDetail({ application, onClose, onUpdated, onViewResume, resume
           <Panel
             title="Candidate profile"
             description="Shared for this application only. Use the information only for the intended recruitment purpose."
-            action={application.resume?.file_path && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onViewResume}
-                aria-label={`View resume for ${titleCase(seeker?.full_name)}`}
-              >
-                View resume
-              </Button>
-            )}
           >
             <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
               <p className="flex items-center gap-2 break-all"><Mail className="size-4 shrink-0" />{seeker?.email || '—'}</p>
               <p className="flex min-w-0 items-center gap-2 break-words"><MapPin className="size-4 shrink-0" />{titleCase(seeker?.barangay_district) || 'Santa Maria'}</p>
             </div>
-            {resumeError && <div className="mt-5"><InlineError message={resumeError} /></div>}
             <div className="mt-5"><SeekerProfileCard applicant={application} /></div>
           </Panel>
           <Panel title="Application history">
@@ -163,7 +151,6 @@ export default function Applicants() {
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
-  const [resumeError, setResumeError] = useState('')
 
   useEffect(() => {
     if (!user) return
@@ -198,20 +185,6 @@ export default function Applicants() {
 
   function handleUpdated(id, patch) {
     setApplicants((prev) => prev.map((application) => (application.id === id ? { ...application, ...patch } : application)))
-  }
-
-  // Reads the file through GET /files/resumes/* (ownership + application-link
-  // checked server-side), so a 403 here means the applicant link is gone.
-  async function openResume(application) {
-    if (!application.resume?.file_path) return
-    setResumeError('')
-    try {
-      window.open(await signedUrl('resumes', application.resume.file_path), '_blank', 'noopener')
-    } catch (err) {
-      setResumeError(err.status === 403
-        ? 'You no longer have access to this resume. Ask the candidate to reapply.'
-        : err.message || 'Could not open the resume.')
-    }
   }
 
   if (loading) return <PageSkeleton stats={0} tables={1} label="Loading page." />
@@ -280,7 +253,7 @@ export default function Applicants() {
                     <TableCell className="whitespace-nowrap">{formatDate(application.applied_at)}</TableCell>
                     <TableCell><StatusBadge status={application.status} /></TableCell>
                     <TableCell>
-                      <Button variant="outline" onClick={() => { setResumeError(''); setSelected(application) }} aria-label={`Review candidate ${titleCase(application.seeker?.full_name)}`}>
+                      <Button variant="outline" onClick={() => setSelected(application)} aria-label={`Review candidate ${titleCase(application.seeker?.full_name)}`}>
                         Review candidate
                       </Button>
                     </TableCell>
@@ -306,8 +279,6 @@ export default function Applicants() {
               application={selected}
               onClose={() => setSelected(null)}
               onUpdated={handleUpdated}
-              onViewResume={() => openResume(selected)}
-              resumeError={resumeError}
             />
           )}
         </DialogContent>

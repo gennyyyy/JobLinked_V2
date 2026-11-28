@@ -12,21 +12,11 @@ vi.mock('../../../shared/services/seekers', () => ({
   removeEducation: vi.fn(),
   listEmployment: vi.fn(),
 }))
-vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
 vi.mock('../../../shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
-vi.mock('../../../shared/services/documents', () => ({
-  listResumes: vi.fn(),
-  uploadResume: vi.fn(),
-  deleteResume: vi.fn(),
-  validateFile: vi.fn(() => null),
-  signedUrl: vi.fn(),
-}))
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { updateProfile } from '../../../shared/services/auth'
 import { listEducation, listEmployment } from '../../../shared/services/seekers'
-import { listResumes } from '../../../shared/services/documents'
-import { extractResumeText } from '../../../shared/lib/resumeText'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 const STORED = {
@@ -67,7 +57,6 @@ function typeSkill(text, key = 'Enter') {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listResumes.mockResolvedValue([])
   listEducation.mockResolvedValue([{
     id: 'edu1', level: 'College', school: 'Central College', field: 'Business', end_year: 2022,
   }])
@@ -159,29 +148,5 @@ describe('Profile field picker and skills tag box', () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
     expect(updateProfile.mock.calls[0][1].skills).toEqual(['Underwater Basket Weaving'])
-  })
-
-  it('appends every autofilled skill as a chip', async () => {
-    useAuth.mockReturnValue({ user: { ...STORED, skills: ['MS Excel'] }, refreshUser: vi.fn() })
-    extractResumeText.mockResolvedValue('Juana Santos\nSkills: Welding, Underwater Basket Weaving')
-    await openSkills()
-    await screen.findByText('MS Excel')
-
-    fireEvent.click(screen.getByRole('tab', { name: /my resumes/i }))
-    fireEvent.change(await screen.findByLabelText('Choose a Resume to Autofill'), {
-      target: { files: [new File(['x'], 'resume.pdf', { type: 'application/pdf' })] },
-    })
-    await screen.findByRole('button', { name: 'Apply detected details' })
-    fireEvent.click(await screen.findByRole('checkbox', { name: /resume autofill can make mistakes/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Apply detected details' }))
-
-    fireEvent.click(screen.getByRole('tab', { name: /skills/i }))
-    expect(await screen.findByRole('button', { name: 'Remove Welding' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove Underwater Basket Weaving' })).toBeInTheDocument()
-    expect(screen.queryByText(/Unrecognized skills/i)).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
-    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
-    expect(updateProfile.mock.calls[0][1].skills).toEqual(['MS Excel', 'Welding', 'Underwater Basket Weaving'])
   })
 })
