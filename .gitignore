@@ -33,4 +33,7 @@ coverage
 # superpowers SDD scratch
 .superpowers/
 
+# graphify tool output
+graphify-out/
+
 .env
