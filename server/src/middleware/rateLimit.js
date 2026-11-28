@@ -1,6 +1,13 @@
 ﻿import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { cacheHit } from '../matching/matchCache.js';
 
+// Optional local override for benchmarking (docs/plan/2026-11-29-ai-limits-benchmark-overrides.md).
+// Junk, zero, or unset keeps the production default below.
+const positiveEnvInt = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
 // ponytail: in-memory store (single instance). Use a Redis store if the API ever runs multi-instance.
 // 429s use the same { error: { code, message } } shape as the rest of the API.
 const limited = (res) => res.status(429).json({
@@ -79,7 +86,7 @@ export const apiLimiter = rateLimit({
 // apiLimiter (which sees the same misses and has its own 300 budget).
 export const jobMatchLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 30,
+  limit: positiveEnvInt('JOB_MATCH_LIMIT', 30),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   handler: (_req, res) => limited(res),

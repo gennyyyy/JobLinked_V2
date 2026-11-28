@@ -420,6 +420,7 @@ describe('POST /api/ai/job-match', () => {
       title: 'Class A Welder',
       company_name: 'Acme Welding',
       location: 'Poblacion',
+      work_arrangement: 'On-site',
       description: `${'x'.repeat(300)}TAIL-MARKER`,
     })];
     mocks.fetch.mockResolvedValueOnce(fenced([{ jobId: uuid(1), reason: 'Fits' }]));
@@ -446,6 +447,7 @@ describe('POST /api/ai/job-match', () => {
     expect(payload.messages[1]).toEqual({ role: 'user', content: 'welder near poblacion' });
     // Structured field and skills travel; tags keep their own slot.
     expect(payload.messages[0].content).toContain('"field":"Construction"');
+    expect(payload.messages[0].content).toContain('"workArrangement":"On-site"');
     expect(payload.messages[0].content).toContain('"skills":["Welding"]');
     expect(payload.messages[0].content).toContain('"tags":["welding"]');
   });

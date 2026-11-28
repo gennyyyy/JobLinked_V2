@@ -10,6 +10,13 @@ const BUDGET_WINDOW_MS = 60_000;
 
 const env = (name) => String(process.env[name] ?? '').trim() || null;
 
+// Optional local override for benchmarking (docs/plan/2026-11-29-ai-limits-benchmark-overrides.md).
+// Junk, zero, or unset keeps the production default.
+const positiveEnvInt = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
 // Key set + custom base + no model can only ever produce an upstream 4xx, so
 // the failure map wants one warning "at first use", never a per-request spam.
 let warnedMissingModel = false;
@@ -36,7 +43,8 @@ const stamps = [];
 const takeBudget = () => {
   const now = Date.now();
   while (stamps.length && now - stamps[0] >= BUDGET_WINDOW_MS) stamps.shift();
-  if (stamps.length >= BUDGET_CALLS) return false;
+  // Env is read per call, same as the config above (ADR-023).
+  if (stamps.length >= positiveEnvInt('AI_PROVIDER_BUDGET_CALLS', BUDGET_CALLS)) return false;
   stamps.push(now);
   return true;
 };
