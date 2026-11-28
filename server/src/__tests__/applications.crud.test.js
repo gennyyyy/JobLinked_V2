@@ -36,7 +36,7 @@ describe('POST /api/applications', () => {
       .send({ job_id: JOB });
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('Applied');
-    expect(callsOf(/insert into job_applications/)[0].params[1]).toBe(SEEKER); // seeker_id from token
+    expect(callsOf(/insert into job_applications/)[0].params).toEqual([JOB, SEEKER]); // seeker_id from token
     // ADR-060: the employer's notification names the job, never the applicant.
     const notify = callsOf(/insert into notifications/)[0];
     expect(notify.params[3]).toBe('A new applicant applied for Dev.');
@@ -149,6 +149,23 @@ describe('POST /api/applications/:id/status', () => {
       .send({ status: 'Interview' });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('GET /api/applications/company/:companyId', () => {
+  it('embeds the seeker and carries no resume field', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    const row = { ...appRow, seeker: { id: SEEKER, full_name: 'Test Seeker' } };
+    on((sql) => /where j\.company_id = \$1/.test(sql), () => ({ rows: [row] }));
+    const res = await request(app).get(`/api/applications/company/${EMPLOYER}`)
+      .set('Cookie', token);
+    expect(res.status).toBe(200);
+    const list = callsOf(/where j\.company_id = \$1/)[0];
+    expect(list.params).toEqual([EMPLOYER]);
+    expect(list.sql).toMatch(/json_build_object\('id', s\.id/);
+    expect(list.sql).not.toMatch(/resume/i);
+    expect(res.body[0].seeker.full_name).toBe('Test Seeker');
+    expect(res.body[0]).not.toHaveProperty('resume');
   });
 });
 

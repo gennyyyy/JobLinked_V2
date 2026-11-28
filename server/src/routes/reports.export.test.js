@@ -17,7 +17,9 @@ describe('ADR-030 csv-only export', () => {
     expect(reportsSrc).not.toContain("format === 'excel'");
     expect(pkg.dependencies ?? {}).not.toHaveProperty('exceljs');
     // ADR-030 keeps PDF rendering out of the reports router (asserted above on
-    // reportsSrc); no PDF renderer is a server dependency after ADR-062.
+    // reportsSrc); no document renderer is a server dependency after ADR-062.
+    expect(pkg.dependencies ?? {}).not.toHaveProperty('pdfkit');
+    expect(pkg.dependencies ?? {}).not.toHaveProperty('docx');
   });
 });
 

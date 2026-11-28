@@ -118,6 +118,9 @@ if [[ "$(run_sql 'select count(*) from public.schema_migrations')" == "0" ]]; th
     echo "[migrations] reconciled $name (already applied by hand)"
   done < <("${PSQL[@]}" -tAc "
     select name from (
+      select '001_feature_fit_indexes.sql' as name,
+             to_regclass('public.job_vacancies_status_created_idx') is not null as done
+      union all
       select '002_acid_gaps.sql' as name,
              to_regclass('public.job_seekers_email_uidx') is not null
              and to_regclass('public.employers_email_uidx') is not null as done
@@ -158,6 +161,14 @@ if [[ "$(run_sql 'select count(*) from public.schema_migrations')" == "0" ]]; th
       select '009_ordering_indexes.sql',
              to_regclass('public.job_applications_applied_idx') is not null
              and to_regclass('public.job_vacancies_deadline_idx') is not null
+      union all
+      select '014_one_resume_per_seeker.sql',
+             to_regclass('public.resumes') is null
+             or to_regclass('public.resumes_one_per_seeker_uidx') is not null
+      union all
+      select '017_better_auth_tables.sql',
+             to_regclass('auth."user"') is not null
+             and to_regclass('public.admin_invites') is not null
     ) probes where done" | tr -d '\r')
 fi
 

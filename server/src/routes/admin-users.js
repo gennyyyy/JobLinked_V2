@@ -432,7 +432,7 @@ router.post('/admin/users/:id/custom-role', ...admin, ah(async (req, res) => {
 
 // Cross-table role move: the old-table row is DEACTIVATED, never deleted.
 // Deleting it cascades (job_vacancies.company_id → employers ON DELETE
-// CASCADE, then job_applications, resumes, education, history rows) and would
+// CASCADE, then job_applications, education, history rows) and would
 // destroy the user's job postings, every application with its applicant PII,
 // and all status history — one request, no confirmation. The target row is
 // upserted, so a move BACK onto a table that still holds the old deactivated

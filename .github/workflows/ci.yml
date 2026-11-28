@@ -39,9 +39,6 @@ jobs:
           INTEGRATION_TEST: '1'
           INTEGRATION_DATABASE_URL: postgres://postgres:postgres@localhost:5432/joblinked_test
       - run: npm run build
-      - name: Resume autofill eval (advisory)
-        run: npm run eval:autofill
-        continue-on-error: true
       - name: Audit root dependencies (advisory)
         run: npm audit --audit-level=high --dry-run
         continue-on-error: true

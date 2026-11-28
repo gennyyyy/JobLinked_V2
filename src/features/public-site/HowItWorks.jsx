@@ -31,7 +31,7 @@ const CONTENT = {
       {
         step: '03',
         title: 'Apply with confidence',
-        desc: 'Pick a vacancy, add an optional note, and submit a demo application.',
+        desc: 'Pick a vacancy and submit a demo application.',
       },
       {
         step: '04',

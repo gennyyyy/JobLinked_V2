@@ -196,5 +196,5 @@ export const api = {
   post: (path, body) => request('POST', path, body),
   patch: (path, body) => request('PATCH', path, body),
   del: (path, body) => request('DELETE', path, body),
-  blob: (path) => blob(path),
+  blob,
 };

@@ -69,13 +69,13 @@ Routes: `auth`, `account`, `jobs`, `applications`, `profiles`, `admin`,
   (ADR-020): `pgcrypto`, enums (`user_role`, `account_status`, `job_status`,
   `application_status`, `accreditation_status`, `document_status`), plain uuid
   PKs mirroring Supabase auth user ids, no RLS/auth-schema references.
-- Upgrades: `db/migrations/001…015_*.sql`, applied exactly once in filename
+- Upgrades: `db/migrations/001…023_*.sql`, applied exactly once in filename
   order by `db/apply-migrations.sh`, ledger in `public.schema_migrations`.
   Several files are deliberately non-idempotent — the ledger is the idempotency
   mechanism. **No schema change without architect approval.**
-- `supabase/migration.sql` is retained untouched as the Supabase-target schema
-  (auth FKs, RLS, storage); `db/schema.sql` is derived from it and must not be
-  replaced by it.
+- `supabase/migration.sql` is kept in lockstep with `db/schema.sql` (auth FKs,
+  RLS, storage); changes to either ship together with architect approval
+  (ADR-062).
 - Main tables: `job_seekers`, `employers`, `super_admins`, `reference_data`,
   `employer_accreditations`, `employer_documents`,
   `employer_document_petitions`, `job_vacancies`, `job_status_history`,
@@ -131,7 +131,7 @@ Routes: `auth`, `account`, `jobs`, `applications`, `profiles`, `admin`,
   react-refresh plugins.
 - **Scripts:** `dev` (web + API + DB tunnel via `concurrently`), `dev:web`,
   `dev:api`, `build`, `preview`, `test`, `test:watch`, `lint`, `syscheck`,
-  `smoke`, `backup:uploads`, `eval:autofill`.
+  `smoke`, `backup:uploads`.
 - Dev-only dependency: `@dietrichgebert/ponytail`.
 
 ## 8. Environment variables

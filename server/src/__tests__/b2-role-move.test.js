@@ -21,7 +21,7 @@ beforeEach(() => {
 
 // F1 (HIGH, data loss): the role move used to `delete from ${table}` —
 // job_vacancies.company_id → employers ON DELETE CASCADE (then
-// job_applications, resumes, education, history rows) silently destroyed the
+// job_applications, education, history rows) silently destroyed the
 // user's postings, applications, and applicant PII. The move now DEACTIVATES
 // the source row and upserts the target.
 //
