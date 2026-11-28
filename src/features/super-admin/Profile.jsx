@@ -11,6 +11,7 @@ import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
 import { Panel, TextField } from '@/shared/components/design'
 import { ROLE_LABELS } from '@/shared/constants'
 import { nameChangeLockHelp } from '@/shared/utils/names'
+import { titleCase } from '@/shared/utils/titleCase'
 
 const PROFILE_TABS = [
   { value: 'account', label: 'Personal', title: 'Account details', description: 'Your profile information and administrator access.' },
@@ -20,28 +21,42 @@ const PROFILE_TABS = [
 export default function Profile() {
   const { user, refreshUser } = useAuth() || {}
   const [activeTab, setActiveTab] = useState('account')
-  const [name, setName] = useState(user?.full_name || user?.name || '')
+  const [firstName, setFirstName] = useState(titleCase(user?.first_name))
+  const [middleName, setMiddleName] = useState(titleCase(user?.middle_name))
+  const [lastName, setLastName] = useState(titleCase(user?.last_name))
+  const [suffix, setSuffix] = useState(titleCase(user?.suffix))
   // ADR-058: the full name locks while the account's 30-day window is open.
   const nameLockHelp = nameChangeLockHelp(user?.name_changed_at)
   const [email] = useState(user?.email || '')
-  const [nameError, setNameError] = useState('')
+  const [nameErrors, setNameErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
 
+  function changeName(setter, field, value) {
+    setter(value)
+    // Keep the field's error only while the edited value is still blank.
+    setNameErrors((previous) => (previous[field] && value.trim() ? { ...previous, [field]: '' } : previous))
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (!name.trim()) {
-      setNameError('Enter your full name.')
-      return
-    }
-    setNameError('')
+    const nextErrors = {}
+    if (!firstName.trim()) nextErrors.firstName = 'Enter your first name.'
+    if (!lastName.trim()) nextErrors.lastName = 'Enter your last name.'
+    setNameErrors(nextErrors)
+    if (Object.keys(nextErrors).length) return
     setSaving(true)
     setError('')
     setSaved(false)
     try {
-      await updateProfile(user.id, { full_name: name.trim() })
+      // Parts are stored lowercase, and this route does not lowercase them.
+      await updateProfile(user.id, {
+        first_name: firstName.trim().toLowerCase(),
+        middle_name: middleName.trim().toLowerCase(),
+        last_name: lastName.trim().toLowerCase(),
+        suffix: suffix.trim().toLowerCase(),
+      })
       await refreshUser(user)
       setSaved(true)
     } catch (err) {
@@ -72,16 +87,43 @@ export default function Profile() {
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
-              label="Full Name"
+              label="First Name"
               required
-              value={name}
-              error={nameError}
+              placeholder="e.g. Juan"
+              value={titleCase(firstName)}
+              error={nameErrors.firstName}
               disabled={Boolean(nameLockHelp)}
               help={nameLockHelp || undefined}
-              onChange={(event) => { setName(event.target.value); setNameError('') }}
+              onChange={(event) => changeName(setFirstName, 'firstName', event.target.value)}
             />
-            <TextField label="Email Address" type="email" value={email} readOnly />
+            <TextField
+              label="Middle Name"
+              placeholder="e.g. Santos"
+              value={titleCase(middleName)}
+              disabled={Boolean(nameLockHelp)}
+              help={nameLockHelp || undefined}
+              onChange={(event) => changeName(setMiddleName, 'middleName', event.target.value)}
+            />
+            <TextField
+              label="Last Name"
+              required
+              placeholder="e.g. Dela Cruz"
+              value={titleCase(lastName)}
+              error={nameErrors.lastName}
+              disabled={Boolean(nameLockHelp)}
+              help={nameLockHelp || undefined}
+              onChange={(event) => changeName(setLastName, 'lastName', event.target.value)}
+            />
+            <TextField
+              label="Suffix"
+              placeholder="e.g. Jr., Sr., III"
+              value={titleCase(suffix)}
+              disabled={Boolean(nameLockHelp)}
+              help={nameLockHelp || undefined}
+              onChange={(event) => changeName(setSuffix, 'suffix', event.target.value)}
+            />
           </div>
+          <TextField label="Email Address" type="email" value={email} readOnly />
           <Panel id="administrator-access" title="Administrator access" description="Your role and access level are managed by the system." action={<ShieldCheck className="size-5 text-teal" />} size="sm">
             <dl className="grid grid-cols-[100px_1fr] gap-3 text-xs">
               <dt className="text-muted-foreground">Role</dt>

@@ -87,10 +87,10 @@ function ReferenceCategory({ id, category, title, description, label, disabled =
   if (loading) return <PanelSkeleton lines={2} label={`Loading ${title.toLowerCase()}…`} />
 
   return (
-    <Panel id={id} title={title} description={description} size="sm" className="max-h-[34rem]" contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <details className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <Panel id={id} title={title} description={description} size="sm">
+      <details>
         <summary className="shrink-0 cursor-pointer select-none text-xs text-muted-foreground hover:text-foreground">Edit values</summary>
-        <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="mt-2">
           {error && <p role="alert" className="mb-4 text-xs text-destructive">{error}</p>}
           {rows.length === 0 ? (
             !error && <EmptyState title={`No ${title.toLowerCase()} yet`} description={`Add the first ${label} below.`} className="min-h-0 py-6" />

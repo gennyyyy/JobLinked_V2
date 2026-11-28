@@ -35,10 +35,10 @@ const ADDRESS_FIELDS = [
 ];
 
 const REPRESENTATIVE_FIELDS = [
-  ["first_name", "First Name", "Maria"],
-  ["middle_name", "Middle Name", "Santos"],
-  ["last_name", "Last Name", "Reyes"],
-  ["suffix", "Suffix", "Jr., Sr., III"],
+  ["first_name", "First Name", "e.g. Maria"],
+  ["middle_name", "Middle Name", "e.g. Santos"],
+  ["last_name", "Last Name", "e.g. Reyes"],
+  ["suffix", "Suffix", "e.g. Jr., Sr., III"],
   ["representative_position", "Designation / Position", "e.g. HR Manager"],
   ["representative_phone", "Representative Mobile", "917 123 4567"],
   ["representative_email", "Representative Email", "maria@company.com"],
@@ -483,17 +483,15 @@ function CompanyProfile() {
                 options={[FIXED_MUNICIPALITY]}
                 value={FIXED_MUNICIPALITY}
                 disabled
-                required
               />
             </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <SelectField
-                label="Province / State"
+                label="Province"
                 id="province_state"
                 options={[FIXED_PROVINCE]}
                 value={FIXED_PROVINCE}
                 disabled
-                required
               />
               <TextField label="Postal Code" value={FIXED_POSTAL_CODE} disabled className="form-select disabled:bg-background" />
             </div>

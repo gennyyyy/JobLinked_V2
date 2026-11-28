@@ -139,7 +139,7 @@ export default function JobPostFormDialog({ form, setForm, setErrors, errors, sa
               suggestions={skillVocabulary.values}
               max={20}
               placeholder="Type a skill and press Enter"
-              help="PESO's list suggests skills, but any skill you type counts towards matching."
+              help="Start typing to see matching skills from PESO's list; press Enter to add. Any skill you type counts towards matching."
               error={errors.skills}
             />
             {skillVocabulary.loading && <p role="status" className="text-xs text-muted-foreground">Loading skills…</p>}

@@ -66,12 +66,13 @@ describe('CompanyProfile required fields', () => {
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
     for (const name of [
       /^Recruitment Contact Email/, /^Business Phone/, /^Street Address/,
-      /^Barangay \/ District/, /^City \/ Municipality/, /^Province \/ State/,
+      /^Barangay \/ District/,
     ]) {
       expect(hasMarker(name), `required marker missing on ${name}`).toBe(true)
     }
     for (const name of [
       /^House \/ Building \/ Unit No\./, /^Subdivision \/ Village \/ Building/, /^Postal Code/,
+      /^City \/ Municipality/, /^Province/,
     ]) {
       expect(hasMarker(name), `unexpected marker on ${name}`).toBe(false)
     }

@@ -223,8 +223,35 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('button', { name: /add education/i }))
     expect(await screen.findByText('Completed — College')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove education' }))
     expect(await screen.findByText('No education history added')).toBeInTheDocument()
+  })
+
+  it('clears the graduation year when currently studying and adds with end_year null', async () => {
+    listEducation.mockResolvedValue([])
+    addEducation.mockResolvedValue({
+      id: 'edu4',
+      level: 'College',
+      school: 'Metro College',
+      field: null,
+      end_year: null,
+    })
+    await openProfile()
+
+    fireEvent.click(screen.getByRole('tab', { name: /education/i }))
+    await screen.findByText('No education history added')
+
+    fireEvent.change(screen.getByLabelText(/^Level/), { target: { value: 'College' } })
+    fireEvent.change(screen.getByLabelText(/^School/), { target: { value: 'Metro College' } })
+    fireEvent.change(screen.getByLabelText(/^Graduation Year/), { target: { value: '2025' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /currently studying here/i }))
+
+    const year = screen.getByLabelText(/^Graduation Year/)
+    expect(year).toHaveValue('')
+    expect(year).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /add education/i }))
+    await waitFor(() => expect(addEducation).toHaveBeenCalledWith(expect.objectContaining({ end_year: null })))
   })
 
   it('shows current study status from an ongoing education record', async () => {
@@ -327,7 +354,7 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
 
     const city = screen.getByLabelText(/^City \/ Municipality/)
-    const province = screen.getByLabelText(/^Province \/ State/)
+    const province = screen.getByLabelText(/^Province/)
     expect(city.tagName).toBe('SELECT')
     expect(province.tagName).toBe('SELECT')
     expect(city).toBeDisabled()
@@ -349,7 +376,7 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
 
     expect(screen.getByLabelText(/^City \/ Municipality/)).toHaveValue('Santa Maria')
-    expect(screen.getByLabelText(/^Province \/ State/)).toHaveValue('Bulacan')
+    expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
   })
 
   it('normalizes an out-of-list stored city and province to the fixed values on save', async () => {
@@ -361,7 +388,7 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
 
     expect(screen.getByLabelText(/^City \/ Municipality/)).toHaveValue('Santa Maria')
-    expect(screen.getByLabelText(/^Province \/ State/)).toHaveValue('Bulacan')
+    expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
     expect(screen.queryByRole('option', { name: 'Select city / municipality' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
@@ -370,6 +397,22 @@ describe('Profile fields and save', () => {
       city_municipality: 'Santa Maria',
       province_state: 'Bulacan',
     }))
+  })
+
+  it('keeps only digits in Lot and Block on save', async () => {
+    await openProfile()
+    fireEvent.click(screen.getByRole('tab', { name: /address/i }))
+
+    const lot = screen.getByLabelText(/^Lot/)
+    const block = screen.getByLabelText(/^Block/)
+    fireEvent.change(lot, { target: { value: '12A-3' } })
+    fireEvent.change(block, { target: { value: '4b' } })
+    expect(lot).toHaveValue('123')
+    expect(block).toHaveValue('4')
+
+    fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ lot: '123', block: '4' }))
   })
 
   it('saves the fixed city and province', async () => {

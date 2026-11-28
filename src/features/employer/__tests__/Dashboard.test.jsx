@@ -50,7 +50,6 @@ describe('Employer Dashboard summary', () => {
     expect(statValue('Total applicants')).toBe('12')
     expect(statValue('Shortlisted candidates')).toBe('5')
     expect(statValue('placements')).toBe('2')
-    expect(screen.getByText(/Santa Maria Trading/)).toBeInTheDocument()
   })
 
   it('greets the employer by first name', async () => {

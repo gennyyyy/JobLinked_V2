@@ -39,21 +39,36 @@ describe('super-admin Profile', () => {
     expect(email.readOnly).toBe(true)
   })
 
-  it('submitting updates only full_name', async () => {
+  it('submitting updates only the name parts', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'New Name' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Adrian' } })
+    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'Santos' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr.' } })
     fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
-    expect(updateProfile).toHaveBeenCalledWith('a1', { full_name: 'New Name' })
+    expect(updateProfile).toHaveBeenCalledWith('a1', {
+      first_name: 'adrian', middle_name: 'santos', last_name: 'cruz', suffix: 'jr.',
+    })
     expect(updateProfile.mock.calls[0][1]).not.toHaveProperty('email')
   })
 
-  it('blocks the save and asks for a full name when it is empty', async () => {
+  it('blocks the save and asks for a first name when it is empty', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: '   ' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
     fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
 
-    expect(await screen.findByText('Enter your full name.')).toBeInTheDocument()
+    expect(await screen.findByText('Enter your first name.')).toBeInTheDocument()
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('blocks the save and asks for a last name when it is empty', async () => {
+    render(<MemoryRouter><Profile /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Adrian' } })
+    fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
+
+    expect(await screen.findByText('Enter your last name.')).toBeInTheDocument()
     expect(updateProfile).not.toHaveBeenCalled()
   })
 

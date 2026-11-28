@@ -289,7 +289,7 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
             </Button>
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className={cn('w-full flex-1 p-5 sm:p-7 lg:p-8', fixedContent && 'min-h-0 overflow-hidden')}>
+        <main id="main-content" tabIndex={-1} className={cn('w-full flex-1 px-5 pb-5 pt-6 sm:px-7 sm:pb-7 sm:pt-8 lg:px-8 lg:pb-8 lg:pt-10', fixedContent && 'min-h-0 overflow-hidden')}>
           <div className={cn('space-y-8', fixedContent && 'h-full min-h-0')}>
             {unprovisioned ? (
               <section aria-labelledby="registration-title" className="surface max-w-2xl">

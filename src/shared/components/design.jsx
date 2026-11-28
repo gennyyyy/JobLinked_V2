@@ -77,19 +77,14 @@ export function Panel({ title, description, action, children, footer, className,
       {footer && <CardFooter>{footer}</CardFooter>}
     </Card>);
 }
-export function PageHeading({ title, description, action, eyebrow, compact = false, }) {
-    return (<div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div>
-        {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
-        <h1 className="text-2xl font-semibold tracking-[-.035em] md:text-3xl">
-          {title}
-        </h1>
-        {description && (<p className={cn("max-w-2xl text-sm text-muted-foreground", compact ? "mt-1.5 leading-5" : "mt-2 leading-6")}>
-            {description}
-          </p>)}
-      </div>
-      {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
-    </div>);
+export function PageHeading({ title, action }) {
+    if (!action) return title ? <h1 className="sr-only">{title}</h1> : null
+    return (
+        <div className="flex justify-end gap-4">
+            {title && <h1 className="sr-only">{title}</h1>}
+            <div className="flex shrink-0 flex-wrap gap-2">{action}</div>
+        </div>
+    )
 }
 export function Notice({ title = "Information", children, warning = false, }) {
     return (<Alert className={cn("border-primary/10 bg-blue-soft text-navy", warning && "border-warning/15 bg-warning-soft")}>

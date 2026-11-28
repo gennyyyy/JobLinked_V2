@@ -40,7 +40,7 @@ export default function TagField({ label, value, onChange, placeholder, help, er
       <button
         type="button"
         onClick={() => removeTag(tag)}
-        className={cn('flex size-6 shrink-0 items-center justify-center rounded-full p-0', tile ? 'hover:bg-secondary' : 'hover:bg-primary/15')}
+        className={cn('flex size-6 shrink-0 items-center justify-center rounded-full p-0 transition-colors hover:text-destructive', tile ? 'hover:bg-secondary' : 'hover:bg-primary/15')}
         aria-label={`Remove ${tag}`}
       >
         <X className="size-3.5" />

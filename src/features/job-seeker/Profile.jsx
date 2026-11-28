@@ -497,10 +497,10 @@ function Profile() {
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="First Name" required value={show('firstName')} onChange={(event) => setField('firstName', event.target.value)} error={errors.firstName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Middle Name" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Last Name" required value={show('lastName')} onChange={(event) => setField('lastName', event.target.value)} error={errors.lastName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Suffix" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="First Name" required placeholder="e.g. Juan" value={show('firstName')} onChange={(event) => setField('firstName', event.target.value)} error={errors.firstName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Middle Name" placeholder="e.g. Santos" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Last Name" required placeholder="e.g. Dela Cruz" value={show('lastName')} onChange={(event) => setField('lastName', event.target.value)} error={errors.lastName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Suffix" placeholder="e.g. Jr., Sr., III" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField label="Birthday" required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={(event) => setField('birthdate', event.target.value)} error={errors.birthdate} />
@@ -514,8 +514,8 @@ function Profile() {
             <TabsContent value="address">
             <div className="flex flex-col gap-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Lot" value={show('lot')} onChange={(event) => setField('lot', event.target.value)} />
-                <TextField label="Block" value={show('block')} onChange={(event) => setField('block', event.target.value)} />
+                <TextField label="Lot" inputMode="numeric" value={show('lot')} onChange={(event) => setField('lot', event.target.value.replace(/\D/g, ''))} />
+                <TextField label="Block" inputMode="numeric" value={show('block')} onChange={(event) => setField('block', event.target.value.replace(/\D/g, ''))} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField label="Street or Local Address" required value={show('address')} onChange={(event) => setField('address', event.target.value)} error={errors.address} />
@@ -523,10 +523,10 @@ function Profile() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <SelectField label="Barangay" required placeholder="Select barangay" options={barangays} value={show('barangay')} onChange={(event) => setField('barangay', event.target.value)} error={errors.barangay} />
-                <SelectField label="City / Municipality" required id="cityMunicipality" options={[FIXED_MUNICIPALITY]} value={FIXED_MUNICIPALITY} disabled />
+                <SelectField label="City / Municipality" id="cityMunicipality" options={[FIXED_MUNICIPALITY]} value={FIXED_MUNICIPALITY} disabled />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <SelectField label="Province / State" required id="provinceState" options={[FIXED_PROVINCE]} value={FIXED_PROVINCE} disabled />
+                <SelectField label="Province" id="provinceState" options={[FIXED_PROVINCE]} value={FIXED_PROVINCE} disabled />
                 <TextField label="Postal Code" value={FIXED_POSTAL_CODE} disabled className="form-select disabled:bg-background" />
               </div>
             </div>
@@ -571,7 +571,7 @@ function Profile() {
                     max={20}
                     required
                     placeholder="Type a skill and press Enter"
-                    help="Pick the skills employers should match you on."
+                    help="Start typing to see matching skills from PESO's list; press Enter to add."
                     error={errors.skills}
                   />
                   {skillVocabulary.loading && <p role="status" className="text-xs text-muted-foreground">Loading skills…</p>}
@@ -625,7 +625,6 @@ function Profile() {
             </div>
             </TabsContent>
             <TabsContent value="education">
-            <div className="flex flex-col gap-4">
             <div className="rounded-lg border p-3">
               <p className="text-xs font-medium text-muted-foreground">Education Status</p>
               <p role="status" className="mt-1 text-sm">
@@ -633,33 +632,33 @@ function Profile() {
               </p>
               {educationLoadError && <p role="alert" className="mt-1 text-xs text-danger">{educationLoadError}</p>}
               {errors.education && <p className="mt-1 text-xs text-danger">{errors.education}</p>}
-            </div>
-            <ul className="flex flex-col gap-3">
-              {educationList.map((edu) => (
-                <li key={edu.id} className="flex items-center justify-between rounded-xl border p-3 text-sm">
-                  <div>
-                    <p className="font-medium">{titleCase(edu.school)} — {titleCase(edu.level)}</p>
-                    <p className="text-xs text-muted-foreground">{[edu.field, edu.end_year ? `Graduated ${edu.end_year}` : (edu.end_year === null ? 'Currently studying' : '')].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <Button type="button" variant="ghost" onClick={() => handleRemoveEducation(edu.id)}>Remove</Button>
-                </li>
-              ))}
-              {educationList.length === 0 && <p className="text-xs text-muted-foreground">No education records yet.</p>}
-            </ul>
-            <div className="flex flex-col gap-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SelectField label="Level" required placeholder="Education level" options={EDUCATION_LEVELS} value={eduForm.level} onChange={(e) => setEduForm((p) => ({ ...p, level: e.target.value }))} />
-                <TextField label="School" required value={titleCase(eduForm.school)} onChange={(e) => setEduForm((p) => ({ ...p, school: e.target.value }))} />
-                <TextField label="Field / Course" value={eduForm.field} onChange={(e) => setEduForm((p) => ({ ...p, field: e.target.value }))} />
-                <TextField label="Graduation Year" required={!eduForm.studying} value={eduForm.year} disabled={eduForm.studying} onChange={(e) => setEduForm((p) => ({ ...p, year: e.target.value }))} />
+              <ul className="mt-3 flex flex-col gap-3">
+                {educationList.map((edu) => (
+                  <li key={edu.id} className="flex items-center justify-between rounded-xl border p-3 text-sm">
+                    <div>
+                      <p className="font-medium">{titleCase(edu.school)} — {titleCase(edu.level)}</p>
+                      <p className="text-xs text-muted-foreground">{[edu.field, edu.end_year ? `Graduated ${edu.end_year}` : (edu.end_year === null ? 'Currently studying' : '')].filter(Boolean).join(' · ')}</p>
+                    </div>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove education" className="text-muted-foreground transition-colors hover:text-destructive" onClick={() => handleRemoveEducation(edu.id)}><Trash2 className="size-4" /></Button>
+                  </li>
+                ))}
+                {educationList.length === 0 && <p className="text-xs text-muted-foreground">No education records yet.</p>}
+              </ul>
+              <div className="mt-3 flex flex-col gap-3">
+                <h3 className="text-sm font-semibold text-foreground">Add Educational Background</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <SelectField label="Level" required placeholder="Education level" options={EDUCATION_LEVELS} value={eduForm.level} onChange={(e) => setEduForm((p) => ({ ...p, level: e.target.value }))} />
+                  <TextField label="School" required value={eduForm.school} onChange={(e) => setEduForm((p) => ({ ...p, school: e.target.value }))} />
+                  <TextField label="Field / Course" value={eduForm.field} onChange={(e) => setEduForm((p) => ({ ...p, field: e.target.value }))} />
+                  <TextField label="Graduation Year" required={!eduForm.studying} placeholder="e.g. 2024" value={eduForm.year} disabled={eduForm.studying} onChange={(e) => setEduForm((p) => ({ ...p, year: e.target.value }))} />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" checked={eduForm.studying} onChange={(e) => setEduForm((p) => ({ ...p, studying: e.target.checked, year: e.target.checked ? '' : p.year }))} />
+                  Currently Studying Here
+                </label>
+                {eduError && <p className="text-xs text-danger">{eduError}</p>}
+                <Button type="button" disabled={eduSaving} onClick={handleAddEducation}>{eduSaving ? 'Adding…' : 'Add education'}</Button>
               </div>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={eduForm.studying} onChange={(e) => setEduForm((p) => ({ ...p, studying: e.target.checked }))} />
-                Currently Studying Here
-              </label>
-              {eduError && <p className="text-xs text-danger">{eduError}</p>}
-              <Button type="button" disabled={eduSaving} onClick={handleAddEducation}>{eduSaving ? 'Adding…' : 'Add education'}</Button>
-            </div>
             </div>
             </TabsContent>
             <TabsContent value="account">

@@ -85,7 +85,7 @@ describe('Profile required fields', () => {
 
     expect(await screen.findByText('Enter your address.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^City \/ Municipality/)).toHaveValue('Santa Maria')
-    expect(screen.getByLabelText(/^Province \/ State/)).toHaveValue('Bulacan')
+    expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
     expect(screen.getByLabelText(/^Postal Code/)).toBeDisabled()
     expect(screen.getByLabelText(/^Postal Code/)).toHaveValue('3022')
     expect(updateProfile).not.toHaveBeenCalled()
@@ -139,8 +139,11 @@ describe('Profile required fields', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
     await screen.findByLabelText(/^Barangay/)
-    for (const name of [/^Barangay/, /^Street or Local Address/, /^City \/ Municipality/, /^Province \/ State/]) {
+    for (const name of [/^Barangay/, /^Street or Local Address/]) {
       expect(hasMarker(name), `required marker missing on ${name}`).toBe(true)
+    }
+    for (const name of [/^City \/ Municipality/, /^Province/]) {
+      expect(hasMarker(name), `unexpected marker on ${name}`).toBe(false)
     }
     expect(hasMarker(/^Postal Code/), 'unexpected marker on Postal Code').toBe(false)
 

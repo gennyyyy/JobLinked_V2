@@ -83,7 +83,7 @@ describe('CompanyProfile address fields', () => {
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
 
     expect(screen.getByLabelText(/^City \/ Municipality/)).toHaveValue('Santa Maria')
-    expect(screen.getByLabelText(/^Province \/ State/)).toHaveValue('Bulacan')
+    expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
     expect(screen.getByLabelText('Postal Code')).toBeDisabled()
     expect(screen.getByLabelText('Postal Code')).toHaveValue('3022')
   })
@@ -109,7 +109,7 @@ describe('CompanyProfile address fields', () => {
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
 
     const city = screen.getByLabelText(/^City \/ Municipality/)
-    const province = screen.getByLabelText(/^Province \/ State/)
+    const province = screen.getByLabelText(/^Province/)
     expect(city.tagName).toBe('SELECT')
     expect(province.tagName).toBe('SELECT')
     expect(city).toBeDisabled()
@@ -132,7 +132,7 @@ describe('CompanyProfile address fields', () => {
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
 
     expect(screen.getByLabelText(/^City \/ Municipality/)).toHaveValue('Santa Maria')
-    expect(screen.getByLabelText(/^Province \/ State/)).toHaveValue('Bulacan')
+    expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
     expect(screen.queryByRole('option', { name: 'Select city / municipality' })).not.toBeInTheDocument()
   })
 
