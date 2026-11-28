@@ -34,7 +34,7 @@ const baseURL = process.env.BETTER_AUTH_URL
 // configured. An always-registered plugin with no secret fails every sign-in,
 // sign-up, and reset with MISSING_RESPONSE; a dev-only bypass is the lesser
 // evil. Production still requires the secret at cutover (Task 12).
-const plugins = [admin(), twoFactor()];
+const plugins = [admin(), twoFactor({ issuer: 'JobLinked' })];
 if (process.env.TURNSTILE_SECRET_KEY) {
   plugins.push(captcha({ provider: 'cloudflare-turnstile', secretKey: process.env.TURNSTILE_SECRET_KEY }));
 } else if (process.env.NODE_ENV !== 'production') {

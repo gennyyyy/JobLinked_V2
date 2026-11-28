@@ -92,6 +92,13 @@ describe('better-auth instance', () => {
     expect(auth.options.trustedOrigins).toEqual(['https://jobs.example.com']);
   });
 
+  it('labels the TOTP issuer as JobLinked in the authenticator app', async () => {
+    const auth = await loadAuth();
+
+    const twoFactorPlugin = auth.options.plugins.find((plugin) => plugin.id === 'two-factor');
+    expect(twoFactorPlugin?.options?.issuer).toBe('JobLinked');
+  });
+
   it('sends the existing-account email from the onExistingUserSignUp hook', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const auth = await loadAuth();
