@@ -15,23 +15,23 @@ function EmployerRepresentativeStep({ errors, setErrors, inputClass, labelClass,
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="repFirstName" className={labelClass}>First Name{reqMark}</Label>
-                  <Input id="repFirstName" name="repFirstName" type="text" placeholder="Maria" value={form?.repFirstName ?? ""} className={inputClass} onChange={(e) => field("repFirstName", e.target.value)} />
+                  <Input id="repFirstName" name="repFirstName" type="text" placeholder="e.g. Maria" value={form?.repFirstName ?? ""} className={inputClass} onChange={(e) => field("repFirstName", e.target.value)} />
                     {errors?.repFirstName && <p className="text-danger text-xs mt-1">{errors.repFirstName}</p>}
                   </div>
                   <div>
                     <Label htmlFor="repMiddleName" className={labelClass}>Middle Name <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                    <Input id="repMiddleName" name="repMiddleName" type="text" placeholder="Santos" value={form?.repMiddleName ?? ""} className={inputClass} onChange={(e) => field("repMiddleName", e.target.value)} />
+                    <Input id="repMiddleName" name="repMiddleName" type="text" placeholder="e.g. Santos" value={form?.repMiddleName ?? ""} className={inputClass} onChange={(e) => field("repMiddleName", e.target.value)} />
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="repLastName" className={labelClass}>Last Name{reqMark}</Label>
-                  <Input id="repLastName" name="repLastName" type="text" placeholder="Reyes" value={form?.repLastName ?? ""} className={inputClass} onChange={(e) => field("repLastName", e.target.value)} />
+                  <Input id="repLastName" name="repLastName" type="text" placeholder="e.g. Reyes" value={form?.repLastName ?? ""} className={inputClass} onChange={(e) => field("repLastName", e.target.value)} />
                     {errors?.repLastName && <p className="text-danger text-xs mt-1">{errors.repLastName}</p>}
                   </div>
                   <div>
                     <Label htmlFor="repSuffix" className={labelClass}>Suffix <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                  <Input id="repSuffix" name="repSuffix" type="text" placeholder="Jr., Sr., III" value={form?.repSuffix ?? ""} className={inputClass} onChange={(e) => field("repSuffix", e.target.value)} />
+                  <Input id="repSuffix" name="repSuffix" type="text" placeholder="e.g. Jr., Sr., III" value={form?.repSuffix ?? ""} className={inputClass} onChange={(e) => field("repSuffix", e.target.value)} />
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">

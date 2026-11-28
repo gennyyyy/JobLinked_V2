@@ -236,7 +236,9 @@ describe('JobSeekerRegister form', () => {
     fillRequired()
     fireEvent.change(screen.getByLabelText(/education level/i), { target: { value: 'College' } })
     fireEvent.change(screen.getByPlaceholderText('School name'), { target: { value: 'PUP Santa Maria' } })
+    fireEvent.change(screen.getByLabelText(/graduation year/i), { target: { value: '2023' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /currently studying/i }))
+    expect(screen.getByLabelText(/graduation year/i)).toHaveValue('')
     expect(screen.getByLabelText(/graduation year/i)).toBeDisabled()
     await confirmCreateAccount()
 
@@ -311,6 +313,27 @@ describe('JobSeekerRegister form', () => {
       postal_code: '3022',
       country: 'philippines',
     })
+  })
+
+  it('keeps only digits in Lot and Block and parks them', async () => {
+    signedUp({ id: 'seeker-1' })
+    renderPage()
+    fillRequired()
+    fireEvent.click(screen.getByRole('button', { name: /^back$/i }))
+
+    const lot = screen.getByLabelText(/^Lot/)
+    const block = screen.getByLabelText(/^Block/)
+    fireEvent.change(lot, { target: { value: '12A-3' } })
+    fireEvent.change(block, { target: { value: '4b' } })
+    expect(lot).toHaveValue('123')
+    expect(block).toHaveValue('4')
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    await confirmCreateAccount()
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(parked().lot).toBe('123')
+    expect(parked().block).toBe('4')
   })
 
   it('parks terms_accepted once the terms gate is passed', async () => {

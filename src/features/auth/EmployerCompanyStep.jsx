@@ -44,13 +44,13 @@ function EmployerCompanyStep({ errors, setErrors, inputClass, labelClass, reqMar
                       <Input id="houseNumberUnit" name="houseNumberUnit" type="text" placeholder="e.g. Unit 402 or Bldg 3" value={form?.houseNumberUnit ?? ""} className={inputClass} onChange={(e) => field("houseNumberUnit", e.target.value)} />
                     </div>
                     <div>
-                      <Label htmlFor="provinceState" className={labelClass}>Province / State{reqMark}</Label>
+                      <Label htmlFor="provinceState" className={labelClass}>Province</Label>
                       <FormSelect id="provinceState" name="provinceState" value={FIXED_PROVINCE} disabled className={inputClass}>
                         <option value={FIXED_PROVINCE}>{FIXED_PROVINCE}</option>
                       </FormSelect>
                     </div>
                     <div>
-                      <Label htmlFor="cityMunicipality" className={labelClass}>City / Municipality{reqMark}</Label>
+                      <Label htmlFor="cityMunicipality" className={labelClass}>City / Municipality</Label>
                       <FormSelect id="cityMunicipality" name="cityMunicipality" value={FIXED_MUNICIPALITY} disabled className={inputClass}>
                         <option value={FIXED_MUNICIPALITY}>{FIXED_MUNICIPALITY}</option>
                       </FormSelect>

@@ -40,7 +40,7 @@ function JobSeekerBackgroundStep({ form, errors, set, education, setEducation, e
                 </div>
               </div>
               <Label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground select-none cursor-pointer">
-                <input type="checkbox" checked={education.studying} onChange={(e) => setEducation({ ...education, studying: e.target.checked })} className="size-4 shrink-0 accent-primary" />
+                <input type="checkbox" checked={education.studying} onChange={(e) => setEducation((p) => ({ ...p, studying: e.target.checked, year: e.target.checked ? "" : p.year }))} className="size-4 shrink-0 accent-primary" />
                 Currently studying here
               </Label>
               {eduError && <p className="mt-2 text-xs text-danger">{eduError}</p>}
@@ -68,7 +68,7 @@ function JobSeekerBackgroundStep({ form, errors, set, education, setEducation, e
                 suggestions={skillVocabulary.values}
                 max={20}
                 placeholder="Type a skill and press Enter"
-                help="Pick the skills employers should match you on. Optional."
+                help="Start typing to see matching skills from PESO's list; press Enter to add. Optional."
                 labelClassName={FIELD_LABEL}
               />
               {skillVocabulary.loading && <p role="status" className="text-xs text-muted-foreground">Loading skills…</p>}

@@ -18,21 +18,21 @@ function JobSeekerPersonalStep({ form, errors, set, inputClass, labelClass, reqM
             <div className="grid gap-4 sm:grid-cols-2">
               <div data-invalid={!!errors.firstName}>
                 <Label htmlFor="firstName" className={labelClass}>First Name{reqMark}</Label>
-                <Input id="firstName" name="firstName" type="text" placeholder="Juan" value={form.firstName} onChange={(e) => set("firstName", e.target.value)} className={inputClass} />
+                <Input id="firstName" name="firstName" type="text" placeholder="e.g. Juan" value={form.firstName} onChange={(e) => set("firstName", e.target.value)} className={inputClass} />
                 {errors.firstName && <p className="text-danger text-xs mt-1">{errors.firstName}</p>}
               </div>
               <div>
                 <Label htmlFor="middleName" className={labelClass}>Middle Name <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                <Input id="middleName" name="middleName" type="text" placeholder="Santos" value={form.middleName} onChange={(e) => set("middleName", e.target.value)} className={inputClass} />
+                <Input id="middleName" name="middleName" type="text" placeholder="e.g. Santos" value={form.middleName} onChange={(e) => set("middleName", e.target.value)} className={inputClass} />
               </div>
               <div data-invalid={!!errors.lastName}>
                 <Label htmlFor="lastName" className={labelClass}>Last Name{reqMark}</Label>
-                <Input id="lastName" name="lastName" type="text" placeholder="Dela Cruz" value={form.lastName} onChange={(e) => set("lastName", e.target.value)} className={inputClass} />
+                <Input id="lastName" name="lastName" type="text" placeholder="e.g. Dela Cruz" value={form.lastName} onChange={(e) => set("lastName", e.target.value)} className={inputClass} />
                 {errors.lastName && <p className="text-danger text-xs mt-1">{errors.lastName}</p>}
               </div>
               <div>
                 <Label htmlFor="suffix" className={labelClass}>Suffix <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                <Input id="suffix" name="suffix" type="text" placeholder="Jr., Sr., III" value={form.suffix} onChange={(e) => set("suffix", e.target.value)} className={inputClass} />
+                <Input id="suffix" name="suffix" type="text" placeholder="e.g. Jr., Sr., III" value={form.suffix} onChange={(e) => set("suffix", e.target.value)} className={inputClass} />
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">

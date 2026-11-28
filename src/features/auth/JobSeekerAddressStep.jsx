@@ -10,7 +10,7 @@ function JobSeekerAddressStep({ form, errors, set, inputClass, labelClass, reqMa
               <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="provinceState" className={labelClass}>Province / State{reqMark}</Label>
+                  <Label htmlFor="provinceState" className={labelClass}>Province</Label>
                   <FormSelect id="provinceState" name="provinceState" value={FIXED_PROVINCE} disabled className={inputClass}>
                     <option value={FIXED_PROVINCE}>{FIXED_PROVINCE}</option>
                   </FormSelect>
@@ -20,7 +20,7 @@ function JobSeekerAddressStep({ form, errors, set, inputClass, labelClass, reqMa
                   <Input id="postalCode" name="postalCode" type="text" disabled value={FIXED_POSTAL_CODE} className={inputClass} />
                 </div>
                 <div>
-                  <Label htmlFor="cityMunicipality" className={labelClass}>City / Municipality{reqMark}</Label>
+                  <Label htmlFor="cityMunicipality" className={labelClass}>City / Municipality</Label>
                   <FormSelect id="cityMunicipality" name="cityMunicipality" value={FIXED_MUNICIPALITY} disabled className={inputClass}>
                     <option value={FIXED_MUNICIPALITY}>{FIXED_MUNICIPALITY}</option>
                   </FormSelect>
@@ -46,11 +46,11 @@ function JobSeekerAddressStep({ form, errors, set, inputClass, labelClass, reqMa
                 </div>
                 <div>
                   <Label htmlFor="lot" className={labelClass}>Lot <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                  <Input id="lot" name="lot" type="text" placeholder="e.g. 12" value={form.lot} onChange={(e) => set("lot", e.target.value)} className={inputClass} />
+                  <Input id="lot" name="lot" type="text" inputMode="numeric" placeholder="e.g. 12" value={form.lot} onChange={(e) => set("lot", e.target.value.replace(/\D/g, ""))} className={inputClass} />
                 </div>
                 <div>
                   <Label htmlFor="block" className={labelClass}>Block <span className="text-muted-foreground font-normal">(optional)</span></Label>
-                  <Input id="block" name="block" type="text" placeholder="e.g. 4" value={form.block} onChange={(e) => set("block", e.target.value)} className={inputClass} />
+                  <Input id="block" name="block" type="text" inputMode="numeric" placeholder="e.g. 4" value={form.block} onChange={(e) => set("block", e.target.value.replace(/\D/g, ""))} className={inputClass} />
                 </div>
               </div>
               </div>

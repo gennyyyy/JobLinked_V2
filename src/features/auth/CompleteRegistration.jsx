@@ -139,6 +139,7 @@ export default function CompleteRegistration() {
                   id="first-name"
                   type="text"
                   autoComplete="given-name"
+                  placeholder="e.g. Juan"
                   required
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
@@ -152,6 +153,7 @@ export default function CompleteRegistration() {
                   id="middle-name"
                   type="text"
                   autoComplete="additional-name"
+                  placeholder="e.g. Santos"
                   value={middleName}
                   onChange={(e) => setMiddleName(e.target.value)}
                 />
@@ -164,6 +166,7 @@ export default function CompleteRegistration() {
                   id="last-name"
                   type="text"
                   autoComplete="family-name"
+                  placeholder="e.g. Dela Cruz"
                   required
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
@@ -178,7 +181,7 @@ export default function CompleteRegistration() {
                   type="text"
                   value={suffix}
                   onChange={(e) => setSuffix(e.target.value)}
-                  placeholder="Jr., Sr., III, etc."
+                  placeholder="e.g. Jr., Sr., III, etc."
                 />
               </InputGroup>
             </Field>
