@@ -166,7 +166,7 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
         avatarUrlRef.current = ''
       }
     }
-  }, [user?.id, user?.has_avatar])
+  }, [user?.id, user?.has_avatar, user?.avatar_updated_at])
   useEffect(() => () => {
     if (avatarUrlRef.current) URL.revokeObjectURL(avatarUrlRef.current)
   }, [])

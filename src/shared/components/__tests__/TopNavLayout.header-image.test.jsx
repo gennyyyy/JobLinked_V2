@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../hooks/useAuth', () => ({ default: vi.fn() }))
@@ -65,5 +65,58 @@ describe('TopNavLayout employer header image', () => {
     expect(screen.queryByRole('img', { name: 'Company logo' })).not.toBeInTheDocument()
     expect(screen.getByText('ST')).toBeInTheDocument()
     expect(fetchAvatarObjectUrl).not.toHaveBeenCalled()
+  })
+})
+
+describe('TopNavLayout seeker header image', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    URL.revokeObjectURL = vi.fn()
+    listNotifications.mockResolvedValue([])
+  })
+
+  const seekerTree = () => (
+    <MemoryRouter initialEntries={['/job-seeker/dashboard']}>
+      <TopNavLayout role="job-seeker" />
+    </MemoryRouter>
+  )
+
+  // Replacing the photo keeps has_avatar true, so only avatar_updated_at
+  // signals the new bytes returned by refreshUser().
+  it('refetches the avatar when the photo is replaced', async () => {
+    useAuth.mockReturnValue({
+      user: {
+        id: 's1',
+        role: 'job-seeker',
+        full_name: 'Juana Santos',
+        has_avatar: true,
+        avatar_updated_at: '2026-01-01T00:00:00.000Z',
+      },
+      logout: vi.fn(),
+    })
+    fetchAvatarObjectUrl.mockResolvedValue('blob:first')
+
+    const { rerender } = render(seekerTree())
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Profile picture' })).toHaveAttribute('src', 'blob:first')
+    })
+
+    useAuth.mockReturnValue({
+      user: {
+        id: 's1',
+        role: 'job-seeker',
+        full_name: 'Juana Santos',
+        has_avatar: true,
+        avatar_updated_at: '2026-01-02T00:00:00.000Z',
+      },
+      logout: vi.fn(),
+    })
+    fetchAvatarObjectUrl.mockResolvedValue('blob:second')
+    rerender(seekerTree())
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'Profile picture' })).toHaveAttribute('src', 'blob:second')
+    })
+    expect(fetchAvatarObjectUrl).toHaveBeenCalledTimes(2)
   })
 })
