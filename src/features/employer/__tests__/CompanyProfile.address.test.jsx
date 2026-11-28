@@ -1,7 +1,19 @@
+import { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import CompanyProfile from '../CompanyProfile'
+
+const AREA = { x: 0, y: 0, width: 100, height: 100 }
+const CROPPED = new File(['x'], 'crop.jpg', { type: 'image/jpeg' })
+const PNG = new File(['logo'], 'logo.png', { type: 'image/png' })
+
+vi.mock('react-easy-crop', () => ({
+  default: function CropperMock({ onCropComplete }) {
+    useEffect(() => { onCropComplete?.({}, { ...AREA }) }, [onCropComplete])
+    return <div data-testid="cropper" />
+  },
+}))
 
 vi.mock('../../../shared/hooks/useAuth', () => ({ default: vi.fn() }))
 vi.mock('../../../shared/services/auth', () => ({
@@ -10,15 +22,17 @@ vi.mock('../../../shared/services/auth', () => ({
   provision: vi.fn(),
   changePassword: vi.fn(),
 }))
-vi.mock('../../../shared/services/images', () => ({
+vi.mock('../../../shared/services/images', async (importOriginal) => ({
+  ...(await importOriginal()),
   uploadLogo: vi.fn(),
   removeLogo: vi.fn(),
   logoUrl: vi.fn((id, version) => (id && version ? `https://example.com/logo/${id}.jpg?v=${version}` : 'https://example.com/logo.jpg')),
+  cropImage: vi.fn(),
 }))
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { getEmployer, updateProfile } from '../../../shared/services/auth'
-import { uploadLogo, removeLogo } from '../../../shared/services/images'
+import { uploadLogo, removeLogo, cropImage } from '../../../shared/services/images'
 
 // A profile that satisfies everything registration requires, so each test can
 // break exactly the field it exercises.
@@ -52,6 +66,9 @@ describe('CompanyProfile address fields', () => {
     updateProfile.mockResolvedValue({})
     uploadLogo.mockResolvedValue({})
     removeLogo.mockResolvedValue({})
+    cropImage.mockResolvedValue(CROPPED)
+    URL.createObjectURL = vi.fn(() => 'blob:logo')
+    URL.revokeObjectURL = vi.fn()
   })
 
   it('loads the fixed city and province and the stored postal code', async () => {
@@ -220,7 +237,7 @@ describe('CompanyProfile address fields', () => {
     expect(screen.queryByLabelText(/login email/i)).not.toBeInTheDocument()
   })
 
-  it('accepts a company logo upload from the company tab', async () => {
+  it('uploads the cropped logo after confirming in the crop modal', async () => {
     getEmployer.mockResolvedValue({
       id: 'company-1',
       company_name: 'Santa Maria Trading',
@@ -230,14 +247,49 @@ describe('CompanyProfile address fields', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /company logo settings/i }))
     fireEvent.click(screen.getByRole('button', { name: /add company logo/i }))
+    fireEvent.change(screen.getByLabelText(/upload company logo/i), { target: { files: [PNG] } })
 
-    const file = new File(['logo'], 'logo.png', { type: 'image/png' })
-    fireEvent.change(screen.getByLabelText(/upload company logo/i), { target: { files: [file] } })
+    expect(await screen.findByText('Crop company logo')).toBeInTheDocument()
+    // Nothing uploads until the crop is confirmed.
+    expect(uploadLogo).not.toHaveBeenCalled()
 
-    await waitFor(() => expect(uploadLogo).toHaveBeenCalledWith(file))
+    const confirm = screen.getByRole('button', { name: /crop & save/i })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(uploadLogo).toHaveBeenCalledWith(CROPPED))
+    expect(cropImage).toHaveBeenCalledWith(PNG, AREA)
     expect(await screen.findByText('Logo saved.')).toBeInTheDocument()
     // The header reads has_logo from the auth user, so the upload refreshes it.
     expect(refreshUser).toHaveBeenCalledWith(expect.objectContaining({ id: 'u1' }))
+    // refreshCompany re-reads the employer so the new logo renders.
+    expect(getEmployer).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Crop company logo')).toBeNull()
+  })
+
+  it('keeps the modal closed and shows the upload error when the logo upload fails', async () => {
+    getEmployer.mockResolvedValue({
+      id: 'company-1',
+      company_name: 'Santa Maria Trading',
+      has_logo: false,
+    })
+    uploadLogo.mockRejectedValue(new Error('Could not save the logo'))
+    await openProfile()
+
+    fireEvent.click(screen.getByRole('button', { name: /company logo settings/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add company logo/i }))
+    fireEvent.change(screen.getByLabelText(/upload company logo/i), { target: { files: [PNG] } })
+    await screen.findByText('Crop company logo')
+
+    const confirm = screen.getByRole('button', { name: /crop & save/i })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the logo')
+    expect(uploadLogo).toHaveBeenCalledWith(CROPPED)
+    expect(screen.queryByText('Uploading…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Crop company logo')).toBeNull()
+    expect(screen.queryByText('Logo saved.')).not.toBeInTheDocument()
   })
 
   it('refreshes the auth user after a logo removal', async () => {

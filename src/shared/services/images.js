@@ -4,30 +4,52 @@ const ALLOWED = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_INPUT = 10 * 1024 * 1024; // reject absurd files before decoding
 const MAX_EDGE = 512;
 
-// Downscale before upload: a phone photo is 3–8 MB, and profile images are
-// stored as bytes in Postgres (ADR-040). 512 px JPEG keeps them ~30–120 KB.
-export async function resizeImage(file) {
+// Long-edge scale, shared by resize (whole image) and crop (selected area).
+export function fitWithin(width, height, maxEdge = MAX_EDGE) {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+export function validateImageFile(file) {
   if (!file) throw new Error('Choose an image first.');
   if (!ALLOWED.includes(file.type)) throw new Error('Use a PNG, JPG, or WEBP image.');
   if (file.size > MAX_INPUT) throw new Error('That image is too large. Choose one under 10 MB.');
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+}
+
+// Draw the source rectangle onto a white canvas and encode JPEG q0.85.
+// JPEG has no alpha; paint white so transparent PNGs do not turn black.
+async function toJpegFile(file, bitmap, sx, sy, sw, sh) {
+  const { width, height } = fitWithin(sw, sh);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  // JPEG has no alpha; paint white so transparent PNGs do not turn black.
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, width, height);
   bitmap.close?.();
   const blob = await new Promise((resolve, reject) => {
     canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('Could not process that image.'))), 'image/jpeg', 0.85);
   });
   const name = String(file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
   return new File([blob], `${name}.jpg`, { type: 'image/jpeg' });
+}
+
+// Downscale before upload: a phone photo is 3–8 MB, and profile images are
+// stored as bytes in Postgres (ADR-040). 512 px JPEG keeps them ~30–120 KB.
+export async function resizeImage(file) {
+  validateImageFile(file);
+  const bitmap = await createImageBitmap(file);
+  return toJpegFile(file, bitmap, 0, 0, bitmap.width, bitmap.height);
+}
+
+// Crop an area in natural pixels, then downscale to the same 512 px JPEG limit.
+export async function cropImage(file, area) {
+  const bitmap = await createImageBitmap(file);
+  return toJpegFile(file, bitmap, area.x, area.y, area.width, area.height);
 }
 
 async function upload(path, file) {

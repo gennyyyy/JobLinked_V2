@@ -4,9 +4,10 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import useAuth from "../../shared/hooks/useAuth";
 import { updateProfile, getEmployer, provision } from "../../shared/services/auth";
-import { uploadLogo, removeLogo, logoUrl } from "../../shared/services/images";
+import { uploadLogo, removeLogo, logoUrl, validateImageFile } from "../../shared/services/images";
 import { PageSkeleton } from '../../shared/components/Skeletons';
 import ChangePassword from "../../shared/components/ChangePassword";
+import ImageCropModal from "../../shared/components/ImageCropModal";
 import TabbedProfileLayout from "../../shared/components/TabbedProfileLayout";
 import AccountSettings, { PrivacyPanel } from "../../shared/components/AccountSettings";
 import MfaPanel from "../../shared/components/MfaPanel";
@@ -125,6 +126,7 @@ function CompanyProfile() {
   const [logoStatus, setLogoStatus] = useState("");
   const [logoError, setLogoError] = useState("");
   const [logoActionsOpen, setLogoActionsOpen] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
   const logoActionsRef = useRef(null);
 
   useEffect(() => {
@@ -262,15 +264,25 @@ function CompanyProfile() {
     setLogoActionsOpen(false);
   }
 
-  async function handleLogo(event) {
+  function handleLogo(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setLogoError("");
     setLogoStatus("");
+    try {
+      validateImageFile(file);
+      setCropFile(file);
+    } catch (err) {
+      setLogoError(err.message || "Could not use that image");
+    }
+  }
+
+  async function handleCropConfirm(croppedFile) {
+    setCropFile(null);
     setLogoBusy(true);
     try {
-      await uploadLogo(file); // resized client-side, bytes persisted in Postgres
+      await uploadLogo(croppedFile); // resized client-side, bytes persisted in Postgres
       await refreshCompany();
       // has_logo/logo_updated_at live on the auth user; refresh so the header
       // image changes without a reload (same pattern as the seeker picture).
@@ -510,6 +522,15 @@ function CompanyProfile() {
           </AccountSettings>
         </TabsContent>
       </TabbedProfileLayout>
+
+      {cropFile && (
+        <ImageCropModal
+          file={cropFile}
+          title="Crop company logo"
+          onCancel={() => setCropFile(null)}
+          onConfirm={handleCropConfirm}
+        />
+      )}
     </>
   );
 }
