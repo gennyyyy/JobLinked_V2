@@ -277,9 +277,13 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
       where j.company_id = $1 ${statusSql}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0]?.c ?? 0;
   // Employer card rows carry the PESO moderation feedback JobPosts renders under
-  // the title, so the card branch opts into remarks like it does applicant_count.
+  // the title, so the card branch opts into remarks like it does applicant_count —
+  // but only for the owner/admin: this route is public (anonymous employer profile
+  // requests fields=card), and remarks can name the rejection reason.
   // JOB_CARD_COLS stays remarks-free — public/by-ids lists never render it.
-  const pageCols = req.query.fields === 'card' ? `${JOB_CARD_COLS}, j.remarks` : 'j.*';
+  const pageCols = req.query.fields === 'card'
+    ? `${JOB_CARD_COLS}${isOwnerOrAdmin ? ', j.remarks' : ''}`
+    : 'j.*';
   const { rows } = await pool.query(
     `select ${pageCols}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
        (select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count ${base}

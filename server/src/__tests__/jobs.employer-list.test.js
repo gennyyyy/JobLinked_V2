@@ -5,11 +5,12 @@ vi.mock('../db.js', async () => { const h = await import('./helpers/db.js'); ret
 vi.mock('../ba.js', async () => { const h = await import('./helpers/auth.js'); return { auth: h.baAuth }; });
 
 import { on, reset, callsOf } from './helpers/db.js';
-import { resetAuth } from './helpers/auth.js';
+import { loginAs, resetAuth } from './helpers/auth.js';
 import { makeApp } from './helpers/app.js';
 import { JOB_CARD_COLS } from '../routes/jobs.js';
 
 const EMPLOYER = '22222222-2222-2222-2222-222222222222';
+const ADMIN = '44444444-4444-4444-4444-444444444444';
 const COUNT_ROW = { total: 7, published: 5, closed: 1, draft: 1 };
 const app = makeApp();
 beforeEach(() => { reset(); resetAuth(); });
@@ -40,35 +41,40 @@ const stubList = (rows) => {
 };
 
 describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
-  it('employer card rows exclude full text, keep applicant_count, counts and PESO remarks', async () => {
+  it('employer card rows exclude full text, keep applicant_count, counts and PESO remarks for owner/admin', async () => {
     const REMARKS = 'Add the salary range and your company address.';
     stubList(job({ remarks: REMARKS }));
+    // remarks are moderation feedback: only the employer and a super-admin see them.
+    const callers = [loginAs({ id: EMPLOYER, role: 'employer' }), loginAs({ id: ADMIN, role: 'super-admin' })];
 
-    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`);
+    for (const [i, cookie] of callers.entries()) {
+      const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`).set('Cookie', cookie);
 
-    expect(res.status).toBe(200);
-    expect(res.body.total).toBe(1);
-    expect(res.body.counts).toEqual(COUNT_ROW);
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.counts).toEqual(COUNT_ROW);
 
-    const page = callsOf(/^select j\./)[0];
-    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, j.remarks, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
-    expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
-    expect(page.sql).not.toMatch(/j\.\*/);
-    // requirements is only read by experience_label — never selected as a column.
-    expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
-    expect(page.sql).not.toContain(', j.requirements');
-    // remarks is employer-only moderation feedback: the card branch opts in,
-    // the shared constant must not (public / by-ids lists never render it).
-    expect(page.sql).toContain(', j.remarks');
-    expect(JOB_CARD_COLS).not.toContain('remarks');
+      const page = callsOf(/^select j\./)[i];
+      expect(page.sql).toContain(`select ${JOB_CARD_COLS}, j.remarks, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
+      expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
+      expect(page.sql).not.toMatch(/j\.\*/);
+      // requirements is only read by experience_label — never selected as a column.
+      expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
+      expect(page.sql).not.toContain(', j.requirements');
+      // remarks is employer-only moderation feedback: the card branch opts in for
+      // the owner/admin, the shared constant must not (public / by-ids lists never
+      // render it).
+      expect(page.sql).toContain(', j.remarks');
+      expect(JOB_CARD_COLS).not.toContain('remarks');
 
-    const row = res.body.data[0];
-    expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
-    expect(row.applicant_count).toBe(2);
-    expect(row.remarks).toBe(REMARKS);
-    expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
-    for (const excluded of ['description', 'requirements', 'benefits', 'instructions']) {
-      expect(row).not.toHaveProperty(excluded);
+      const row = res.body.data[0];
+      expect(CARD_KEYS.every((key) => Object.hasOwn(row, key))).toBe(true);
+      expect(row.applicant_count).toBe(2);
+      expect(row.remarks).toBe(REMARKS);
+      expect(row.employers).toMatchObject({ id: EMPLOYER, company_name: 'Acme' });
+      for (const excluded of ['description', 'requirements', 'benefits', 'instructions']) {
+        expect(row).not.toHaveProperty(excluded);
+      }
     }
 
     // Neither count query takes the card swap or the applicant subquery.
@@ -76,6 +82,20 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     const counts = callsOf(/select count\(\*\)::int total,/)[0];
     expect(counts.sql).toContain('from job_vacancies where company_id = $1');
     expect(counts.sql).not.toMatch(/j\./);
+  });
+
+  it('anonymous card rows never select or return PESO remarks (public employer profile)', async () => {
+    stubList(job());
+
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?fields=card`);
+
+    expect(res.status).toBe(200);
+    // The page select is exactly the shared card columns: no j.remarks appended.
+    expect(callsOf(/^select j\./)[0].sql).toContain(`select ${JOB_CARD_COLS}, e.company_name`);
+    expect(callsOf(/^select j\./)[0].sql).not.toContain(', j.remarks');
+    // Postgres returns exactly the selected columns, so the row keeps no remarks
+    // key at all — not even remarks: null.
+    expect(Object.hasOwn(res.body.data[0], 'remarks')).toBe(false);
   });
 
   it('card rows carry experience_label, null when the posting has no Experience: line', async () => {
