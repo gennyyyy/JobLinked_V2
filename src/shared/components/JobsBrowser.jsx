@@ -29,6 +29,9 @@ const SALARY_OPTIONS = [
 const EXPERIENCE_OPTIONS = ['No experience', 'Entry level', '1–3 years', '3+ years']
 // The only jobs that may enter the AI candidate pool, same rule as the list.
 const isBrowsable = (job) => isJobOpen(job) && (!job.employers?.accreditation_status || job.employers.accreditation_status === 'approved')
+// location is canonical bare barangay, but imported rows may carry
+// "Barangay, Municipality, Province"; compare the barangay part only.
+const jobBarangay = (job) => String(job.location || '').split(',')[0].trim().toLowerCase()
 
 // 1:1 port of the reference opportunities page, shared by the public bulletin,
 // Browse Jobs and Saved jobs (saved=true renders the collection variant).
@@ -159,7 +162,7 @@ export default function JobsBrowser({
     const rank = ranking?.order
     return candidates
       .filter((job) => `${job.title} ${job.employers?.company_name || ''}`.toLowerCase().includes(text))
-      .filter((job) => (!filters.barangay || job.location === filters.barangay))
+      .filter((job) => (!filters.barangay || jobBarangay(job) === filters.barangay.toLowerCase()))
       .filter((job) => (!filters.field || job.field === filters.field))
       .filter((job) => (!filters.type || jobType(job) === filters.type))
       .filter((job) => (!filters.experience || experienceLevel(job) === filters.experience))

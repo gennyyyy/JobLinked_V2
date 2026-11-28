@@ -112,4 +112,23 @@ describe('Jobs accessibility', () => {
     expect(screen.getByLabelText('Barangay')).toHaveValue('')
     expect(screen.getByLabelText('Search your recommendations')).toHaveValue('')
   })
+
+  it('matches the barangay filter against full-address and bare locations', async () => {
+    listJobs.mockResolvedValue({
+      jobs: [
+        job({ id: 'job-1', location: 'Poblacion, Santa Maria, Bulacan' }),
+        job({ id: 'job-2', title: 'Cashier', location: 'Bagbaguin' }),
+      ],
+      total: 2,
+    })
+    await renderJobs()
+
+    fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Poblacion' } })
+    expect(screen.getByText('Barangay Health Worker')).toBeInTheDocument()
+    expect(screen.queryByText('Cashier')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Barangay'), { target: { value: 'Bagbaguin' } })
+    expect(screen.queryByText('Barangay Health Worker')).not.toBeInTheDocument()
+    expect(screen.getByText('Cashier')).toBeInTheDocument()
+  })
 })
