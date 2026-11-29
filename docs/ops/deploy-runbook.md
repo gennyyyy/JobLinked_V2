@@ -101,7 +101,11 @@ curl -s http://127.0.0.1:4000/api/health        # {"ok":true,"db":"ok"}
 ```
 
 Deploys are `git pull` → `npm ci --prefix server --omit=dev` → run migrations
-(§ Migration ledger) → `sudo systemctl restart joblinked-api`.
+(§ Migration ledger) → `sudo systemctl restart joblinked-api`. Run the pull and
+install **as the repo owner** (`sudo -u joblinked -H bash -c '…'`) — as any other
+user git refuses with "dubious ownership" and `npm ci` dies with EACCES
+mid-wipe (2026-11-29). After restart, run `npm run prod:smoke` from a dev
+checkout; it must exit 0.
 
 ## 3. Logs (JSON lines, ~30-day rotation)
 
@@ -195,6 +199,9 @@ upload, a company logo, and a CSV download — zero CSP violations. If Turnstile
 injected bootstrap trips `script-src`, the only permitted fallback is adding
 `'unsafe-inline'` to `script-src` (never `unsafe-eval`), recorded in the audit
 provenance table. Finally re-run the external scanner (F-15/F-16 should clear).
+
+**API contract after an API deploy (§2):** `npm run prod:smoke` must exit 0 — a 404 on
+`POST /api/jobs/by-ids` means the VPS API is running a stale build.
 
 ## Migration ledger
 
