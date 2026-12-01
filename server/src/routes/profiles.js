@@ -7,7 +7,7 @@ import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNume
 import { uploadSingle, uploadImage, uploadDir, relPath, mimeForExt } from '../upload.js';
 import { putImage, getImage, deleteImage } from '../profileImages.js';
 import { MAX_SKILLS, canonicalizeField, canonicalizeSkills } from '../vocabulary.js';
-import { NAME_FIELDS, NAME_STAMP_SQL, NAME_GUARD_SQL, isNameChange, nameLimitMessage } from '../nameChange.js';
+import { NAME_FIELDS, NAME_STAMP_SQL, NAME_GUARD_SQL, isNameChange, nameFieldError, nameLimitMessage } from '../nameChange.js';
 
 const router = Router();
 
@@ -64,6 +64,11 @@ const meRoutes = (path, table, role, allow) => {
         if (!field.ok) return err(res, 400, 'BAD_REQUEST', 'field must be a listed job field');
         patch[c] = field.value;
       } else {
+        // full_name is the legacy single-string name and can carry a suffix period.
+        if (NAME_FIELDS.includes(c) || c === 'full_name') {
+          const issue = nameFieldError(c, value);
+          if (issue) return err(res, 400, 'BAD_REQUEST', issue);
+        }
         patch[c] = value === '' ? (REQUIRED_TEXT.has(c) ? '' : null)
           : LOWERCASE_FIELDS.has(c) && typeof value === 'string' ? value.trim().toLowerCase()
             : value;

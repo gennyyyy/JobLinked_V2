@@ -16,6 +16,19 @@ export function isNameChange(patch, prior) {
   return componentChanged || norm(nextFullName) !== norm(prior.full_name);
 }
 
+const NAME_OK = (allowPeriod) => allowPeriod ? /^[\p{L}'\- .]+$/u : /^[\p{L}'\- ]+$/u;
+
+// String-only person names (mirrors the client's nameError). Empty/absent is
+// the caller's required/optional business; this only polices characters.
+export function nameFieldError(field, value) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (!v) return null;
+  const allowPeriod = field === 'middle_name' || field === 'suffix' || field === 'full_name';
+  return NAME_OK(allowPeriod).test(v) ? null
+    : `${field} may contain only letters, spaces, hyphens, and apostrophes.${allowPeriod ? ' Periods are allowed in this field.' : ''}`;
+}
+
 export function nameLimitMessage(nameChangedAt) {
   const next = new Date(new Date(nameChangedAt).getTime() + 30 * 24 * 60 * 60 * 1000);
   return `You can change your name again on ${next.toLocaleDateString('en-PH', {
