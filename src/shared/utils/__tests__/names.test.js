@@ -37,11 +37,13 @@ describe('nameError', () => {
     expect(nameError('Jr.', true)).toBeNull();
     expect(nameError('M.', true)).toBeNull();
     expect(nameError('Jr.')).not.toBeNull();
+    expect(nameError('Jr2', true)).not.toBeNull();
   });
   it('trims, rejects whitespace tricks, passes blanks through', () => {
     expect(nameError('  Juan  ')).toBeNull();
     expect(nameError('Juan\t123')).not.toBeNull();
     expect(nameError('')).toBeNull();
+    expect(nameError('   ')).toBeNull();
     expect(nameError(null)).toBeNull();
   });
 });
