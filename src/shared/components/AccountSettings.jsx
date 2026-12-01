@@ -157,6 +157,7 @@ export default function AccountSettings({ embedded = false, children, childrenBe
             <Field>
               <FieldLabel htmlFor="application-updates">Application &amp; Recruitment Updates</FieldLabel>
               <FieldDescription>Application, interview, and accreditation notices.</FieldDescription>
+              <FieldDescription>Applies to in-app notifications and email.</FieldDescription>
             </Field>
             <Switch id="application-updates" checked={updates} disabled={loadingPrefs} onCheckedChange={(v) => togglePref('application_updates', v)} />
           </Field>
@@ -164,6 +165,7 @@ export default function AccountSettings({ embedded = false, children, childrenBe
             <Field>
               <FieldLabel htmlFor="community-notices">Community Announcements</FieldLabel>
               <FieldDescription>PESO programs and employment notices.</FieldDescription>
+              <FieldDescription>Applies to in-app notifications and email.</FieldDescription>
             </Field>
             <Switch id="community-notices" checked={announcements} disabled={loadingPrefs} onCheckedChange={(v) => togglePref('community_announcements', v)} />
           </Field>
