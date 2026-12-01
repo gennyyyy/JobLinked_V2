@@ -73,6 +73,7 @@ describe('GET /api/account/export — job seeker', () => {
       employer_notes: null, interview_instructions: null,
       status_history: [{ status: 'Applied', remarks: null, changed_at: '2026-11-21T00:00:00.000Z' }],
     }]);
+    on(/from public\.resumes/, [{ file_name: 'cv.pdf', uploaded_at: '2026-11-30T00:00:00.000Z' }]);
 
     const r = await getExport();
     expect(r.status).toBe(200);
@@ -93,7 +94,14 @@ describe('GET /api/account/export — job seeker', () => {
     expect(r.body.notifications).toEqual([
       { type: 'application', title: 'Shortlisted', message: 'You were shortlisted', created_at: '2026-11-22T00:00:00.000Z' },
     ]);
-    expect(r.body).not.toHaveProperty('documents');
+    // ADR-066: the seeker's resume metadata returns to the export (file bytes
+    // never leave disk).
+    expect(r.body.documents).toEqual({
+      resumes: [{ file_name: 'cv.pdf', uploaded_at: '2026-11-30T00:00:00.000Z' }],
+    });
+    const resumeQuery = queries().find((q) => /from public\.resumes/.test(q.sql));
+    expect(resumeQuery.sql).toMatch(/order by uploaded_at desc/);
+    expect(resumeQuery.params).toEqual(['user-1']);
   });
 
   it("scopes every query to the caller — another user's rows are never read", async () => {

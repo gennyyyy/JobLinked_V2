@@ -189,6 +189,19 @@ describe('DELETE /api/account — job seeker', () => {
     expect(mocks.clearTokenCache).toHaveBeenCalledTimes(1);
   });
 
+  it('deletes the resume row and unlinks its file (ADR-066)', async () => {
+    asSeeker();
+    on(/select file_path from public\.resumes/, [{ file_path: 'resumes/user-1/cv.pdf' }]);
+
+    const r = await del({ confirm: 'ERASE' });
+    expect(r.status).toBe(200);
+
+    const delRows = txOf(/delete from public\.resumes where seeker_id = \$1/);
+    expect(delRows).toHaveLength(1);
+    expect(delRows[0].params).toEqual(['user-1']);
+    expect(unlink).toHaveBeenCalledWith(path.join('/uploads', 'resumes/user-1/cv.pdf'));
+  });
+
   it('two different seekers erase to distinct sentinel emails (no unique violation)', async () => {
     mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: { id: 'user-1', status: 'active' } });
     expect((await del({ confirm: 'ERASE' })).status).toBe(200);

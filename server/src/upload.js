@@ -120,5 +120,5 @@ export const uploadImage = () => (req, res, next) => {
   });
 };
 
-// Relative DB path: documents/<userId>/<uuid>-<name>
+// Relative DB path: resumes|documents/<userId>/<uuid>-<name>
 export const relPath = (bucket, userId, filename) => `${bucket}/${userId}/${filename}`;

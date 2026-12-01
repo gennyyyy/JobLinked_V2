@@ -116,6 +116,9 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
     const scrubbed = [];
 
     if (owned?.seeker) {
+      // Capture resume files before the scrub/delete so they can be unlinked.
+      const { rows: resumes } = await client.query(
+        'select file_path from public.resumes where seeker_id = $1', [req.user.id]);
       await client.query(
         `update public.job_seekers set
            first_name = '', middle_name = '', last_name = '', suffix = '', full_name = '', email = $2,
@@ -131,6 +134,8 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
          where id = $1`, [req.user.id, erasedEmail]);
       await client.query('delete from public.education where seeker_id = $1', [req.user.id]);
       await client.query('delete from public.work_experience where seeker_id = $1', [req.user.id]);
+      await client.query('delete from public.resumes where seeker_id = $1', [req.user.id]);
+      for (const r of resumes) unlink(r.file_path);
       // Placement records survive (RA 8759/10691); only free text goes.
       await client.query(
         `update public.job_applications
@@ -238,6 +243,10 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
     const notifications = (await pool.query(
       'select type, title, message, created_at from notifications where user_id = $1 order by created_at desc',
       [req.user.id])).rows;
+    // ADR-066: resume metadata only — the file bytes stay on disk.
+    const resumes = (await pool.query(
+      'select file_name, uploaded_at from public.resumes where seeker_id = $1 order by uploaded_at desc',
+      [req.user.id])).rows;
     const applications = (await pool.query(
       `select a.id, j.title as job_title, e.company_name, a.status, a.applied_at,
               a.interview_at, a.employer_notes, a.interview_instructions,
@@ -258,6 +267,7 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
       consents,
       applications,
       notifications,
+      documents: { resumes },
     };
   } else {
     // ADR-060: notifications are operational records that can name applicants

@@ -153,9 +153,16 @@ describe('POST /api/applications/:id/status', () => {
 });
 
 describe('GET /api/applications/company/:companyId', () => {
-  it('embeds the seeker and carries no resume field', async () => {
+  const RESUME = {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    file_name: 'cv.pdf',
+    file_path: `resumes/${SEEKER}/cv.pdf`,
+    uploaded_at: '2026-11-30T00:00:00.000Z',
+  };
+
+  it("embeds the seeker's current resume (ADR-066)", async () => {
     const token = loginAs({ id: EMPLOYER, role: 'employer' });
-    const row = { ...appRow, seeker: { id: SEEKER, full_name: 'Test Seeker' } };
+    const row = { ...appRow, seeker: { id: SEEKER, full_name: 'Test Seeker' }, resume: RESUME };
     on((sql) => /where j\.company_id = \$1/.test(sql), () => ({ rows: [row] }));
     const res = await request(app).get(`/api/applications/company/${EMPLOYER}`)
       .set('Cookie', token);
@@ -163,9 +170,21 @@ describe('GET /api/applications/company/:companyId', () => {
     const list = callsOf(/where j\.company_id = \$1/)[0];
     expect(list.params).toEqual([EMPLOYER]);
     expect(list.sql).toMatch(/json_build_object\('id', s\.id/);
-    expect(list.sql).not.toMatch(/resume/i);
+    // Exactly the one-resume subselect, keyed by the application's seeker.
+    expect(list.sql).toMatch(/json_build_object\('id', r\.id, 'file_name', r\.file_name, 'file_path', r\.file_path, 'uploaded_at', r\.uploaded_at\)\s+from resumes r where r\.seeker_id = a\.seeker_id limit 1/);
     expect(res.body[0].seeker.full_name).toBe('Test Seeker');
-    expect(res.body[0]).not.toHaveProperty('resume');
+    expect(res.body[0].resume).toEqual(RESUME);
+  });
+
+  it('carries resume: null for an applicant without a resume', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    const row = { ...appRow, seeker: { id: SEEKER, full_name: 'Test Seeker' }, resume: null };
+    on((sql) => /where j\.company_id = \$1/.test(sql), () => ({ rows: [row] }));
+    const res = await request(app).get(`/api/applications/company/${EMPLOYER}`)
+      .set('Cookie', token);
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toHaveProperty('resume');
+    expect(res.body[0].resume).toBeNull();
   });
 });
 
@@ -183,6 +202,9 @@ describe('GET /api/applications/mine', () => {
     expect(res.status).toBe(200);
     const mine = callsOf(/application_status_history h where h\.application_id = a\.id/)[0];
     expect(mine.sql).toMatch(/from job_applications a/);
+    // ADR-066: the resume embed is employer/admin-only — the seeker's own list
+    // stays lean.
+    expect(mine.sql).not.toMatch(/from resumes/);
     expect(mine.params).toEqual([SEEKER]); // seeker_id from the token, not the client
     expect(res.body[0].history).toEqual(history);
   });

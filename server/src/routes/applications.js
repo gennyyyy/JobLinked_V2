@@ -7,11 +7,15 @@ const router = Router();
 const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, employment_status, preferred_position, preferred_location';
 
 // Single-query embeds (no PostgREST ambiguous-FK problem server-side).
+// ADR-066: the current resume rides along only on the seekerJoin variants
+// (employer/admin views), so GET /applications/mine stays lean.
 const appSelect = (seekerJoin, withHistory = false) => `select a.*,
   json_build_object('id', j.id, 'title', j.title, 'location', j.location,
     'employment_type', j.employment_type, 'company_id', j.company_id,
     'employers', json_build_object('id', e.id, 'company_name', e.company_name)) as job${seekerJoin ? `,
-  json_build_object(${SEEKER_COLS.split(', ').map((c) => `'${c.trim()}', s.${c.trim()}`).join(', ')}) as seeker` : ''}${withHistory ? `,
+  json_build_object(${SEEKER_COLS.split(', ').map((c) => `'${c.trim()}', s.${c.trim()}`).join(', ')}) as seeker,
+  (select json_build_object('id', r.id, 'file_name', r.file_name, 'file_path', r.file_path, 'uploaded_at', r.uploaded_at)
+     from resumes r where r.seeker_id = a.seeker_id limit 1) as resume` : ''}${withHistory ? `,
   (select coalesce(json_agg(json_build_object('status', h.status, 'changed_at', h.changed_at) order by h.changed_at), '[]'::json)
    from application_status_history h where h.application_id = a.id) as history` : ''}
 from job_applications a
