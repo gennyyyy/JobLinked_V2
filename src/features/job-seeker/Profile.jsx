@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ImagePlus, Settings2, Trash2, UserRound } from 'lucide-react'
+import { FileText, ImagePlus, MoreHorizontal, Settings2, Trash2, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
 import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl, validateImageFile } from '@/shared/services/images'
+import { uploadResume, listResumes, deleteResume, validateFile, signedUrl } from '@/shared/services/documents'
 import { buildFullName, nameChangeLockHelp, nameError } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
 import { listEducation, addEducation, removeEducation, listEmployment } from '@/shared/services/seekers'
 import { InlineError } from '@/shared/components/dashboard'
 import Toast from '@/shared/components/Toast'
-import { TextField, SelectField, EmptyState, StatusBadge } from '@/shared/components/design'
+import { TextField, SelectField, Notice, EmptyState, StatusBadge } from '@/shared/components/design'
 import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
 import AccountSettings, { PrivacyPanel } from '@/shared/components/AccountSettings'
 import MfaPanel from '@/shared/components/MfaPanel'
@@ -50,6 +55,7 @@ const PROFILE_TABS = [
   { value: 'address', label: 'Address', title: 'Address', description: 'Where employers and PESO can reach you.' },
   { value: 'skills', label: 'Skills & experience', title: 'Skills, field & work experience', description: 'These details power simple, transparent skill matching.' },
   { value: 'education', label: 'Education', title: 'Education history', description: 'Your schools, attainment, and graduation details.' },
+  { value: 'resumes', label: 'My resumes', title: 'My resume', description: 'Upload the PDF or DOCX employers will see with your applications.' },
   { value: 'account', label: 'Account settings', title: 'Account settings', description: 'Manage your account preferences, privacy, and password.' },
 ]
 
@@ -91,6 +97,66 @@ function formFromUser(user) {
   }
 }
 
+function ResumeActions({ resume, onReplace, onDelete }) {
+  const [busy, setBusy] = useState('')
+  // Fetch on demand: prefetching the file would download it just to render links.
+  async function open(kind) {
+    setBusy(kind)
+    // Open the tab inside the click gesture so the popup blocker allows it.
+    const tab = kind === 'view' ? window.open('', '_blank') : null
+    if (tab) tab.opener = null
+    try {
+      const url = await signedUrl('resumes', resume.file_path)
+      if (kind === 'view') {
+        if (tab) tab.location.href = url
+      } else {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = resume.file_name
+        a.rel = 'noopener'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+      }
+      // Do not revoke: the URL is handed to a new tab that outlives this
+      // component. The browser cleans up on navigation.
+    } catch {
+      tab?.close()
+    } finally {
+      setBusy('')
+    }
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Actions for ${resume.file_name}`}
+          />
+        }
+      >
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={Boolean(busy)} onClick={() => open('view')}>
+          {busy === 'view' ? 'Opening…' : 'View'}<span className="sr-only"> (opens in new tab)</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={Boolean(busy)} onClick={() => open('download')}>
+          {busy === 'download' ? 'Preparing…' : 'Download'}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onReplace}>Replace</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={onDelete}>
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function Profile() {
   const { user, refreshUser } = useAuth()
   const { hash } = useLocation()
@@ -109,6 +175,10 @@ function Profile() {
   const [photoActionsOpen, setPhotoActionsOpen] = useState(false)
   const [cropFile, setCropFile] = useState(null)
   const photoActionsRef = useRef(null)
+  const [resumes, setResumes] = useState([])
+  const [resumeBusy, setResumeBusy] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [pendingDelete, setPendingDelete] = useState(null)
   const [educationList, setEducationList] = useState([])
   const [educationLoading, setEducationLoading] = useState(true)
   const [educationLoadError, setEducationLoadError] = useState('')
@@ -125,6 +195,10 @@ function Profile() {
   useEffect(() => {
     if (!userId) return
     let live = true
+    listResumes()
+      .then((rows) => { if (live) setResumes(rows || []) })
+      // The tab falls back to its empty state; an upload retries the load.
+      .catch(() => { /* unavailable */ })
     listEducation()
       .then((rows) => { if (live) setEducationList(rows || []) })
       .catch((err) => { if (live) setEducationLoadError(err.message || 'Failed to load education history') })
@@ -355,6 +429,42 @@ function Profile() {
     if (ACCOUNT_SETTINGS_SECTIONS.has(hash.slice(1))) navigate('/job-seeker/profile', { replace: true })
   }
 
+  // Selecting a file uploads it immediately — no staged draft.
+  async function pickResume(file) {
+    if (!file) return
+    const validationError = validateFile(file)
+    if (validationError) { setUploadError(validationError); return }
+    setUploadError('')
+    setResumeBusy(true)
+    try {
+      await uploadResume(file)
+      setResumes(await listResumes())
+    } catch (err) {
+      setUploadError(err.message || 'Failed to upload resume')
+    } finally {
+      setResumeBusy(false)
+    }
+  }
+
+  function handleResumePick(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    pickResume(file)
+  }
+
+  async function handleDeleteResume() {
+    setResumeBusy(true)
+    try {
+      await deleteResume(pendingDelete.id)
+      setResumes(await listResumes())
+    } catch (err) {
+      setUploadError(err.message || 'Failed to delete resume')
+    } finally {
+      setPendingDelete(null)
+      setResumeBusy(false)
+    }
+  }
+
   function handlePicture(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -418,7 +528,7 @@ function Profile() {
         saving={saving}
         saveLabel="Save my profile"
         savingLabel="Saving…"
-        showSave={activeTab !== 'account'}
+        showSave={activeTab !== 'account' && activeTab !== 'resumes'}
         saveHint="Changes are saved to your JobLinked account."
         sidebar={<PrivacyPanel />}
       >
@@ -671,6 +781,54 @@ function Profile() {
               </div>
             </div>
             </TabsContent>
+            <TabsContent value="resumes">
+              <div className="flex flex-col gap-4">
+                <Notice title="Your resume stays private">
+                  Only you, authorized PESO personnel, and employers you have applied to can open your resume.
+                </Notice>
+                {resumes[0] ? (
+                  <ul className="flex flex-col gap-4">
+                    <li className="rounded-xl border p-4" key={resumes[0].id}>
+                      <div className="flex items-start gap-3">
+                        <span className="soft-icon"><FileText className="size-5" /></span>
+                        <div className="min-w-0 flex-1">
+                          <h2 className="break-all text-sm font-medium">{resumes[0].file_name}</h2>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Added {formatDate(resumes[0].uploaded_at)}
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          <ResumeActions
+                            resume={resumes[0]}
+                            onReplace={() => document.getElementById('resume-upload')?.click()}
+                            onDelete={() => setPendingDelete(resumes[0])}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  </ul>
+                ) : (
+                  <EmptyState title="No resume added." description="Add a PDF, DOC, or DOCX file up to 5 MB." />
+                )}
+                <Field>
+                  <FieldLabel htmlFor="resume-upload">Choose a resume</FieldLabel>
+                  <Input
+                    id="resume-upload"
+                    type="file"
+                    accept=".pdf,.doc,.docx"
+                    disabled={resumeBusy}
+                    aria-invalid={Boolean(uploadError)}
+                    onChange={handleResumePick}
+                  />
+                  <FieldDescription>PDF up to 2 MB · DOC or DOCX up to 5 MB.</FieldDescription>
+                  {resumeBusy && <p role="status" className="text-xs text-muted-foreground">Uploading…</p>}
+                  {uploadError && <p role="alert" className="text-xs text-destructive">{uploadError}</p>}
+                </Field>
+                <p className="text-xs leading-6 text-muted-foreground">
+                  Replacing or deleting your resume updates what employers see for your applications.
+                </p>
+              </div>
+            </TabsContent>
             <TabsContent value="account">
               <AccountSettings embedded showPrivacy={false} aside={<SessionsPanel />}>
                 <ChangePassword embedded />
@@ -678,6 +836,21 @@ function Profile() {
               </AccountSettings>
             </TabsContent>
       </TabbedProfileLayout>
+
+      <Dialog open={Boolean(pendingDelete)} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete resume</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this resume? Employers you applied to will no longer see it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>Cancel</Button>
+            <Button type="button" variant="destructive" disabled={resumeBusy} onClick={handleDeleteResume}>Delete</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {cropFile && (
         <ImageCropModal

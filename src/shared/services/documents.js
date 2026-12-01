@@ -14,6 +14,21 @@ export function validateFile(file) {
   return null;
 }
 
+export async function uploadResume(file) {
+  const form = new FormData();
+  form.append('file', file);
+  const { path } = await api.post('files/resumes', form);
+  return path;
+}
+
+export async function listResumes() {
+  return api.get('files/resumes/mine');
+}
+
+export async function deleteResume(resumeId) {
+  return api.del(`files/resumes/${resumeId}`);
+}
+
 export async function uploadDocument(userId, docType, file, companyId, accreditationId = null) {
   void userId;
   void companyId;

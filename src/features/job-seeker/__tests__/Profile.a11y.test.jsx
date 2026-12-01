@@ -6,8 +6,16 @@ import Profile from '../Profile'
 vi.mock('../../../shared/hooks/useAuth', () => ({ default: vi.fn() }))
 vi.mock('../../../shared/services/auth', () => ({ updateProfile: vi.fn() }))
 vi.mock('../../../shared/services/reference', () => ({ getReferenceValues: vi.fn() }))
+vi.mock('../../../shared/services/documents', async (importOriginal) => ({
+  ...(await importOriginal()),
+  uploadResume: vi.fn(),
+  listResumes: vi.fn(),
+  deleteResume: vi.fn(),
+  signedUrl: vi.fn(),
+}))
 
 import useAuth from '../../../shared/hooks/useAuth'
+import { listResumes } from '../../../shared/services/documents'
 import { getReferenceValues } from '../../../shared/services/reference'
 
 async function openProfile() {
@@ -22,6 +30,7 @@ describe('Profile accessibility', () => {
       user: { id: 'u1', email: 'a@b.ph', first_name: 'Juana', last_name: 'Santos' },
       refreshUser: vi.fn(),
     })
+    listResumes.mockResolvedValue([])
     getReferenceValues.mockResolvedValue(['Construction'])
   })
 
@@ -33,7 +42,7 @@ describe('Profile accessibility', () => {
     for (const name of [/personal/i, /address/i, /skills/i, /education/i, /account settings/i]) {
       expect(profileCard).toContainElement(screen.getByRole('tab', { name }))
     }
-    expect(screen.queryByRole('tab', { name: /my resumes/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /my resumes/i })).toBeInTheDocument()
 
     for (const name of [
       /full name/i, /contact number/i, /professional headline/i, 'Profile Picture',
