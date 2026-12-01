@@ -186,9 +186,13 @@ router.patch('/admin/users/:id', ...admin, ah(async (req, res) => {
     'status','custom_role_id','accreditation_status','accreditation_remarks']);
   const patch = {};
   for (const k of Object.keys(body)) if (EDITABLE.has(k)) patch[k] = body[k];
-  // String-only person names: reject before the UPDATE is built, so a bad
-  // character can never reach the table.
+  // String-only person names: reject a changed bad value before the UPDATE is
+  // built. Unchanged values are skipped — ADR-058 disables the name fields in
+  // the UI but callers still send them, so a pre-rule stored name must not 400
+  // an unrelated edit.
   for (const f of [...NAME_FIELDS, 'full_name']) {
+    if (patch[f] === undefined) continue;
+    if (String(patch[f] ?? '').trim().toLowerCase() === String(profile[f] ?? '').trim().toLowerCase()) continue;
     const issue = nameFieldError(f, patch[f]);
     if (issue) return err(res, 400, 'BAD_REQUEST', issue);
   }

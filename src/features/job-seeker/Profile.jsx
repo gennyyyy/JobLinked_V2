@@ -167,6 +167,8 @@ function Profile() {
   const closeToast = useCallback(() => setToast(null), [])
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(() => formFromUser(user))
+  // ponytail: any edit counts — typing then reverting still shows Save (a harmless no-op save). Diff against formFromUser(user) if that ever matters.
+  const [dirty, setDirty] = useState(false)
   const [errors, setErrors] = useState({})
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -290,6 +292,7 @@ function Profile() {
   function setField(name, value) {
     setForm((previous) => ({ ...previous, [name]: value }))
     setErrors((previous) => ({ ...previous, [name]: undefined }))
+    setDirty(true)
   }
 
   // TagField emits the raw chip; swap in the vocabulary's casing when it knows it.
@@ -372,17 +375,22 @@ function Profile() {
         preferred_location: form.preferredLocation.trim() || null,
         skills: skillChips,
       }
-      if (hasComponents) {
-        patch.first_name = form.firstName.trim().toLowerCase()
-        patch.middle_name = form.middleName.trim().toLowerCase()
-        patch.last_name = form.lastName.trim().toLowerCase()
-        patch.suffix = form.suffix.trim().toLowerCase()
-      } else {
-        patch.full_name = form.name.trim()
+      // ADR-058: locked name fields are disabled and unchanged — omit them (and
+      // full_name) so a pre-rule stored value cannot 400 an unrelated save.
+      if (!nameLockHelp) {
+        if (hasComponents) {
+          patch.first_name = form.firstName.trim().toLowerCase()
+          patch.middle_name = form.middleName.trim().toLowerCase()
+          patch.last_name = form.lastName.trim().toLowerCase()
+          patch.suffix = form.suffix.trim().toLowerCase()
+        } else {
+          patch.full_name = form.name.trim()
+        }
       }
       await updateProfile(user.id, patch)
       if (refreshUser) await refreshUser(user)
       setForm((previous) => ({ ...previous, phone }))
+      setDirty(false)
     } catch (err) {
       setError(err.message || 'Failed to save profile')
       setToast({ message: 'Changes not saved', variant: 'error' })
@@ -528,7 +536,7 @@ function Profile() {
         saving={saving}
         saveLabel="Save my profile"
         savingLabel="Saving…"
-        showSave={activeTab !== 'account' && activeTab !== 'resumes'}
+        showSave={dirty && activeTab !== 'account' && activeTab !== 'resumes'}
         saveHint="Changes are saved to your JobLinked account."
         sidebar={<PrivacyPanel />}
       >
@@ -605,6 +613,7 @@ function Profile() {
                   onChange={(event) => {
                     const next = withPrefix(event.target.value)
                     setForm((previous) => ({ ...previous, phone: next }))
+                    setDirty(true)
                     // Keep an existing error only while the edited value is still invalid.
                     setErrors((previous) => (previous.phone && isValidPhone(next) ? { ...previous, phone: undefined } : previous))
                   }}

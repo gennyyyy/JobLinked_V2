@@ -109,4 +109,39 @@ describe('profiles PATCH name charset', () => {
 
     expect(res.status).toBe(200);
   });
+
+  // ADR-058 + the lock: the forms send the unchanged name fields, and a stored
+  // name that predates the rule must not turn an unrelated save into a 400.
+  const PRE_RULE_NAME = { first_name: 'ana', middle_name: 'santos2', last_name: 'cruz', suffix: '', full_name: 'ana santos2 cruz', name_changed_at: new Date().toISOString() };
+
+  it('200 for a seeker when an unchanged pre-rule name rides along with an unrelated field', async () => {
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+    priorName('job_seekers', PRE_RULE_NAME);
+    updateRows('job_seekers', [{ id: SEEKER, middle_name: 'santos2', phone: '09171234567' }]);
+
+    const res = await patchSeeker(token, { middle_name: 'santos2', phone: '09171234567' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('200 for an employer when an unchanged pre-rule name rides along with an unrelated field', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    priorName('employers', PRE_RULE_NAME);
+    updateRows('employers', [{ id: EMPLOYER, middle_name: 'santos2', phone: '09171234567' }]);
+
+    const res = await patchEmployer(token, { middle_name: 'santos2', phone: '09171234567' });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('400 when the pre-rule middle name is changed to another invalid value', async () => {
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+    priorName('job_seekers', PRE_RULE_NAME);
+
+    const res = await patchSeeker(token, { middle_name: 'san@tos' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe('middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.');
+    expectNoWrite('job_seekers');
+  });
 });

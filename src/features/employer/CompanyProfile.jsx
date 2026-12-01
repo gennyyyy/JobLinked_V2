@@ -110,6 +110,8 @@ function CompanyProfile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  // ponytail: any edit counts — reverting the text still shows Save (a harmless no-op save). Diff against the loaded row if that ever matters.
+  const [dirty, setDirty] = useState(false);
   const [company, setCompany] = useState(null);
   // ADR-058: the representative's name fields lock while the target's window is open.
   const nameLockHelp = nameChangeLockHelp(company?.name_changed_at);
@@ -234,10 +236,17 @@ function CompanyProfile() {
       // Everything else maps 1:1 to employers columns.
       const { name, email: _email, ...rest } = form;
       void _email;
-      const full_name = buildFullName(rest.first_name, rest.middle_name, rest.last_name, rest.suffix);
       const phone = normalizePhone(rest.phone);
       const representative_phone = normalizePhone(rest.representative_phone);
-      const patch = { ...rest, company_name: name, full_name, phone, representative_phone };
+      const patch = { ...rest, company_name: name, phone, representative_phone };
+      // ADR-058: locked representative names are disabled and unchanged — omit
+      // them (and the derived full_name) so a pre-rule stored value cannot 400
+      // an unrelated save.
+      if (nameLockHelp) {
+        for (const key of [...REPRESENTATIVE_NAME_FIELDS, "full_name"]) delete patch[key];
+      } else {
+        patch.full_name = buildFullName(rest.first_name, rest.middle_name, rest.last_name, rest.suffix);
+      }
 
       if (company) {
         // Route through updateProfile so the audit log is written and the
@@ -255,6 +264,7 @@ function CompanyProfile() {
       }
 
       setForm((previous) => ({ ...previous, phone, representative_phone }));
+      setDirty(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
@@ -343,6 +353,7 @@ function CompanyProfile() {
     onChange: (e) => {
       const next = PHONE_FIELDS.has(name) ? withPrefix(e.target.value) : e.target.value;
       setForm({ ...form, [name]: next });
+      setDirty(true);
       // Keep an existing phone error only while the edited value is still invalid.
       setErrors((previous) => (!PHONE_FIELDS.has(name) || !previous[name] || isValidPhone(next)
         ? { ...previous, [name]: undefined }
@@ -375,7 +386,7 @@ function CompanyProfile() {
         saving={saving}
         saveLabel="Save company profile"
         savingLabel="Saving…"
-        showSave={activeTab !== "account"}
+        showSave={dirty && activeTab !== "account"}
         status={saved ? "Company profile updated successfully." : ""}
         error={error}
         sidebar={<PrivacyPanel />}

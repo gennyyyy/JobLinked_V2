@@ -32,34 +32,47 @@ export default function Profile() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  // ponytail: any edit counts — reverting the name still shows Save (a harmless no-op save). Diff against the loaded user if that ever matters.
+  const [dirty, setDirty] = useState(false)
 
   function changeName(setter, field, value) {
     setter(value)
-    // Keep the field's error only while the edited value is still blank.
-    setNameErrors((previous) => (previous[field] && value.trim() ? { ...previous, [field]: '' } : previous))
+    setDirty(true)
+    // Any edit clears the field's error — an optional field may go invalid → blank.
+    setNameErrors((previous) => (previous[field] ? { ...previous, [field]: '' } : previous))
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
     const nextErrors = {}
-    if (!firstName.trim()) nextErrors.firstName = 'Enter your first name.'
-    else if (nameError(firstName)) nextErrors.firstName = nameError(firstName)
-    if (!lastName.trim()) nextErrors.lastName = 'Enter your last name.'
-    else if (nameError(lastName)) nextErrors.lastName = nameError(lastName)
+    // ADR-058: a locked name field is disabled and unchanged, so re-validating
+    // its stored value must not block the save.
+    if (!nameLockHelp) {
+      if (!firstName.trim()) nextErrors.firstName = 'Enter your first name.'
+      else if (nameError(firstName)) nextErrors.firstName = nameError(firstName)
+      if (!lastName.trim()) nextErrors.lastName = 'Enter your last name.'
+      else if (nameError(lastName)) nextErrors.lastName = nameError(lastName)
+      if (nameError(middleName, true)) nextErrors.middleName = nameError(middleName, true)
+      if (nameError(suffix, true)) nextErrors.suffix = nameError(suffix, true)
+    }
     setNameErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
     setError('')
     setSaved(false)
     try {
+      const patch = {}
       // Parts are stored lowercase, and this route does not lowercase them.
-      await updateProfile(user.id, {
-        first_name: firstName.trim().toLowerCase(),
-        middle_name: middleName.trim().toLowerCase(),
-        last_name: lastName.trim().toLowerCase(),
-        suffix: suffix.trim().toLowerCase(),
-      })
+      // ADR-058: the PATCH must not carry a locked name at all.
+      if (!nameLockHelp) {
+        patch.first_name = firstName.trim().toLowerCase()
+        patch.middle_name = middleName.trim().toLowerCase()
+        patch.last_name = lastName.trim().toLowerCase()
+        patch.suffix = suffix.trim().toLowerCase()
+      }
+      await updateProfile(user.id, patch)
       await refreshUser(user)
+      setDirty(false)
       setSaved(true)
     } catch (err) {
       setError(err.message || 'Failed to update profile.')
@@ -79,7 +92,7 @@ export default function Profile() {
       saving={saving}
       saveLabel="Save profile"
       savingLabel="Saving…"
-      showSave={activeTab === 'account'}
+      showSave={dirty && activeTab === 'account'}
       saveHint={saved ? 'Profile saved.' : 'Changes are saved to your JobLinked account.'}
       status={saved ? 'Profile saved.' : ''}
       error={error}
@@ -102,6 +115,7 @@ export default function Profile() {
               label="Middle Name"
               placeholder="e.g. Santos"
               value={titleCase(middleName)}
+              error={nameErrors.middleName}
               disabled={Boolean(nameLockHelp)}
               help={nameLockHelp || undefined}
               onChange={(event) => changeName(setMiddleName, 'middleName', event.target.value)}
@@ -120,6 +134,7 @@ export default function Profile() {
               label="Suffix"
               placeholder="e.g. Jr., Sr., III"
               value={titleCase(suffix)}
+              error={nameErrors.suffix}
               disabled={Boolean(nameLockHelp)}
               help={nameLockHelp || undefined}
               onChange={(event) => changeName(setSuffix, 'suffix', event.target.value)}

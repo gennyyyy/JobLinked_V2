@@ -42,6 +42,8 @@ async function openProfile() {
 }
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
+// Any edit counts as dirty; the optional headline keeps each test's own assertion intact.
+const touch = () => fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Cashier' } })
 
 const hasMarker = (name) => screen.getByLabelText(name).labels[0]?.querySelector('span.text-destructive')?.textContent === '*'
 
@@ -63,6 +65,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
     await screen.findByLabelText(/^Barangay/)
     save()
@@ -79,6 +82,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
     await screen.findByLabelText(/^Barangay/)
     save()
@@ -109,6 +113,7 @@ describe('Profile required fields', () => {
 
   it('still saves a legacy profile that only has a full name', async () => {
     await openProfile()
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -121,6 +126,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -134,6 +140,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -147,6 +154,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -159,6 +167,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -172,6 +181,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -184,6 +194,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -197,6 +208,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -210,6 +222,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     save()
 
     expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
@@ -223,6 +236,7 @@ describe('Profile required fields', () => {
       refreshUser: vi.fn(),
     })
     await openProfile()
+    touch()
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
     await screen.findByLabelText(/^Barangay/)
     save()
@@ -245,9 +259,14 @@ describe('Profile required fields', () => {
     })
     await openProfile()
     expect(screen.getByLabelText(/^Middle Name/)).toBeDisabled()
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    const payload = updateProfile.mock.calls[0][1]
+    for (const key of ['first_name', 'middle_name', 'last_name', 'suffix', 'full_name']) {
+      expect(payload).not.toHaveProperty(key)
+    }
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
   })
 

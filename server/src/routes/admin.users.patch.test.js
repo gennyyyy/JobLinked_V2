@@ -66,6 +66,11 @@ const profileRow = () => ({ rows: [{ tbl: 'job_seekers', profile: {
   status: 'active', id: USER_ID, first_name: 'Juan', middle_name: 'C', last_name: 'Cruz',
   suffix: 'Jr.', full_name: 'Juan C Cruz Jr.',
 } }] });
+// A name stored before the string-only rule: unchanged values must not 400.
+const preRuleProfileRow = () => ({ rows: [{ tbl: 'job_seekers', profile: {
+  status: 'active', id: USER_ID, first_name: 'Juan', middle_name: 'Santos2', last_name: 'Cruz',
+  suffix: 'Jr.', full_name: 'Juan Santos2 Cruz Jr.',
+} }] });
 
 describe('PATCH /admin/users/:id name guard', () => {
   it('400 for a non-letter last_name and no UPDATE is issued', async () => {
@@ -129,5 +134,24 @@ describe('PATCH /admin/users/:id name guard', () => {
     mocks.poolQuery.mockResolvedValueOnce(profileRow()).mockResolvedValueOnce({ rows: [{ id: USER_ID }] });
     const r = await patchUser({ full_name: 'juan cruz jr.' });
     expect(r.status).toBe(200);
+  });
+
+  // ADR-058: the client stops sending locked names, but an older client / any
+  // caller may still send them unchanged — that must not 400 the whole edit.
+  it('200 when an unchanged pre-rule name rides along with an unrelated edit', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(preRuleProfileRow()).mockResolvedValueOnce({ rows: [{ id: USER_ID }] });
+    const r = await patchUser({ middle_name: 'Santos2', phone: '09171234567' });
+    expect(r.status).toBe(200);
+    expect(mocks.poolQuery.mock.calls[1][0]).toMatch(/phone = \$\d+/);
+  });
+
+  it('400 when the pre-rule name is changed to another invalid value', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(preRuleProfileRow());
+    const r = await patchUser({ middle_name: 'Santos3' });
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.message).toBe(
+      'middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.',
+    );
+    expect(mocks.poolQuery).toHaveBeenCalledTimes(1); // findUserTable only
   });
 });

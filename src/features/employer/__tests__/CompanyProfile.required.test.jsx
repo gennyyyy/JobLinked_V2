@@ -44,6 +44,8 @@ async function openProfile() {
 const hasMarker = (name) => screen.getByLabelText(name).labels[0]
   ?.querySelector('span.text-destructive')?.textContent === '*'
 const save = () => fireEvent.click(screen.getByRole('button', { name: /save company profile/i }))
+// Any edit counts as dirty; the optional website keeps each test's own assertion intact.
+const touch = () => fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: 'https://example.ph' } })
 const LETTERS_ONLY = 'Use letters only — numbers and symbols are not allowed.'
 
 describe('CompanyProfile required fields', () => {
@@ -93,6 +95,7 @@ describe('CompanyProfile required fields', () => {
   it('blocks a minimal profile, shows the errors, and opens the owning tab', async () => {
     getEmployer.mockResolvedValue({ company_name: 'Santa Maria Trading' })
     await openProfile()
+    touch()
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
 
     save()
@@ -119,6 +122,7 @@ describe('CompanyProfile required fields', () => {
     getEmployer.mockResolvedValue(COMPLETE_COMPANY)
     await openProfile()
 
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -136,6 +140,7 @@ describe('CompanyProfile required fields', () => {
     getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, first_name: 'Ju@n' })
     await openProfile()
 
+    touch()
     save()
 
     expect(await screen.findByText(LETTERS_ONLY)).toBeInTheDocument()
@@ -147,6 +152,7 @@ describe('CompanyProfile required fields', () => {
     getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, suffix: 'Jr.' })
     await openProfile()
 
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -161,10 +167,14 @@ describe('CompanyProfile required fields', () => {
     })
     await openProfile()
 
+    touch()
     save()
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
-    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ middle_name: 'Santos2' }))
+    const payload = updateProfile.mock.calls[0][1]
+    for (const key of ['first_name', 'middle_name', 'last_name', 'suffix', 'full_name']) {
+      expect(payload).not.toHaveProperty(key)
+    }
     expect(screen.queryByText(LETTERS_ONLY)).not.toBeInTheDocument()
   })
 })

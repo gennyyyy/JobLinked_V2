@@ -64,11 +64,6 @@ const meRoutes = (path, table, role, allow) => {
         if (!field.ok) return err(res, 400, 'BAD_REQUEST', 'field must be a listed job field');
         patch[c] = field.value;
       } else {
-        // full_name is the legacy single-string name and can carry a suffix period.
-        if (NAME_FIELDS.includes(c) || c === 'full_name') {
-          const issue = nameFieldError(c, value);
-          if (issue) return err(res, 400, 'BAD_REQUEST', issue);
-        }
         patch[c] = value === '' ? (REQUIRED_TEXT.has(c) ? '' : null)
           : LOWERCASE_FIELDS.has(c) && typeof value === 'string' ? value.trim().toLowerCase()
             : value;
@@ -89,6 +84,15 @@ const meRoutes = (path, table, role, allow) => {
       const { rows } = await pool.query(
         `select first_name, middle_name, last_name, suffix, full_name, name_changed_at from ${table} where id = $1`, [req.user.id]);
       const priorRow = rows[0] || {};
+      // String-only names, policed on the fields this patch actually changes:
+      // ADR-058 disables the name fields in the UI but the forms still send the
+      // unchanged values, so a pre-rule stored name must not 400 an unrelated save.
+      for (const c of [...NAME_FIELDS, 'full_name']) {
+        if (patch[c] === undefined) continue;
+        if (String(patch[c] ?? '').trim().toLowerCase() === String(priorRow[c] ?? '').trim().toLowerCase()) continue;
+        const issue = nameFieldError(c, patch[c]);
+        if (issue) return err(res, 400, 'BAD_REQUEST', issue);
+      }
       if (NAME_FIELDS.some((c) => patch[c] !== undefined)) {
         patch.full_name = buildFullName(
           ...NAME_FIELDS.map((c) => (patch[c] !== undefined ? patch[c] : priorRow[c])),
