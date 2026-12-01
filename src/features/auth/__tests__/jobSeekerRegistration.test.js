@@ -49,6 +49,26 @@ describe('job-seeker registration validate()', () => {
     expect(validate(validForm({ middleName: 'Santos2' })).middleName).toBe(MESSAGE)
   })
 
+  it('rejects symbols in the middle name', () => {
+    expect(validate(validForm({ middleName: 'Sant@' })).middleName).toBe(MESSAGE)
+  })
+
+  it('rejects digits in the suffix', () => {
+    expect(validate(validForm({ suffix: 'Jr2' })).suffix).toBe(MESSAGE)
+  })
+
+  it('rejects a period in the first name', () => {
+    expect(validate(validForm({ firstName: 'J.R.' })).firstName).toBe(MESSAGE)
+  })
+
+  it('rejects a period in the last name', () => {
+    expect(validate(validForm({ lastName: 'Cruz.' })).lastName).toBe(MESSAGE)
+  })
+
+  it('rejects whitespace-padded invalid input', () => {
+    expect(validate(validForm({ firstName: ' Juan123 ' })).firstName).toBe(MESSAGE)
+  })
+
   it('rejects a symbol in the suffix', () => {
     expect(validate(validForm({ suffix: 'Jr#' })).suffix).toBe(MESSAGE)
   })

@@ -18,9 +18,10 @@ function EmployerRepresentativeStep({ errors, setErrors, inputClass, labelClass,
                   <Input id="repFirstName" name="repFirstName" type="text" placeholder="e.g. Maria" value={form?.repFirstName ?? ""} className={inputClass} onChange={(e) => field("repFirstName", e.target.value)} />
                     {errors?.repFirstName && <p className="text-danger text-xs mt-1">{errors.repFirstName}</p>}
                   </div>
-                  <div>
+                  <div data-invalid={!!errors?.repMiddleName}>
                     <Label htmlFor="repMiddleName" className={labelClass}>Middle Name <span className="text-muted-foreground font-normal">(optional)</span></Label>
                     <Input id="repMiddleName" name="repMiddleName" type="text" placeholder="e.g. Santos" value={form?.repMiddleName ?? ""} className={inputClass} onChange={(e) => field("repMiddleName", e.target.value)} />
+                    {errors?.repMiddleName && <p className="text-danger text-xs mt-1">{errors.repMiddleName}</p>}
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -29,9 +30,10 @@ function EmployerRepresentativeStep({ errors, setErrors, inputClass, labelClass,
                   <Input id="repLastName" name="repLastName" type="text" placeholder="e.g. Reyes" value={form?.repLastName ?? ""} className={inputClass} onChange={(e) => field("repLastName", e.target.value)} />
                     {errors?.repLastName && <p className="text-danger text-xs mt-1">{errors.repLastName}</p>}
                   </div>
-                  <div>
+                  <div data-invalid={!!errors?.repSuffix}>
                     <Label htmlFor="repSuffix" className={labelClass}>Suffix <span className="text-muted-foreground font-normal">(optional)</span></Label>
                   <Input id="repSuffix" name="repSuffix" type="text" placeholder="e.g. Jr., Sr., III" value={form?.repSuffix ?? ""} className={inputClass} onChange={(e) => field("repSuffix", e.target.value)} />
+                    {errors?.repSuffix && <p className="text-danger text-xs mt-1">{errors.repSuffix}</p>}
                   </div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">

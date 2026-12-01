@@ -189,6 +189,30 @@ describe('EmployerRegister address', () => {
     expect(authClientMock.signUp.email).not.toHaveBeenCalled()
   })
 
+  it('blocks submit and shows the shared message for a representative middle name with digits', async () => {
+    renderPage()
+    fillRequired()
+    await openTermsAndAgree()
+    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'Santos2' } })
+    triggerSubmit()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /confirm accreditation submission/i })).not.toBeInTheDocument()
+    expect(authClientMock.signUp.email).not.toHaveBeenCalled()
+  })
+
+  it('blocks submit and shows the shared message for a representative suffix with a symbol', async () => {
+    renderPage()
+    fillRequired()
+    await openTermsAndAgree()
+    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr#' } })
+    triggerSubmit()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /confirm accreditation submission/i })).not.toBeInTheDocument()
+    expect(authClientMock.signUp.email).not.toHaveBeenCalled()
+  })
+
   it('locks province and city to Bulacan / Santa Maria', () => {
     renderPage()
     const province = screen.getByLabelText(/province/i)

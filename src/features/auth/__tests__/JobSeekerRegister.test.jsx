@@ -77,7 +77,7 @@ function renderPage() {
   )
 }
 
-function fillRequired() {
+function fillPersonalStep() {
   fireEvent.change(screen.getByLabelText(/^first name/i), { target: { value: 'Juan' } })
   fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
   fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: 'juan@example.com' } })
@@ -86,6 +86,10 @@ function fillRequired() {
   fireEvent.change(screen.getByLabelText(/^password/i, { selector: 'input' }), { target: { value: 'password123!' } })
   fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: 'password123!' } })
   fireEvent.change(screen.getByLabelText(/employment status/i), { target: { value: 'Unemployed' } })
+}
+
+function fillRequired() {
+  fillPersonalStep()
   fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
   fireEvent.change(screen.getByLabelText(/street address/i), { target: { value: 'Norzagaray-Santa Maria Road' } })
   fireEvent.change(screen.getByLabelText(/barangay/i), { target: { value: 'Pulong Buhangin' } })
@@ -151,6 +155,32 @@ describe('JobSeekerRegister form', () => {
       field: 'Information Technology',
       skills: ['Welding'],
     })
+  })
+
+  it('keeps step 1 and shows the shared message for a middle name with digits', () => {
+    renderPage()
+    fillPersonalStep()
+    const middle = screen.getByLabelText(/middle name/i)
+    fireEvent.change(middle, { target: { value: 'Santos2' } })
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+
+    expect(screen.getByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
+
+    // Correcting the value clears the block and advances.
+    fireEvent.change(middle, { target: { value: 'Santos' } })
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
+  })
+
+  it('shows the shared message for a suffix with a symbol', () => {
+    renderPage()
+    fillPersonalStep()
+    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr#' } })
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+
+    expect(screen.getByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
   })
 
   it('labels every education field visibly', () => {

@@ -45,6 +45,26 @@ describe('employer registration validate()', () => {
     expect(validate(validForm({ repMiddleName: 'Santos2' })).repMiddleName).toBe(MESSAGE)
   })
 
+  it('rejects symbols in the representative middle name', () => {
+    expect(validate(validForm({ repMiddleName: 'Sant@' })).repMiddleName).toBe(MESSAGE)
+  })
+
+  it('rejects digits in the representative suffix', () => {
+    expect(validate(validForm({ repSuffix: 'Jr2' })).repSuffix).toBe(MESSAGE)
+  })
+
+  it('rejects a period in the representative first name', () => {
+    expect(validate(validForm({ repFirstName: 'J.R.' })).repFirstName).toBe(MESSAGE)
+  })
+
+  it('rejects a period in the representative last name', () => {
+    expect(validate(validForm({ repLastName: 'Reyes.' })).repLastName).toBe(MESSAGE)
+  })
+
+  it('rejects whitespace-padded invalid input', () => {
+    expect(validate(validForm({ repFirstName: ' Ana123 ' })).repFirstName).toBe(MESSAGE)
+  })
+
   it('rejects a symbol in the representative suffix', () => {
     expect(validate(validForm({ repSuffix: 'Jr#' })).repSuffix).toBe(MESSAGE)
   })

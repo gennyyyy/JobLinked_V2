@@ -21,7 +21,7 @@ import {
 
 const TOTAL_STEPS = 3;
 const STEP_FIELDS = [
-  ["firstName", "lastName", "email", "mobileNumber", "birthdate", "nationality", "employmentStatus", "password", "confirmPassword"],
+  ["firstName", "middleName", "lastName", "suffix", "email", "mobileNumber", "birthdate", "nationality", "employmentStatus", "password", "confirmPassword"],
   ["streetAddress", "barangayDistrict", "cityMunicipality", "provinceState", "postalCode"],
   ["agree", "confirmAccurate"],
 ];
