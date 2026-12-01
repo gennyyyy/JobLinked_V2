@@ -26,3 +26,11 @@ export function nameChangeLockHelp(nameChangedAt, now = new Date()) {
   })}.`;
 }
 
+// String-only person names: Unicode letters + spaces, hyphen, apostrophe.
+// `allowPeriod` covers Jr./M.-style marks in middle_name/suffix only.
+export function nameError(value, allowPeriod = false) {
+  const v = String(value ?? '').trim();
+  if (!v) return null;
+  const ok = allowPeriod ? /^[\p{L}'\- .]+$/u : /^[\p{L}'\- ]+$/u;
+  return ok.test(v) ? null : 'Use letters only — numbers and symbols are not allowed.';
+}

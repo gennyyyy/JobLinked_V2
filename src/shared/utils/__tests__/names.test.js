@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameChangeAvailableAt, nameChangeLockHelp } from '../names';
+import { nameChangeAvailableAt, nameChangeLockHelp, nameError } from '../names';
 
 const NOW = new Date('2026-11-26T00:00:00.000Z');
 const daysAgo = (n) => new Date(NOW.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
@@ -18,5 +18,30 @@ describe('name change cooldown', () => {
   it('releases at the 30-day boundary', () => {
     expect(nameChangeAvailableAt(daysAgo(30), NOW)).toBeNull();
     expect(nameChangeAvailableAt(daysAgo(31), NOW)).toBeNull();
+  });
+});
+
+describe('nameError', () => {
+  it('rejects digits and symbols', () => {
+    expect(nameError('Juan123')).toBe('Use letters only — numbers and symbols are not allowed.');
+    expect(nameError('Ju@n')).toBe('Use letters only — numbers and symbols are not allowed.');
+    expect(nameError('Juan#')).toBe('Use letters only — numbers and symbols are not allowed.');
+  });
+  it('accepts letters, spaces, hyphens, apostrophes, accented letters', () => {
+    expect(nameError('Dela Cruz')).toBeNull();
+    expect(nameError("O'Brien")).toBeNull();
+    expect(nameError('Santos-Del Rosario')).toBeNull();
+    expect(nameError('Muñoz')).toBeNull();
+  });
+  it('allows periods only in middle/suffix fields', () => {
+    expect(nameError('Jr.', true)).toBeNull();
+    expect(nameError('M.', true)).toBeNull();
+    expect(nameError('Jr.')).not.toBeNull();
+  });
+  it('trims, rejects whitespace tricks, passes blanks through', () => {
+    expect(nameError('  Juan  ')).toBeNull();
+    expect(nameError('Juan\t123')).not.toBeNull();
+    expect(nameError('')).toBeNull();
+    expect(nameError(null)).toBeNull();
   });
 });
