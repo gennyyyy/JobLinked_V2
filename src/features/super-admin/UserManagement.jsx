@@ -26,6 +26,7 @@ import Flash from '@/shared/components/Flash'
 import useDialog from '@/shared/hooks/useDialog'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, normalizePhone, withPrefix } from '@/shared/utils/phone'
+import { nameError } from '@/shared/utils/names'
 import { CountUp, EmptyState, H3, PageHeading, Panel, SearchInput, SelectField, StatusBadge, TextField } from '@/shared/components/design'
 import RoleManagement from './RoleManagement'
 
@@ -372,6 +373,12 @@ function UserManagement() {
     e.preventDefault()
     setActionError('')
     setSuccess('')
+    const nameIssue = nameError(inviteForm.first_name) || nameError(inviteForm.last_name)
+      || nameError(inviteForm.middle_name, true) || nameError(inviteForm.suffix, true)
+    if (nameIssue) {
+      setActionError(nameIssue)
+      return
+    }
     setInviting(true)
     try {
       const payload = {

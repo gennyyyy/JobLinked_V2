@@ -94,6 +94,21 @@ describe('UserManagement add-user invite', () => {
     )
   })
 
+  it('blocks an invite whose first name has a symbol', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'An@a' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    const alerts = await screen.findAllByText('Use letters only — numbers and symbols are not allowed.')
+    expect(alerts.length).toBeGreaterThan(0)
+    expect(inviteUser).not.toHaveBeenCalled()
+  })
+
   it('keeps a partial invite phone digit-only after blur', async () => {
     render(<UserManagement />)
     fireEvent.click(await screen.findByRole('button', { name: /add user/i }))

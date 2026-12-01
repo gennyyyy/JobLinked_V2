@@ -10,7 +10,7 @@ import SessionsPanel from '@/shared/components/SessionsPanel'
 import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
 import { Panel, TextField } from '@/shared/components/design'
 import { ROLE_LABELS } from '@/shared/constants'
-import { nameChangeLockHelp } from '@/shared/utils/names'
+import { nameChangeLockHelp, nameError } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 
 const PROFILE_TABS = [
@@ -43,7 +43,9 @@ export default function Profile() {
     event.preventDefault()
     const nextErrors = {}
     if (!firstName.trim()) nextErrors.firstName = 'Enter your first name.'
+    else if (nameError(firstName)) nextErrors.firstName = nameError(firstName)
     if (!lastName.trim()) nextErrors.lastName = 'Enter your last name.'
+    else if (nameError(lastName)) nextErrors.lastName = nameError(lastName)
     setNameErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
