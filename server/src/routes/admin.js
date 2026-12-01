@@ -4,6 +4,8 @@ import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
 import { ah, err, audit, isUuid, pageParams, withTransaction } from '../util.js';
 import { ACCOUNT_STATUSES, likeFilter } from './admin-shared.js';
+import { sendSystemAnnouncementEmail } from '../mailer.js';
+import { appOrigin } from '../appOrigin.js';
 import logger from '../logger.js';
 
 const router = Router();
@@ -294,6 +296,28 @@ router.post('/admin/system-notifications', ...notifyAdmin, ah(async (req, res) =
     [title, message, link]);
   void audit(req.user.id, 'notification.broadcast', null, null, { title, expires_at, sent: rowCount });
   res.json({ sent: rowCount });
+
+  // ADR-067: same opt-in predicate as the in-app fan-out above, mailed after the
+  // response so SMTP latency never touches it. Each send fails alone.
+  void (async () => {
+    try {
+      const { rows } = await pool.query(
+        `select u.email, u.full_name from (
+           select id, email, full_name from job_seekers where status = 'active'
+           union all select id, email, full_name from employers where status = 'active'
+           union all select id, email, full_name from super_admins where status = 'active') u
+         left join public.user_preferences p on p.user_id = u.id
+         where coalesce(p.community_announcements, true)`);
+      const url = link ? appOrigin() + link : null;
+      // ponytail: sequential loop, chunk/parallelize if opted-in member count grows
+      for (const r of rows) {
+        if (!r.email) continue;
+        try {
+          await sendSystemAnnouncementEmail({ to: r.email, name: r.full_name, title, message, url });
+        } catch { /* next */ }
+      }
+    } catch { /* best-effort: the broadcast itself already succeeded and is audited */ }
+  })();
 }));
 
 export default router;
