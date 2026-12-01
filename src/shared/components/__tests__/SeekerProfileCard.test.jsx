@@ -1,12 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../../services/seekers', () => ({
   listSeekerEducation: vi.fn(),
   listSeekerExperience: vi.fn(),
 }))
 
+vi.mock('../../services/documents', () => ({
+  signedUrl: vi.fn(),
+}))
+
 import { listSeekerEducation, listSeekerExperience } from '../../services/seekers'
+import { signedUrl } from '../../services/documents'
 import SeekerProfileCard from '../SeekerProfileCard'
 
 const applicant = {
@@ -41,6 +46,37 @@ describe('SeekerProfileCard', () => {
     expect(screen.getByText('welder, driver')).toBeInTheDocument()
     expect(await screen.findByText(/Sta Maria/)).toBeInTheDocument()
     expect(screen.getByText(/Welder . Acme/)).toBeInTheDocument()
+  })
+
+  it('opens the applicant resume from the profile card', async () => {
+    listSeekerEducation.mockResolvedValue([])
+    listSeekerExperience.mockResolvedValue([])
+    signedUrl.mockResolvedValue('blob:cv')
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    render(
+      <SeekerProfileCard
+        applicant={{
+          ...applicant,
+          resume: { file_path: 'resumes/s1/cv.pdf', file_name: 'cv.pdf' },
+        }}
+      />,
+    )
+
+    const button = screen.getByRole('button', { name: /view resume/i })
+    expect(button).toHaveTextContent('cv.pdf')
+    fireEvent.click(button)
+
+    await waitFor(() =>
+      expect(signedUrl).toHaveBeenCalledWith('resumes', 'resumes/s1/cv.pdf'),
+    )
+    expect(open).toHaveBeenCalledWith('blob:cv', '_blank', 'noopener')
+  })
+
+  it('renders no resume button when the applicant has no resume', () => {
+    listSeekerEducation.mockResolvedValue([])
+    listSeekerExperience.mockResolvedValue([])
+    render(<SeekerProfileCard applicant={applicant} />)
+
     expect(screen.queryByRole('button', { name: /view resume/i })).not.toBeInTheDocument()
   })
 

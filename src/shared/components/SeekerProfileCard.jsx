@@ -1,6 +1,9 @@
 import { useState, useEffect } from "react";
 import { GraduationCap, Briefcase, FileText } from "lucide-react";
+import { Button } from "../../components/ui/button";
+import { InlineError } from "./dashboard";
 import { listSeekerEducation, listSeekerExperience } from "../services/seekers";
+import { signedUrl } from "../services/documents";
 import { titleCase } from "../utils/titleCase";
 
 // Handles both legacy single-string values and comma-separated tag strings.
@@ -21,14 +24,15 @@ function InfoCard({ label, value, breakAll = false }) {
 }
 
 // Candidate credentials card. `applicant` is an application row with an
-// embedded `seeker` (GET /applications/company/:id). The card owns its
-// education/experience reads; any error resolves to empty credentials instead
-// of hanging on "Loading credentials…".
+// embedded `seeker` and `resume` (GET /applications/company/:id). The card owns
+// its education/experience reads; any error resolves to empty credentials
+// instead of hanging on "Loading credentials…".
 const NO_CREDENTIALS = { education: [], experience: [] };
 
 function SeekerProfileCard({ applicant }) {
   const seekerId = applicant.seeker?.id;
   const [credentials, setCredentials] = useState(() => (seekerId ? null : NO_CREDENTIALS));
+  const [resumeError, setResumeError] = useState("");
 
   useEffect(() => {
     if (!seekerId) return;
@@ -38,6 +42,16 @@ function SeekerProfileCard({ applicant }) {
       )
       .catch(() => setCredentials(NO_CREDENTIALS));
   }, [seekerId]);
+
+  async function openResume() {
+    if (!applicant.resume?.file_path) return;
+    try {
+      const url = await signedUrl("resumes", applicant.resume.file_path);
+      window.open(url, "_blank", "noopener");
+    } catch (err) {
+      setResumeError(err.message || "Could not open resume");
+    }
+  }
 
   return (
     <div className="surface space-y-4">
@@ -71,6 +85,13 @@ function SeekerProfileCard({ applicant }) {
             </div>
           ) : <p className="text-xs text-muted-foreground">No skills listed.</p>}
         </div>
+        {applicant.resume?.file_path && (
+          <Button type="button" onClick={openResume} className="mt-2.5 inline-flex max-w-full items-center gap-1.5 whitespace-normal break-all rounded-xl text-left px-3 py-2 text-xs font-medium bg-primary/10 border border-primary/25 text-primary hover:bg-primary/20 transition-colors cursor-pointer">
+            <FileText className="w-3.5 h-3.5" />
+            View Resume ({applicant.resume.file_name})
+          </Button>
+        )}
+        {resumeError && <div className="mt-2.5"><InlineError message={resumeError} /></div>}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
