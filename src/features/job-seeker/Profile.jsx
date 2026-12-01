@@ -237,6 +237,8 @@ function Profile() {
       if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
     } else if (form.name.trim().length < 3) {
       next.name = 'Enter your full name.'
+    } else if (nameError(form.name, true)) {
+      next.name = nameError(form.name, true)
     }
     if (!isValidPhone(form.phone)) next.phone = PHONE_ERROR
     if (!form.birthdate) next.birthdate = 'Enter your birthday.'

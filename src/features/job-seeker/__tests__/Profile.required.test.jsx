@@ -153,6 +153,31 @@ describe('Profile required fields', () => {
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
   })
 
+  it('blocks a legacy full name that contains numbers and says letters only', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, full_name: 'Juan123' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Full Name/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('still saves a legacy full name that contains a suffix period', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, full_name: 'Juan Dela Cruz Jr.' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
+  })
+
   it('prefills nationality and blocks a blank one', async () => {
     useAuth.mockReturnValue({ user: STORED, refreshUser: vi.fn() })
     await openProfile()
