@@ -5,6 +5,7 @@ import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
 import { Loader2 } from 'lucide-react';
 import { provision } from '@/shared/services/auth';
+import { nameError } from '@/shared/utils/names';
 import { takeApplyIntent } from '@/shared/lib/applyIntent';
 import useAuth from '@/shared/hooks/useAuth';
 import { PORTALS } from '@/shared/constants';
@@ -82,6 +83,12 @@ export default function CompleteRegistration() {
     // same consent flag the registration form parks.
     if (!termsAccepted) {
       setError('You must agree to the Terms of Use to continue.');
+      return;
+    }
+    const nameIssue = nameError(firstName) || nameError(lastName)
+      || nameError(middleName, true) || nameError(suffix, true);
+    if (nameIssue) {
+      setError(nameIssue);
       return;
     }
     setBusy(true);

@@ -182,6 +182,46 @@ describe('CompleteRegistration', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a name with digits before calling provision', async () => {
+    unprovisioned();
+    api.post.mockRejectedValueOnce(NO_PENDING());
+    renderWithRouter(<CompleteRegistration />);
+
+    await userEvent.type(await screen.findByLabelText(/first name/i), 'Juan123');
+    await userEvent.type(screen.getByLabelText(/last name/i), 'Doe');
+    await userEvent.click(screen.getByRole('checkbox', { name: /terms of use/i }));
+    await userEvent.click(screen.getByRole('button', { name: /complete registration/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Use letters only — numbers and symbols are not allowed.'
+    );
+    // Only the automatic merge attempt reached the server.
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits a suffix with a period', async () => {
+    unprovisioned();
+    api.post.mockRejectedValueOnce(NO_PENDING());
+    api.post.mockResolvedValueOnce({ role: 'job-seeker' });
+    renderWithRouter(<CompleteRegistration />);
+
+    await userEvent.type(await screen.findByLabelText(/first name/i), 'John');
+    await userEvent.type(screen.getByLabelText(/last name/i), 'Doe');
+    await userEvent.type(screen.getByLabelText(/suffix/i), 'Jr.');
+    await userEvent.click(screen.getByRole('checkbox', { name: /terms of use/i }));
+    await userEvent.click(screen.getByRole('button', { name: /complete registration/i }));
+
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('auth/provision', {
+      role: 'job-seeker',
+      first_name: 'John',
+      middle_name: '',
+      last_name: 'Doe',
+      suffix: 'Jr.',
+      email: 'test@example.com',
+      terms_accepted: true,
+    }));
+  });
+
   it('calls provision with company fields for employer', async () => {
     unprovisioned();
     api.post.mockRejectedValueOnce(NO_PENDING());
