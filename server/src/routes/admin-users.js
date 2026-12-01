@@ -7,7 +7,7 @@ import { requirePermission, unheldKey } from '../middleware/permissions.js';
 import { ah, err, audit, buildFullName, isUuid, pageParams, withTransaction } from '../util.js';
 import { USER_TABLES, ACCOUNT_STATUSES, likeFilter } from './admin-shared.js';
 import { appOrigin } from '../appOrigin.js';
-import { NAME_FIELDS, NAME_STAMP_SQL, NAME_GUARD_SQL, isNameChange, nameLimitMessage } from '../nameChange.js';
+import { NAME_FIELDS, NAME_STAMP_SQL, NAME_GUARD_SQL, isNameChange, nameFieldError, nameLimitMessage } from '../nameChange.js';
 import logger from '../logger.js';
 
 const router = Router();
@@ -186,6 +186,12 @@ router.patch('/admin/users/:id', ...admin, ah(async (req, res) => {
     'status','custom_role_id','accreditation_status','accreditation_remarks']);
   const patch = {};
   for (const k of Object.keys(body)) if (EDITABLE.has(k)) patch[k] = body[k];
+  // String-only person names: reject before the UPDATE is built, so a bad
+  // character can never reach the table.
+  for (const f of [...NAME_FIELDS, 'full_name']) {
+    const issue = nameFieldError(f, patch[f]);
+    if (issue) return err(res, 400, 'BAD_REQUEST', issue);
+  }
   if (patch.status !== undefined && !ACCOUNT_STATUSES.includes(patch.status)) {
     return err(res, 400, 'BAD_REQUEST', `status must be one of ${ACCOUNT_STATUSES.join(', ')}`);
   }
@@ -244,6 +250,12 @@ router.post('/admin/users/invite', ...admin, ah(async (req, res) => {
   const email = String(b.email || '').trim();
   if (!email || !b.first_name?.trim?.() || !b.last_name?.trim?.()) {
     return err(res, 400, 'BAD_REQUEST', 'email, first_name, and last_name are required');
+  }
+  // String-only person names: the profile's full_name is built from these
+  // components, so validate them here and reject before any DB work.
+  for (const f of ['first_name', 'middle_name', 'last_name', 'suffix']) {
+    const issue = nameFieldError(f, b[f]);
+    if (issue) return err(res, 400, 'BAD_REQUEST', issue);
   }
 
   // Resolve the effective base role: a custom role overrides `role` with its base_role.

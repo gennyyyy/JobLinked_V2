@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect } from 'vitest';
+import express from 'express';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 
 const adminSrc = readFileSync(path.join(process.cwd(), 'server', 'src/routes/admin-users.js'), 'utf8');
 
@@ -27,5 +28,78 @@ describe('admin users PATCH column filtering', () => {
 
   it('B13/F2: strips email — a local-only email change desyncs the Supabase login identity', () => {
     expect(adminSrc).toContain('delete body.email;');
+  });
+});
+
+// Runtime: the name-character guard rejects a bad component before the UPDATE
+// runs, while a period stays legal in middle_name/full_name.
+const USER_ID = '22222222-2222-4222-8222-222222222222';
+const mocks = vi.hoisted(() => ({ poolQuery: vi.fn(), connect: vi.fn(), txQuery: vi.fn(), reset: vi.fn() }));
+vi.mock('../db.js', () => ({ pool: { query: mocks.poolQuery, connect: mocks.connect } }));
+vi.mock('../ba.js', () => ({ auth: { api: { requestPasswordReset: mocks.reset } } }));
+vi.mock('../auth.js', () => ({
+  auth: (req, _res, next) => { req.user = { id: 'admin-1', email: 'a@x.com', role: 'super-admin' }; next(); },
+  optionalAuth: (_req, _res, next) => next(),
+  requireRole: (...roles) => (req, res, next) =>
+    roles.includes(req.user?.role) ? next() : res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Insufficient role' } }),
+}));
+process.env.RETENTION_DISABLE = '1';
+const { default: adminRoutes } = await import('./admin-users.js');
+
+let base, server;
+beforeAll(async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api', adminRoutes);
+  await new Promise((r) => { server = app.listen(0, '127.0.0.1', r); });
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+afterAll(() => new Promise((r) => server.close(r)));
+beforeEach(() => {
+  mocks.poolQuery.mockReset();
+  mocks.reset.mockReset().mockResolvedValue({ status: true });
+});
+
+const patchUser = (body) => fetch(`${base}/admin/users/${USER_ID}`, {
+  method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const profileRow = () => ({ rows: [{ tbl: 'job_seekers', profile: {
+  status: 'active', id: USER_ID, first_name: 'Juan', middle_name: 'C', last_name: 'Cruz',
+  suffix: 'Jr.', full_name: 'Juan C Cruz Jr.',
+} }] });
+
+describe('PATCH /admin/users/:id name guard', () => {
+  it('400 for a non-letter last_name and no UPDATE is issued', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow());
+    const r = await patchUser({ last_name: 'Reyes!' });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: {
+      code: 'BAD_REQUEST',
+      message: 'last_name may contain only letters, spaces, hyphens, and apostrophes.',
+    } });
+    expect(mocks.poolQuery).toHaveBeenCalledTimes(1); // findUserTable only
+  });
+
+  it('200 for a period in middle_name', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow()).mockResolvedValueOnce({ rows: [{ id: USER_ID }] });
+    const r = await patchUser({ middle_name: 'M.' });
+    expect(r.status).toBe(200);
+    expect(mocks.poolQuery.mock.calls[1][0]).toContain('middle_name = $2');
+  });
+
+  it('400 for a non-letter full_name and no UPDATE is issued', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow());
+    const r = await patchUser({ full_name: 'juan123' });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: {
+      code: 'BAD_REQUEST',
+      message: 'full_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.',
+    } });
+    expect(mocks.poolQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('200 for a period in full_name', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow()).mockResolvedValueOnce({ rows: [{ id: USER_ID }] });
+    const r = await patchUser({ full_name: 'juan cruz jr.' });
+    expect(r.status).toBe(200);
   });
 });

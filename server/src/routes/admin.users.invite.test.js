@@ -156,6 +156,24 @@ describe('invite runtime', () => {
     expect(mocks.poolQuery.mock.calls.some(([sql]) => /insert into audit_logs/.test(String(sql)))).toBe(false);
   });
 
+  it('400 when a name component holds a non-letter character, before any DB work', async () => {
+    const r = await post({ email: 'bad@x.com', role: 'job-seeker', first_name: 'An1', last_name: 'Cruz' });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: {
+      code: 'BAD_REQUEST',
+      message: 'first_name may contain only letters, spaces, hyphens, and apostrophes.',
+    } });
+    expect(mocks.poolQuery).not.toHaveBeenCalled();
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
+  it('still accepts a period in the suffix (Jr.)', async () => {
+    const r = await post({ email: 'jr@x.com', role: 'job-seeker', first_name: 'Ana', last_name: 'Cruz', suffix: 'Jr.' });
+    expect(r.status).toBe(201);
+    expect(authInsert()[1][0]).toBe('Ana Cruz Jr.');
+  });
+
   it('400 when an employer invite omits company_name', async () => {
     const r = await post({ email: 'e@x.com', role: 'employer', first_name: 'A', last_name: 'B' });
     expect(r.status).toBe(400);
