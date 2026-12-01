@@ -199,9 +199,18 @@ const noteBox = (html) => `<table role="presentation" width="100%" cellpadding="
   </tr>
 </table>`;
 
-// User data: collapse whitespace so a name cannot inject extra lines into the
-// text part; the html part escapes it separately.
-const displayName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim() || 'there';
+// User data: collapse whitespace so free text cannot inject extra lines into
+// the text part; the html part escapes it separately.
+const collapse = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+const displayName = (name) => collapse(name) || 'there';
+
+// Subjects keep user data to 64 visible characters so an enormous job title
+// cannot take over the inbox row.
+const subjectTitle = (value) => {
+  const text = collapse(value);
+  return text.length > 63 ? `${text.slice(0, 63)}…` : text;
+};
 
 // Both auth mails share one body shape: greeting, purpose, CTA, raw link,
 // expiry note, sign-off. The URL is Better Auth's and trusted; the name is
@@ -218,6 +227,39 @@ const authEmail = ({ user, url, purpose, cta, note, footerNote }) => {
         ctaButton(url, cta),
         rawLink(url),
         noteBox(`${EXPIRY}<br>${note}`),
+        '<p style="margin:0;font-size:15px;line-height:24px;color:#334155;">— The JobLinked team</p>',
+      ].join('\n'),
+      footerNote,
+    }),
+  };
+};
+
+// Shared shape for the three notification mails: greeting, heading, optional
+// body, and a CTA only when there is somewhere to send the reader. Every
+// user-controlled string is escaped here (html) or collapsed (text).
+const notificationEmail = ({ name, heading, body, cta, url, footerNote }) => {
+  const greeting = displayName(name);
+  const headingText = collapse(heading);
+  const bodyText = collapse(body);
+  return {
+    text: [
+      `Hi ${greeting},`,
+      '',
+      headingText,
+      ...(bodyText ? ['', bodyText] : []),
+      ...(url ? ['', url] : []),
+      '',
+      '— The JobLinked team',
+    ].join('\n'),
+    html: emailLayout({
+      preheader: escapeHtml(headingText),
+      bodyHtml: [
+        `<p style="margin:0 0 16px;font-size:16px;font-weight:600;color:#12325b;">Hi ${escapeHtml(greeting)},</p>`,
+        `<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155;">${escapeHtml(headingText)}</p>`,
+        ...(bodyText
+          ? [`<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155;">${escapeHtml(bodyText)}</p>`]
+          : []),
+        ...(url ? [ctaButton(url, cta), rawLink(url)] : []),
         '<p style="margin:0;font-size:15px;line-height:24px;color:#334155;">— The JobLinked team</p>',
       ].join('\n'),
       footerNote,
@@ -255,5 +297,55 @@ export const sendVerificationEmail = ({ user, url }) =>
       cta: 'Verify my email',
       note: "If you didn't create a JobLinked account, you can ignore this email.",
       footerNote: 'You’re receiving this because you signed up for JobLinked.',
+    }),
+  });
+
+export const sendApplicationStatusEmail = ({ to, name, status, jobTitle, url }) => {
+  const state = collapse(status);
+  const title = collapse(jobTitle);
+  return deliver({
+    to,
+    url,
+    kind: 'application_status',
+    subject: `Application ${state}: ${subjectTitle(title)}`,
+    ...notificationEmail({
+      name,
+      heading: `Your application for “${title}” is now ${state}.`,
+      cta: 'View my applications',
+      url,
+      footerNote: 'You’re receiving this because of an update to one of your JobLinked applications.',
+    }),
+  });
+};
+
+// ADR-060: the employer mail names the job, never the applicant.
+export const sendNewApplicationEmail = ({ to, name, jobTitle, url }) =>
+  deliver({
+    to,
+    url,
+    kind: 'new_application',
+    subject: `New applicant: ${subjectTitle(jobTitle)}`,
+    ...notificationEmail({
+      name,
+      heading: `A new applicant applied for “${collapse(jobTitle)}”.`,
+      cta: 'Review applicants',
+      url,
+      footerNote: 'You’re receiving this because someone applied to one of your JobLinked job posts.',
+    }),
+  });
+
+export const sendSystemAnnouncementEmail = ({ to, name, title, message, url }) =>
+  deliver({
+    to,
+    url,
+    kind: 'system_announcement',
+    subject: subjectTitle(title),
+    ...notificationEmail({
+      name,
+      heading: title,
+      body: message,
+      cta: 'Open JobLinked',
+      url,
+      footerNote: 'You’re receiving this because an announcement was sent to JobLinked members.',
     }),
   });
