@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', () => ({
   listUsers: async () => ({ data: [], total: 0, page: 1, pageSize: 25 }),
@@ -104,9 +104,86 @@ describe('UserManagement add-user invite', () => {
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
     fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
 
-    const alerts = await screen.findAllByText('Use letters only — numbers and symbols are not allowed.')
-    expect(alerts.length).toBeGreaterThan(0)
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert')
+    expect(alert).toHaveTextContent('Use letters only — numbers and symbols are not allowed.')
     expect(inviteUser).not.toHaveBeenCalled()
+  })
+
+  it('blocks an invite whose last name has a symbol', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cru2' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert')
+    expect(alert).toHaveTextContent('Use letters only — numbers and symbols are not allowed.')
+    expect(inviteUser).not.toHaveBeenCalled()
+  })
+
+  it('blocks an invite whose middle name has a number', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'M@ry' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert')
+    expect(alert).toHaveTextContent('Use letters only — numbers and symbols are not allowed.')
+    expect(inviteUser).not.toHaveBeenCalled()
+  })
+
+  it('blocks an invite whose suffix has a number', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr2' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    const alert = await within(screen.getByRole('dialog')).findByRole('alert')
+    expect(alert).toHaveTextContent('Use letters only — numbers and symbols are not allowed.')
+    expect(inviteUser).not.toHaveBeenCalled()
+  })
+
+  it('lets a middle initial with a period through (allowPeriod)', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'M.' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    await waitFor(() => expect(inviteUser).toHaveBeenCalled())
+    expect(inviteUser).toHaveBeenCalledWith(expect.objectContaining({ middle_name: 'M.' }))
+  })
+
+  it('lets a suffix with a period through (allowPeriod)', async () => {
+    render(<UserManagement />)
+    fireEvent.click(await screen.findByRole('button', { name: /add user/i }))
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'job-seeker' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'seeker@acme.test' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Ana' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Cruz' } })
+    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr.' } })
+    fireEvent.click(screen.getByRole('button', { name: /send invite/i }))
+
+    await waitFor(() => expect(inviteUser).toHaveBeenCalled())
+    expect(inviteUser).toHaveBeenCalledWith(expect.objectContaining({ suffix: 'Jr.' }))
   })
 
   it('keeps a partial invite phone digit-only after blur', async () => {

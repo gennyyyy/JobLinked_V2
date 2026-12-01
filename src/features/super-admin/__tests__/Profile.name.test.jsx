@@ -55,4 +55,14 @@ describe('super-admin Profile name rule', () => {
     expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
     expect(updateProfile).not.toHaveBeenCalled()
   })
+
+  it('shows the rule on both fields when first and last names are invalid together', async () => {
+    render(<MemoryRouter><Profile /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'An@a' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Reyes2' } })
+    fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
+
+    expect(await screen.findAllByText(INVALID_NAME)).toHaveLength(2)
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
 })
