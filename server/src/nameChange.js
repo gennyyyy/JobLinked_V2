@@ -18,15 +18,18 @@ export function isNameChange(patch, prior) {
 
 const NAME_OK = (allowPeriod) => allowPeriod ? /^[\p{L}'\- .]+$/u : /^[\p{L}'\- ]+$/u;
 
-// String-only person names (mirrors the client's nameError). Empty/absent is
-// the caller's required/optional business; this only polices characters.
+const NAME_MSG = (field, allowPeriod) =>
+  `${field} may contain only letters, spaces, hyphens, and apostrophes.${allowPeriod ? ' Periods are allowed in this field.' : ''}`;
+
+// String-only person names (mirrors the client's nameError). Absent/null/blank
+// is the caller's required/optional business; this polices type and characters.
 export function nameFieldError(field, value) {
-  if (typeof value !== 'string') return null;
+  if (value == null) return null;
+  const allowPeriod = field === 'middle_name' || field === 'suffix' || field === 'full_name';
+  if (typeof value !== 'string') return NAME_MSG(field, allowPeriod);
   const v = value.trim();
   if (!v) return null;
-  const allowPeriod = field === 'middle_name' || field === 'suffix' || field === 'full_name';
-  return NAME_OK(allowPeriod).test(v) ? null
-    : `${field} may contain only letters, spaces, hyphens, and apostrophes.${allowPeriod ? ' Periods are allowed in this field.' : ''}`;
+  return NAME_OK(allowPeriod).test(v) ? null : NAME_MSG(field, allowPeriod);
 }
 
 export function nameLimitMessage(nameChangedAt) {

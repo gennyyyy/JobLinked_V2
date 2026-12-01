@@ -34,8 +34,8 @@ describe('admin users PATCH column filtering', () => {
 // Runtime: the name-character guard rejects a bad component before the UPDATE
 // runs, while a period stays legal in middle_name/full_name.
 const USER_ID = '22222222-2222-4222-8222-222222222222';
-const mocks = vi.hoisted(() => ({ poolQuery: vi.fn(), connect: vi.fn(), txQuery: vi.fn(), reset: vi.fn() }));
-vi.mock('../db.js', () => ({ pool: { query: mocks.poolQuery, connect: mocks.connect } }));
+const mocks = vi.hoisted(() => ({ poolQuery: vi.fn(), reset: vi.fn() }));
+vi.mock('../db.js', () => ({ pool: { query: mocks.poolQuery } }));
 vi.mock('../ba.js', () => ({ auth: { api: { requestPasswordReset: mocks.reset } } }));
 vi.mock('../auth.js', () => ({
   auth: (req, _res, next) => { req.user = { id: 'admin-1', email: 'a@x.com', role: 'super-admin' }; next(); },
@@ -95,6 +95,34 @@ describe('PATCH /admin/users/:id name guard', () => {
       message: 'full_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.',
     } });
     expect(mocks.poolQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('400 for a period in first_name (period is only legal in middle_name/suffix/full_name)', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow());
+    const r = await patchUser({ first_name: 'juan.' });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: {
+      code: 'BAD_REQUEST',
+      message: 'first_name may contain only letters, spaces, hyphens, and apostrophes.',
+    } });
+    expect(mocks.poolQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('400 for a non-string middle_name and no UPDATE is issued', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow());
+    const r = await patchUser({ middle_name: 123 });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: {
+      code: 'BAD_REQUEST',
+      message: 'middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.',
+    } });
+    expect(mocks.poolQuery).toHaveBeenCalledTimes(1);
+  });
+
+  it('200 when clearing an optional name with an empty string', async () => {
+    mocks.poolQuery.mockResolvedValueOnce(profileRow()).mockResolvedValueOnce({ rows: [{ id: USER_ID }] });
+    const r = await patchUser({ middle_name: '' });
+    expect(r.status).toBe(200);
   });
 
   it('200 for a period in full_name', async () => {

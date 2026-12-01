@@ -174,6 +174,23 @@ describe('invite runtime', () => {
     expect(authInsert()[1][0]).toBe('Ana Cruz Jr.');
   });
 
+  it('400 with the matching field prefix for bad last_name/middle_name/suffix', async () => {
+    const cases = [
+      [{ last_name: 'Reyes.' }, 'last_name may contain only letters, spaces, hyphens, and apostrophes.'],
+      [{ middle_name: 'M1' }, 'middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.'],
+      [{ suffix: 'Jr@' }, 'suffix may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.'],
+      [{ middle_name: 123 }, 'middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.'],
+    ];
+    for (const [extra, message] of cases) {
+      const r = await post({ email: 'x@x.com', role: 'job-seeker', first_name: 'Ana', last_name: 'Cruz', ...extra });
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toEqual({ code: 'BAD_REQUEST', message });
+    }
+    expect(mocks.poolQuery).not.toHaveBeenCalled();
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
   it('400 when an employer invite omits company_name', async () => {
     const r = await post({ email: 'e@x.com', role: 'employer', first_name: 'A', last_name: 'B' });
     expect(r.status).toBe(400);

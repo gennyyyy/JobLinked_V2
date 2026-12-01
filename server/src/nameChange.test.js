@@ -11,12 +11,25 @@ describe('nameFieldError', () => {
     }
   });
 
-  it('absent, empty, whitespace-only, and non-string values are not errors', () => {
+  it('absent and blank values are not errors', () => {
     expect(nameFieldError('first_name', undefined)).toBeNull();
     expect(nameFieldError('first_name', null)).toBeNull();
     expect(nameFieldError('first_name', '')).toBeNull();
     expect(nameFieldError('first_name', '   ')).toBeNull();
-    expect(nameFieldError('first_name', 123)).toBeNull();
+  });
+
+  it('rejects non-string values with the field message', () => {
+    expect(nameFieldError('first_name', 123)).toBe(
+      'first_name may contain only letters, spaces, hyphens, and apostrophes.',
+    );
+    expect(nameFieldError('middle_name', 123)).toBe(
+      'middle_name may contain only letters, spaces, hyphens, and apostrophes. Periods are allowed in this field.',
+    );
+    for (const v of [true, {}, []]) {
+      expect(nameFieldError('last_name', v)).toBe(
+        'last_name may contain only letters, spaces, hyphens, and apostrophes.',
+      );
+    }
   });
 
   it('rejects digits and symbols with the field-prefixed message', () => {
