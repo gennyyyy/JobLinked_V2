@@ -49,7 +49,7 @@ const PAST = {
 
 async function openSkills() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  await screen.findByRole('button', { name: /save my profile/i })
+  await screen.findByRole('tab', { name: /personal/i })
   fireEvent.click(screen.getByRole('tab', { name: /skills/i }))
   return screen.findByRole('region', { name: 'Employment through JobLinked' })
 }

@@ -58,7 +58,7 @@ export function StatusBadge({ status }) {
         "draft",
         "pending",
     ].includes(key);
-    const bad = ["rejected", "removed", "flagged", "suspended", "revoked"].includes(key);
+    const bad = ["rejected", "removed", "flagged", "suspended", "revoked", "terminated"].includes(key);
     return (<Badge variant="secondary" className={cn("whitespace-nowrap", good && "bg-success-soft text-success", pending && "bg-warning-soft text-warning", bad && "bg-danger-soft text-destructive", !good && !pending && !bad && "bg-blue-soft text-primary")}>
       {label}
     </Badge>);

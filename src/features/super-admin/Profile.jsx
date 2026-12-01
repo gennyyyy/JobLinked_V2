@@ -28,6 +28,18 @@ export default function Profile() {
   const [middleName, setMiddleName] = useState(titleCase(user?.middle_name))
   const [lastName, setLastName] = useState(titleCase(user?.last_name))
   const [suffix, setSuffix] = useState(titleCase(user?.suffix))
+  // ponytail: literal snapshot of the loaded/submitted names — retyping a value with
+  // different capitalization than the load still counts as an edit (harmless no-op save).
+  const [pristine, setPristine] = useState(() => ({
+    firstName: titleCase(user?.first_name),
+    middleName: titleCase(user?.middle_name),
+    lastName: titleCase(user?.last_name),
+    suffix: titleCase(user?.suffix),
+  }))
+  const dirty = firstName !== pristine.firstName
+    || middleName !== pristine.middleName
+    || lastName !== pristine.lastName
+    || suffix !== pristine.suffix
   // ADR-058: the full name locks while the account's 30-day window is open.
   const nameLockHelp = nameChangeLockHelp(user?.name_changed_at)
   const [email] = useState(user?.email || '')
@@ -35,12 +47,9 @@ export default function Profile() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
-  // ponytail: any edit counts — reverting the name still shows Save (a harmless no-op save). Diff against the loaded user if that ever matters.
-  const [dirty, setDirty] = useState(false)
 
   function changeName(setter, field, value) {
     setter(sanitizeName(value, PERIOD_NAME_FIELDS.has(field)))
-    setDirty(true)
     // Any edit clears the field's error — an optional field may go invalid → blank.
     setNameErrors((previous) => (previous[field] ? { ...previous, [field]: '' } : previous))
   }
@@ -64,6 +73,7 @@ export default function Profile() {
     setError('')
     setSaved(false)
     try {
+      const submitted = { firstName, middleName, lastName, suffix }
       const patch = {}
       // Parts are stored lowercase, and this route does not lowercase them.
       // ADR-058: the PATCH must not carry a locked name at all.
@@ -75,7 +85,7 @@ export default function Profile() {
       }
       await updateProfile(user.id, patch)
       await refreshUser(user)
-      setDirty(false)
+      setPristine(submitted)
       setSaved(true)
     } catch (err) {
       setError(err.message || 'Failed to update profile.')
@@ -143,7 +153,14 @@ export default function Profile() {
               onChange={(event) => changeName(setSuffix, 'suffix', event.target.value)}
             />
           </div>
-          <TextField label="Email Address" type="email" value={email} readOnly />
+          <TextField
+            id="email-address"
+            label={<span>Email Address <span className="text-xs font-normal text-muted-foreground">(read only)</span></span>}
+            type="email"
+            disabled
+            className="disabled:opacity-75 disabled:bg-input/30 disabled:cursor-default"
+            value={email}
+          />
           <Panel id="administrator-access" title="Administrator access" description="Your role and access level are managed by the system." action={<ShieldCheck className="size-5 text-teal" />} size="sm">
             <dl className="grid grid-cols-[100px_1fr] gap-3 text-xs">
               <dt className="text-muted-foreground">Role</dt>

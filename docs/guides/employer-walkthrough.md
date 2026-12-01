@@ -65,7 +65,7 @@ A click-by-click demo for new employers. After login, the account lands in the *
 3. On **Company**, add the company logo and confirm the company name and industry.
 4. On **Contact & location**, confirm the address and contact details.
 5. On **Representative**, confirm the authorized representative.
-6. Click **Save company profile**.
+6. Click **Save company profile** (it appears once you make an edit).
 7. Expected: a saved confirmation.
 
 ## 6. Post a job

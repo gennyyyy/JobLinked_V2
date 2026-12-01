@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JobLinked — Architecture, DFD, ERD &amp; User Flowcharts</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #60a5fa;
+      --primary-soft: #1e293b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--primary); }
+    button.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    nav.tabs {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    main { max-width: 1440px; margin: 0 auto; padding: 24px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 17px; }
+    .card p.desc { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+    .viewport {
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      background: #ffffff;
+    }
+    .svg-wrap {
+      transform-origin: top left;
+      transition: transform 0.15s ease;
+      display: inline-block;
+      min-width: 100%;
+    }
+    .svg-wrap svg { max-width: none !important; height: auto; }
+    .err { color: #dc2626; font-family: monospace; font-size: 13px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>JobLinked — PESO Santa Maria Architecture &amp; Diagrams</h1>
+      <p>Frontend (React/Vite) · Backend (Express + Better Auth) · Database (PostgreSQL)</p>
+    </div>
+    <div class="controls">
+      <button id="zoomOut" type="button">− Zoom</button>
+      <button id="zoomReset" type="button">100%</button>
+      <button id="zoomIn" type="button">+ Zoom</button>
+      <button id="themeToggle" type="button">Dark UI</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs"></nav>
+  <main id="canvas"></main>
+
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'default',
+      securityLevel: 'loose',
+      flowchart: { htmlLabels: true, curve: 'basis' },
+      er: { useMaxWidth: false },
+    });
+
+    const SECTIONS = [
+      {
+        id: 'context',
+        label: '1. Context Diagram',
+        diagrams: [
+          {
+            title: 'Level-0 System Context Diagram',
+            desc: 'All human roles, PostgreSQL & disk stores, and external services (Cloudflare Turnstile, SMTP, OpenRouter LLM, optional Supabase fallback).',
+            code: `flowchart TB
+  classDef actor fill:#EFF6FF,stroke:#1D4ED8,stroke-width:2px,color:#1E3A8A
+  classDef system fill:#0F172A,stroke:#38BDF8,stroke-width:3px,color:#F8FAFC
+  classDef ext fill:#FFFBEB,stroke:#D97706,stroke-width:2px,color:#78350F
+  classDef store fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#064E3B
+
+  Guest["Public Visitor / Guest<br/>(Browse jobs, employers, FAQ, legal, register)"]:::actor
+  Seeker["Job Seeker<br/>(Profile, resume, AI job match, apply, track)"]:::actor
+  Employer["Employer<br/>(Accreditation, docs, job posts, applicants)"]:::actor
+  Admin["PESO Super Admin<br/>(Full or custom-role tagged oversight)"]:::actor
+
+  subgraph Platform["JobLinked Platform (Santa Maria, Bulacan PESO)"]
+    System["JobLinked Web & API System<br/>React/Vite SPA + Express 4 API + Better Auth"]:::system
+  end
+
+  PG[("PostgreSQL Database<br/>auth schema + public schema")]:::store
+  Disk[("Local File Storage<br/>server/uploads/")]:::store
+  Turnstile["Cloudflare Turnstile"]:::ext
+  SMTP["SMTP Mail Server"]:::ext
+  OpenRouter["OpenRouter / LLM API"]:::ext
+  Supa["Legacy Supabase Auth<br/>(Optional dual-window fallback)"]:::ext
+
+  Guest -->|"HTTPS: Public routes, signup, resume gen"| System
+  Seeker -->|"HTTPS + Cookie: Profile, apps, AI match, help"| System
+  Employer -->|"HTTPS + Cookie: Docs, petitions, jobs, hiring"| System
+  Admin -->|"HTTPS + Cookie: Accreditation, moderation, RBAC, reports"| System
+  System <-->|"pg Pool (20) & Kysely Pool (10)"| PG
+  System <-->|"multer write + auth file stream"| Disk
+  System <-->|"siteverify"| Turnstile
+  System -->|"SMTP 587/465"| SMTP
+  System <-->|"POST /chat/completions"| OpenRouter
+  System -.->|"Optional bearer fallback"| Supa`
+          },
+          {
+            title: 'Full-Stack Architecture Layers',
+            desc: 'Frontend SPA modules, Express middleware admission order, route modules, domain services, and storage boundaries.',
+            code: `flowchart LR
+  classDef fe fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A
+  classDef mw fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95
+  classDef rt fill:#ECFDF5,stroke:#059669,color:#064E3B
+  classDef svc fill:#FFF7ED,stroke:#EA580C,color:#7C2D12
+  classDef db fill:#F1F5F9,stroke:#334155,color:#0F172A
+
+  subgraph FE["Frontend SPA (React + Vite + StaticUrlRouter)"]
+    Pages["Feature Portals<br/>public-site · auth · job-seeker · employer · super-admin"]:::fe
+    AuthCtx["AuthProvider + ProtectedRoute"]:::fe
+    FeSvcs["src/shared/services/*"]:::fe
+    ApiClient["api.js + authClient (10s GET cache, credentials: include)"]:::fe
+  end
+
+  subgraph BE["Backend API (Express — server/src/app.js)"]
+    SecMW["helmet · compression · cors · requestId · requestLog · metrics"]:::mw
+    AuthMW["attachPrincipal + Rate Limiters (auth, upload, api)"]:::mw
+    BA["Better Auth (/api/auth/*)<br/>admin · twoFactor · captcha"]:::mw
+    Routes["15 Express Routers (/api/*)"]:::rt
+    DomainSvc["resolveRole · requirePermission · jobFeeFilter · aiProvider · score.js · upload.js · resumeDoc · mailer"]:::svc
+  end
+
+  subgraph DATA["Persistence & External"]
+    PG[("PostgreSQL: auth.* (5) + public.* (24)")]:::db
+    FS[("Disk: server/uploads/")]:::db
+    EXT["Turnstile · SMTP · OpenRouter"]:::db
+  end
+
+  Pages --> AuthCtx --> ApiClient
+  Pages --> FeSvcs --> ApiClient
+  ApiClient -->|"JSON / FormData / Blob"| SecMW --> AuthMW
+  AuthMW --> BA --> DomainSvc
+  AuthMW --> Routes --> DomainSvc
+  DomainSvc --> PG
+  DomainSvc --> FS
+  DomainSvc --> EXT`
+          }
+        ]
+      },
+      {
+        id: 'dfd',
+        label: '2. Data Flow Diagrams',
+        diagrams: [
+          {
+            title: 'DFD Level 1 — Platform Data Flows',
+            desc: 'Data stores D1–D7, processes P1–P6, actors, and external integrations.',
+            code: `flowchart LR
+  classDef ent fill:#EFF6FF,stroke:#1D4ED8,color:#1E3A8A
+  classDef proc fill:#ECFDF5,stroke:#059669,color:#064E3B
+  classDef store fill:#F1F5F9,stroke:#334155,color:#0F172A
+  classDef ext fill:#FFFBEB,stroke:#D97706,color:#78350F
+
+  Visitor(["Public Visitor"]):::ent
+  Seeker(["Job Seeker"]):::ent
+  Employer(["Employer"]):::ent
+  Admin(["PESO Super Admin"]):::ent
+
+  P1(["P1: Auth, 2FA & Provisioning"]):::proc
+  P2(["P2: Profiles, Resumes & Accreditation"]):::proc
+  P3(["P3: Jobs & Fee Filter"]):::proc
+  P4(["P4: AI Job Match & Help"]):::proc
+  P5(["P5: Applications & Employment"]):::proc
+  P6(["P6: Admin RBAC, Reports & RA 10173"]):::proc
+
+  D1[("D1: auth.*")]:::store
+  D2[("D2: Role & Staging")]:::store
+  D3[("D3: Accreditation & Media")]:::store
+  D4[("D4: Jobs & Vocab")]:::store
+  D5[("D5: Apps & Credentials")]:::store
+  D6[("D6: Notifications, Audit, Prefs, Legal")]:::store
+  D7[("D7: Disk server/uploads/")]:::store
+
+  Turnstile["Cloudflare Turnstile"]:::ext
+  SMTP["SMTP Mailer"]:::ext
+  LLM["OpenRouter LLM"]:::ext
+
+  Visitor --> P1
+  Visitor --> P2
+  Visitor --> P3
+  Seeker --> P1
+  Seeker --> P2
+  Seeker --> P4
+  Seeker --> P5
+  Seeker --> P6
+  Employer --> P1
+  Employer --> P2
+  Employer --> P3
+  Employer --> P4
+  Employer --> P5
+  Admin --> P2
+  Admin --> P3
+  Admin --> P6
+
+  P1 <--> Turnstile
+  P1 --> SMTP
+  P1 <--> D1
+  P1 <--> D2
+  P2 <--> D3
+  P2 <--> D7
+  P2 --> D6
+  P3 <--> D4
+  P3 --> D2
+  P3 --> D6
+  P4 <--> D2
+  P4 <--> D4
+  P4 <--> LLM
+  P5 <--> D5
+  P5 --> D4
+  P5 --> D6
+  P6 --> SMTP
+  P6 <--> D2
+  P6 <--> D5
+  P6 <--> D6`
+          },
+          {
+            title: 'DFD Level 2 — Job Publishing, Fee Filter & AI Match',
+            desc: 'Lexical fee scanning (block/hold), accreditation gating, skill-overlap seeker alerts, and OpenRouter/deterministic ranking.',
+            code: `flowchart LR
+  classDef emp fill:#ECFDF5,stroke:#059669,color:#064E3B
+  classDef sec fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D
+  classDef ai fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95
+  classDef db fill:#F1F5F9,stroke:#334155,color:#0F172A
+
+  Emp["Employer Job Form"] -->|"POST /api/jobs"| Vocab["vocabulary.js"]:::emp
+  Vocab --> FeeScan["jobFeeFilter.js scanJob()"]:::sec
+  FeeScan -->|"FEE_BLOCK_TERMS"| Block["422 FEE_POLICY_BLOCKED"]:::sec
+  FeeScan -->|"Clean + publish"| AccGate{"accreditation_status === approved?"}:::sec
+  AccGate -->|No| RejectAcc["403 ACCREDITATION_REQUIRED"]:::sec
+  AccGate -->|Yes| PubTx["TX: job_vacancies (published) + history"]:::emp
+  FeeScan -->|"FEE_HOLD_TERMS + accredited"| HoldTx["TX: status=pending + job_prohibited_flags"]:::sec
+  HoldTx --> AdminReview["Admin: POST /admin/jobs/:id/publish"]:::emp --> PubTx
+  PubTx --> JobsDB[("job_vacancies")]:::db
+
+  Seeker["Seeker AI Match"] -->|"POST /api/ai/job-match"| Cache{"matchCache hit?"}:::ai
+  Cache -->|Yes| Out["Return ranking + reasons"]:::ai
+  Cache -->|No| Pool["Seeker skills + published candidate jobs"]:::db
+  JobsDB --> Pool --> Det["score.js rankPool() (top 30 + fallback)"]:::ai
+  Det -->|"Public job JSON only (no PII)"| OR["OpenRouter LLM"]:::ai
+  OR -->|"OK"| Parse["parseModelRanking()"]:::ai --> Out
+  OR -->|"Failure / unconfigured"| Det`
+          }
+        ]
+      },
+      {
+        id: 'erd',
+        label: '3. Entity Relationship Diagram',
+        diagrams: [
+          {
+            title: 'Master ERD — All 29 PostgreSQL Tables',
+            desc: 'Full schema across auth.* (5 tables) and public.* (24 tables), including triggers and logical links.',
+            code: `erDiagram
+  auth_user ||--o{ auth_session : "userId"
+  auth_user ||--o{ auth_account : "userId"
+  auth_user ||--o{ auth_twoFactor : "userId"
+  auth_user ||--o| admin_invites : "user_id"
+  auth_user ||--o| pending_signups : "user_id"
+  auth_user ||--o| job_seekers : "same UUID"
+  auth_user ||--o| employers : "same UUID"
+  auth_user ||--o| super_admins : "same UUID"
+
+  reference_data ||--o{ job_seekers : "custom_role_id"
+  reference_data ||--o{ employers : "custom_role_id"
+  reference_data ||--o{ super_admins : "custom_role_id"
+  reference_data ||--o{ admin_invites : "custom_role_id"
+
+  employers ||--o{ employer_accreditations : "company_id"
+  super_admins ||--o{ employer_accreditations : "decided_by"
+  employers ||--o{ employer_documents : "company_id"
+  employer_accreditations ||--o{ employer_documents : "accreditation_id"
+  super_admins ||--o{ employer_documents : "reviewed_by"
+  employers ||--o{ employer_document_petitions : "company_id"
+  employer_accreditations ||--o{ employer_document_petitions : "accreditation_id"
+  super_admins ||--o{ employer_document_petitions : "decided_by"
+
+  employers ||--o{ job_vacancies : "company_id"
+  job_vacancies ||--o{ job_status_history : "job_id"
+  job_vacancies ||--o{ job_prohibited_flags : "job_id"
+  job_vacancies ||--o{ job_applications : "job_id"
+
+  job_seekers ||--o| resumes : "seeker_id"
+  job_seekers ||--o{ education : "seeker_id"
+  job_seekers ||--o{ work_experience : "seeker_id"
+  job_seekers ||--o{ job_applications : "seeker_id"
+  job_seekers ||--o{ employment_history : "seeker_id"
+  job_applications ||--o{ application_status_history : "application_id"
+  job_applications ||--o| employment_history : "trigger"
+
+  job_seekers ||--o{ profile_images : "seeker-avatar"
+  employers ||--o{ profile_images : "employer-logo"
+  auth_user ||--o{ notifications : "user_id"
+  auth_user ||--o| user_preferences : "user_id"
+  auth_user ||--o{ audit_logs : "user_id"
+  super_admins ||--o{ legal_documents : "updated_by"`
+          },
+          {
+            title: 'Jobs, Applications & Seeker Credentials Detail',
+            desc: 'Column-level ERD for job vacancies, fee flags, resumes, applications, and trigger-maintained employment history.',
+            code: `erDiagram
+  job_vacancies {
+    uuid id PK
+    uuid company_id FK
+    text title
+    text field
+    text location
+    text employment_type
+    text work_arrangement
+    numeric salary_min
+    numeric salary_max
+    int vacancies
+    date deadline
+    text_arr skills
+    job_status status
+  }
+  job_prohibited_flags {
+    uuid id PK
+    uuid job_id FK
+    text_arr matched_terms
+    text_arr source_fields
+    text severity
+    text resolved
+  }
+  job_applications {
+    uuid id PK
+    uuid job_id FK
+    uuid seeker_id FK
+    application_status status
+    text employer_notes
+    timestamptz interview_at
+    timestamptz applied_at
+  }
+  application_status_history {
+    bigint id PK
+    uuid application_id FK
+    application_status status
+    text remarks
+    uuid changed_by
+    timestamptz changed_at
+  }
+  employment_history {
+    uuid id PK
+    uuid application_id UK,FK
+    uuid seeker_id FK
+    text employer_name
+    text position
+    date start_date
+    date end_date
+    boolean is_current
+  }
+  resumes {
+    uuid id PK
+    uuid seeker_id UK,FK
+    text file_path
+    text file_name
+  }
+  job_vacancies ||--o{ job_prohibited_flags : flags
+  job_vacancies ||--o{ job_applications : receives
+  job_applications ||--o{ application_status_history : logs
+  job_applications ||--o| employment_history : triggers`
+          }
+        ]
+      },
+      {
+        id: 'flows',
+        label: '4. User-Level Flowcharts',
+        diagrams: [
+          {
+            title: 'Job Seeker Flowchart (job-seeker)',
+            desc: 'Registration, email verification, profile/resume upload & generation, AI match, application & employment tracking.',
+            code: `flowchart TD
+  classDef step fill:#ECFDF5,stroke:#059669,color:#064E3B
+  classDef gate fill:#FFFBEB,stroke:#D97706,color:#78350F
+  classDef db fill:#F1F5F9,stroke:#334155,color:#0F172A
+  classDef ai fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95
+
+  Reg(["/register/job-seeker (3 steps + RA 10173 consent)"]):::step --> SignUp["signUp() + POST /api/auth/pending-signup"]:::step
+  SignUp --> Verify["Verify email -> Sign In -> provision job_seekers"]:::step
+  Verify --> Dash["/job-seeker Overview"]:::step
+  Dash --> Prof["/job-seeker/profile (skills, avatar, education, experience)"]:::step
+  Prof --> Res{"Resume?"}:::gate
+  Res -->|Upload| UpRes["POST /api/files/resumes"]:::step
+  Res -->|Generate| GenRes["POST /api/resumes/generate (PDF/DOCX)"]:::step
+  Dash --> Browse["/job-seeker/jobs + /job-seeker/saved"]:::step
+  Browse --> Match{"AI Job Match?"}:::gate
+  Match -->|Yes| AIMatch["POST /api/ai/job-match"]:::ai --> Detail["/job-seeker/jobs/:jobId"]:::step
+  Match -->|No| Detail
+  Detail --> Apply["POST /api/applications"]:::step
+  Apply --> Gate{"Published & deadline >= today?"}:::gate
+  Gate -->|No| Err["400 / 409"]:::gate
+  Gate -->|Yes| App[("job_applications: Applied")]:::db
+  App --> Track["/job-seeker/applications"]:::step
+  Track --> Decision{"Status Update"}:::gate
+  Decision -->|"Accepted / Placed"| Trig["Trigger writes employment_history (is_current=true)"]:::db --> Emp["/job-seeker/employment"]:::step
+  Decision -->|"Terminated"| EndEmp["Trigger sets is_current=false, end_date"]:::db`
+          },
+          {
+            title: 'Employer Flowchart (employer)',
+            desc: 'Registration, 9-document accreditation & petitions, PESO approval gate, fee-filtered job posting, and hiring.',
+            code: `flowchart TD
+  classDef step fill:#F0FDF4,stroke:#16A34A,color:#14532D
+  classDef gate fill:#FFFBEB,stroke:#D97706,color:#78350F
+  classDef err fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D
+  classDef db fill:#F1F5F9,stroke:#334155,color:#0F172A
+
+  Reg(["/register/employer"]):::step --> Verify["Verify email -> Sign In -> provision employers (pending)"]:::step
+  Verify --> Dash["/employer Overview"]:::step
+  Dash --> Acc["/employer/accreditation + /employer/status"]:::step
+  Acc --> Docs["Upload 9 DOC_TYPES + file Petitions"]:::step --> Sub["POST /api/accreditations"]:::step
+  Sub --> Peso{"PESO Review?"}:::gate
+  Peso -->|"resubmission / rejected / revoked"| Acc
+  Peso -->|"approved"| Approved["Accreditation Approved (trigger synced)"]:::db
+  Dash --> Jobs["/employer/job-posts"]:::step --> Fee{"jobFeeFilter scanJob()"}:::gate
+  Fee -->|"FEE_BLOCK_TERMS"| Blk["422 Blocked"]:::err
+  Fee -->|"Draft"| Draft[("status = draft")]:::db
+  Fee -->|"Publish"| AccChk{"Approved?"}:::gate
+  AccChk -->|No| NoPub["403 ACCREDITATION_REQUIRED"]:::err
+  AccChk -->|Yes| HoldChk{"FEE_HOLD_TERMS?"}:::gate
+  HoldChk -->|Yes| Held[("status=pending + flag")]:::gate
+  HoldChk -->|No| Live[("status=published")]:::db
+  Live --> Apps["/employer/applicants -> POST /applications/:id/status"]:::step --> EmpTrack["/employer/employees"]:::step`
+          },
+          {
+            title: 'Super Admin Flowchart (super-admin)',
+            desc: 'Invite-only provisioning, break-glass vs custom_role_id RBAC permission gates, and oversight workflows.',
+            code: `flowchart TD
+  classDef adm fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95
+  classDef gate fill:#FFFBEB,stroke:#D97706,color:#78350F
+  classDef perm fill:#EFF6FF,stroke:#2563EB,color:#1E3A8A
+
+  Inv(["Admin Invite -> /reset-password -> provision super_admins"]):::adm --> RBAC{"custom_role_id?"}:::gate
+  RBAC -->|"null (Break-glass)"| Full["Full Admin Access"]:::adm --> Hub["/super-admin Hub"]:::adm
+  RBAC -->|"Set"| Perm["requirePermission() checks reference_data"]:::gate --> Hub
+  Hub -->|"accreditation.manage"| Acc["Review Docs, Petitions & Accreditations"]:::perm
+  Hub -->|"jobs.manage"| Jobs["Clear Fee Flags, Publish / Unpublish Jobs"]:::perm
+  Hub -->|"users.manage"| Users["Suspend, Invite, Assign Custom Role, Move Role, Revoke Sessions"]:::perm
+  Hub -->|"roles.manage"| Roles["CRUD custom_role bundles"]:::perm
+  Hub -->|"settings.manage"| Settings["Manage Vocabularies & Legal Docs"]:::perm
+  Hub -->|"reports.view"| Reports["Export RFC 4180 CSV Reports"]:::perm
+  Hub -->|"notifications.send"| Bcast["Broadcast Announcements"]:::perm
+  Hub -->|"logs.view"| Logs["View Audit Logs"]:::perm`
+          }
+        ]
+      }
+    ];
+
+    let activeTab = 'context';
+    let zoom = 1;
+    const tabsEl = document.getElementById('tabs');
+    const canvasEl = document.getElementById('canvas');
+
+    function applyZoom() {
+      document.querySelectorAll('.svg-wrap').forEach((el) => {
+        el.style.transform = `scale(${zoom})`;
+      });
+      document.getElementById('zoomReset').textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    async function renderSection(id) {
+      activeTab = id;
+      tabsEl.querySelectorAll('button').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.id === id);
+      });
+      const section = SECTIONS.find((s) => s.id === id);
+      canvasEl.innerHTML = '';
+
+      for (let i = 0; i < section.diagrams.length; i++) {
+        const d = section.diagrams[i];
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML = `<h2>${d.title}</h2><p class="desc">${d.desc}</p><div class="viewport"><div class="svg-wrap" id="d-${id}-${i}">Rendering…</div></div>`;
+        canvasEl.appendChild(card);
+        const target = card.querySelector('.svg-wrap');
+        try {
+          const { svg } = await mermaid.render(`m-${id}-${i}-${Date.now()}`, d.code);
+          target.innerHTML = svg;
+        } catch (e) {
+          target.innerHTML = `<div class="err">Diagram render error:\n${e?.message || e}</div>`;
+        }
+      }
+      applyZoom();
+    }
+
+    SECTIONS.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.id = s.id;
+      btn.textContent = s.label;
+      btn.addEventListener('click', () => renderSection(s.id));
+      tabsEl.appendChild(btn);
+    });
+
+    document.getElementById('zoomIn').addEventListener('click', () => { zoom = Math.min(2, zoom + 0.15); applyZoom(); });
+    document.getElementById('zoomOut').addEventListener('click', () => { zoom = Math.max(0.5, zoom - 0.15); applyZoom(); });
+    document.getElementById('zoomReset').addEventListener('click', () => { zoom = 1; applyZoom(); });
+    document.getElementById('themeToggle').addEventListener('click', (e) => {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+      e.target.textContent = dark ? 'Dark UI' : 'Light UI';
+    });
+
+    renderSection(activeTab);
+  </script>
+</body>
+</html>

@@ -20,7 +20,7 @@ import { getReferenceValues } from '../../../shared/services/reference'
 
 async function openProfile() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  return screen.findByRole('button', { name: /save my profile/i })
+  return screen.findByRole('tab', { name: /personal/i })
 }
 
 describe('Profile accessibility', () => {
@@ -75,6 +75,7 @@ describe('Profile accessibility', () => {
 
   it('keeps the save hint in a status region', async () => {
     await openProfile()
+    fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Cashier' } })
     expect(screen.getAllByRole('status').some((node) => node.textContent === 'Changes are saved to your JobLinked account.')).toBe(true)
   })
 })

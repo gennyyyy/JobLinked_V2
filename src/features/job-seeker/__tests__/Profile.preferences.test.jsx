@@ -43,7 +43,7 @@ const SKILLS = ['MS Excel', 'Teamwork', 'Welding']
 
 async function openSkills() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  await screen.findByRole('button', { name: /save my profile/i })
+  await screen.findByRole('tab', { name: /personal/i })
   fireEvent.click(screen.getByRole('tab', { name: /skills/i }))
   await screen.findByRole('textbox', { name: 'Preferred Jobs' })
 }
@@ -108,6 +108,7 @@ describe('Profile preferred jobs and locations', () => {
   it('sends null for both when left empty', async () => {
     await openSkills()
 
+    typeTag('Work Experience', 'Barista')
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())

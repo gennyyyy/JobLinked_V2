@@ -38,7 +38,7 @@ const ROW = {
 
 async function openResumes() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  await screen.findByRole('button', { name: /save my profile/i })
+  await screen.findByRole('tab', { name: /personal/i })
   fireEvent.click(screen.getByRole('tab', { name: /my resumes/i }))
   return screen.getByLabelText('Choose a resume')
 }

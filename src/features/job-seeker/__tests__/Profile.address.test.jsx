@@ -132,6 +132,7 @@ describe('Profile fields and save', () => {
     updateProfile.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve }))
     await openProfile()
 
+    fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     // Optimistic: the toast is up while updateProfile is still pending.
@@ -139,7 +140,8 @@ describe('Profile fields and save', () => {
     expect(screen.getByRole('button', { name: /saving/i })).toBeDisabled()
 
     resolveSave({})
-    expect(await screen.findByRole('button', { name: /save my profile/i })).toBeEnabled()
+    // The save succeeded, so the edits are no longer pending and the button hides.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument())
     expect(screen.getByText('Changes saved')).toBeInTheDocument()
   })
 
@@ -147,6 +149,7 @@ describe('Profile fields and save', () => {
     updateProfile.mockRejectedValue(new Error('Profile could not be saved'))
     await openProfile()
 
+    fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     expect(await screen.findByText('Changes not saved')).toBeInTheDocument()
@@ -309,6 +312,7 @@ describe('Profile fields and save', () => {
     await screen.findByText('No education history added')
     fireEvent.click(screen.getByRole('tab', { name: /personal/i }))
 
+    fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     // A failed save jumps to the tab that owns the first error.
@@ -391,6 +395,7 @@ describe('Profile fields and save', () => {
     expect(screen.getByLabelText(/^Province/)).toHaveValue('Bulacan')
     expect(screen.queryByRole('option', { name: 'Select city / municipality' })).not.toBeInTheDocument()
 
+    fireEvent.change(screen.getByLabelText(/street or local address/i), { target: { value: '48 Rizal Street' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
     expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({
@@ -419,6 +424,7 @@ describe('Profile fields and save', () => {
     await openProfile()
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
 
+    fireEvent.change(screen.getByLabelText(/street or local address/i), { target: { value: '48 Rizal Street' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -427,5 +433,28 @@ describe('Profile fields and save', () => {
       province_state: 'Bulacan',
       postal_code: '3022',
     }))
+  })
+
+  it('hides the save button again when an edit is reverted', async () => {
+    await openProfile()
+    const headline = screen.getByLabelText(/professional headline/i)
+
+    fireEvent.change(headline, { target: { value: 'Head cashier' } })
+    expect(screen.getByRole('button', { name: /save my profile/i })).toBeEnabled()
+
+    fireEvent.change(headline, { target: { value: 'Cashier' } })
+    expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the save button only while the form has unsaved edits', async () => {
+    await openProfile()
+    expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
+    expect(screen.getByRole('button', { name: /save my profile/i })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument())
   })
 })

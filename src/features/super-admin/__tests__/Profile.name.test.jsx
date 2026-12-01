@@ -136,6 +136,17 @@ describe('super-admin Profile name rule', () => {
     expect(screen.queryByText(INVALID_NAME)).not.toBeInTheDocument()
   })
 
+  it('hides the save button again when an edit is reverted', async () => {
+    render(<MemoryRouter><Profile /></MemoryRouter>)
+    const first = screen.getByLabelText(/first name/i)
+
+    fireEvent.change(first, { target: { value: 'Adriana' } })
+    expect(screen.getByRole('button', { name: /save profile/i })).toBeEnabled()
+
+    fireEvent.change(first, { target: { value: 'Adrian' } })
+    expect(screen.queryByRole('button', { name: /save profile/i })).not.toBeInTheDocument()
+  })
+
   it('shows the save button only while the form has unsaved edits', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
     expect(screen.queryByRole('button', { name: /save profile/i })).not.toBeInTheDocument()

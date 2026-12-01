@@ -17,5 +17,9 @@ describe('StatusBadge', () => {
     const { container: pending } = render(<StatusBadge status="Pending Review" />)
     expect(pending.textContent).toBe('Pending Review')
     expect(pending.firstChild.className).toContain('bg-warning-soft')
+
+    const { container: terminated } = render(<StatusBadge status="Terminated" />)
+    expect(terminated.textContent).toBe('Terminated')
+    expect(terminated.firstChild.className).toContain('bg-danger-soft')
   })
 })

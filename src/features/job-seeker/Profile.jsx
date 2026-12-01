@@ -174,8 +174,10 @@ function Profile() {
   const closeToast = useCallback(() => setToast(null), [])
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(() => formFromUser(user))
-  // ponytail: any edit counts — typing then reverting still shows Save (a harmless no-op save). Diff against formFromUser(user) if that ever matters.
-  const [dirty, setDirty] = useState(false)
+  // ponytail: literal snapshot of the loaded/submitted form — retyping a value with
+  // different capitalization than the load still counts as an edit (harmless no-op save).
+  const [pristine, setPristine] = useState(() => JSON.stringify(formFromUser(user)))
+  const dirty = JSON.stringify(form) !== pristine
   const [errors, setErrors] = useState({})
   const [avatarUrl, setAvatarUrl] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -300,7 +302,6 @@ function Profile() {
     const next = NAME_FIELDS.has(name) ? sanitizeName(value, NAME_FIELDS.get(name)) : value
     setForm((previous) => ({ ...previous, [name]: next }))
     setErrors((previous) => ({ ...previous, [name]: undefined }))
-    setDirty(true)
   }
 
   // TagField emits the raw chip; swap in the vocabulary's casing when it knows it.
@@ -363,6 +364,7 @@ function Profile() {
     try {
       const hasComponents = [form.firstName, form.middleName, form.lastName, form.suffix].some((v) => String(v || '').trim())
       const phone = normalizePhone(form.phone)
+      const submitted = { ...form, phone }
       const patch = {
         phone,
         headline: form.headline.trim(),
@@ -398,7 +400,7 @@ function Profile() {
       await updateProfile(user.id, patch)
       if (refreshUser) await refreshUser(user)
       setForm((previous) => ({ ...previous, phone }))
-      setDirty(false)
+      setPristine(JSON.stringify(submitted))
     } catch (err) {
       setError(err.message || 'Failed to save profile')
       setToast({ message: 'Changes not saved', variant: 'error' })
@@ -621,7 +623,6 @@ function Profile() {
                   onChange={(event) => {
                     const next = withPrefix(event.target.value)
                     setForm((previous) => ({ ...previous, phone: next }))
-                    setDirty(true)
                     // Keep an existing error only while the edited value is still invalid.
                     setErrors((previous) => (previous.phone && isValidPhone(next) ? { ...previous, phone: undefined } : previous))
                   }}

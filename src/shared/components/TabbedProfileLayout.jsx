@@ -33,7 +33,17 @@ export default function TabbedProfileLayout({
           )}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           <Tabs value={activeTab} onValueChange={onTabChange} className="gap-0">
-            <Panel title={activeSection.title} description={activeSection.description} size="sm">
+            <Panel
+              title={activeSection.title}
+              description={activeSection.description}
+              size="sm"
+              action={showSave && (
+                <Button type="submit" disabled={saving}>
+                  <Save data-icon="inline-start" />
+                  {saving ? savingLabel : saveLabel}
+                </Button>
+              )}
+            >
               <TabsList className="mb-3 h-auto w-full flex-wrap group-data-horizontal/tabs:h-auto">
                 {tabs.map((tab) => (
                   <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>
@@ -42,14 +52,8 @@ export default function TabbedProfileLayout({
               {children}
             </Panel>
           </Tabs>
-          {showSave && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {saveHint && <p role="status" className="text-xs text-muted-foreground">{saveHint}</p>}
-              <Button type="submit" disabled={saving}>
-                <Save data-icon="inline-start" />
-                {saving ? savingLabel : saveLabel}
-              </Button>
-            </div>
+          {showSave && saveHint && (
+            <p role="status" className="text-xs text-muted-foreground">{saveHint}</p>
           )}
         </form>
         {sidebar && <aside className="flex min-w-0 flex-col gap-4">{sidebar}</aside>}

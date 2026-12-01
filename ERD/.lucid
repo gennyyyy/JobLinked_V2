@@ -1,0 +1,26 @@
+{
+  "_comment": "Documented using Lucid for VS Code: https://marketplace.visualstudio.com/items?itemName=LucidSoftware.lucidforvscode",
+  "schemaVersion": 2,
+  "diagrams": [
+    {
+      "documentId": "2b5df70d-e756-4cd7-b050-ba90c3a04f7b",
+      "title": "Joblinked",
+      "pages": [
+        {
+          "id": "0_0",
+          "title": "Page 1"
+        }
+      ],
+      "artifacts": [
+        {
+          "fileName": "joblinked_2b5df70d-e756-4cd7-b050-ba90c3a04f7b.json",
+          "format": "json",
+          "scope": {
+            "type": "document"
+          },
+          "actionHistoryLength": 9510
+        }
+      ]
+    }
+  ]
+}

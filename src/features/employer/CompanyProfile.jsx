@@ -110,8 +110,6 @@ function CompanyProfile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  // ponytail: any edit counts — reverting the text still shows Save (a harmless no-op save). Diff against the loaded row if that ever matters.
-  const [dirty, setDirty] = useState(false);
   const [company, setCompany] = useState(null);
   // ADR-058: the representative's name fields lock while the target's window is open.
   const nameLockHelp = nameChangeLockHelp(company?.name_changed_at);
@@ -120,6 +118,10 @@ function CompanyProfile() {
     province_state: FIXED_PROVINCE,
     postal_code: FIXED_POSTAL_CODE,
   });
+  // ponytail: literal snapshot of the loaded/submitted form — retyping a value with
+  // different capitalization than the load still counts as an edit (harmless no-op save).
+  const [pristine, setPristine] = useState(() => JSON.stringify(form));
+  const dirty = JSON.stringify(form) !== pristine;
   const [errors, setErrors] = useState({});
   const [tab, setTab] = useState("company");
   const activeTab = ACCOUNT_SETTINGS_SECTIONS.has(hash.slice(1)) ? "account" : tab;
@@ -140,7 +142,7 @@ function CompanyProfile() {
         if (!live) return;
         setCompany(data);
         if (data) {
-          setForm({
+          const next = {
             name: titleCase(data.company_name),
             industry: data.industry || "",
             house_number_unit: titleCase(data.house_number_unit),
@@ -162,7 +164,9 @@ function CompanyProfile() {
             representative_email: data.representative_email || "",
             representative_phone: data.representative_phone || "",
             representative_position: data.representative_position || "",
-          });
+          };
+          setForm(next);
+          setPristine(JSON.stringify(next));
         }
       })
       .catch((err) => { if (live) setError(err.message || "Failed to load profile") })
@@ -238,6 +242,7 @@ function CompanyProfile() {
       void _email;
       const phone = normalizePhone(rest.phone);
       const representative_phone = normalizePhone(rest.representative_phone);
+      const submitted = { ...form, phone, representative_phone };
       const patch = { ...rest, company_name: name, phone, representative_phone };
       // ADR-058: locked representative names are disabled and unchanged — omit
       // them (and the derived full_name) so a pre-rule stored value cannot 400
@@ -264,7 +269,7 @@ function CompanyProfile() {
       }
 
       setForm((previous) => ({ ...previous, phone, representative_phone }));
-      setDirty(false);
+      setPristine(JSON.stringify(submitted));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
@@ -357,7 +362,6 @@ function CompanyProfile() {
           ? sanitizeName(e.target.value, name === "middle_name" || name === "suffix")
           : e.target.value;
       setForm({ ...form, [name]: next });
-      setDirty(true);
       // Keep an existing phone error only while the edited value is still invalid.
       setErrors((previous) => (!PHONE_FIELDS.has(name) || !previous[name] || isValidPhone(next)
         ? { ...previous, [name]: undefined }

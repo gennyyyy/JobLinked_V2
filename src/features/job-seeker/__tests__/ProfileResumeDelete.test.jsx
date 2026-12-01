@@ -49,7 +49,7 @@ describe('Profile resume delete', () => {
   it('deletes the resume after the confirmation dialog and shows the empty state', async () => {
     listResumes.mockResolvedValueOnce([ROW]).mockResolvedValueOnce([])
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    await screen.findByRole('button', { name: /save my profile/i })
+    await screen.findByRole('tab', { name: /personal/i })
     fireEvent.click(screen.getByRole('tab', { name: /my resumes/i }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Actions for juana-cv.pdf' }))

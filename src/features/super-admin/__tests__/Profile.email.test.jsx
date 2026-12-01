@@ -36,7 +36,7 @@ describe('super-admin Profile', () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
     const email = screen.getByLabelText(/email address/i)
     expect(email).toHaveValue('admin@example.com')
-    expect(email.readOnly).toBe(true)
+    expect(email.disabled).toBe(true)
   })
 
   it('submitting updates only the name parts', async () => {

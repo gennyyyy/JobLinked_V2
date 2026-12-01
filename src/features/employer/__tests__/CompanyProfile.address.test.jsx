@@ -93,6 +93,7 @@ describe('CompanyProfile address fields', () => {
     await openProfile()
     fireEvent.click(screen.getByRole('tab', { name: /contact & location/i }))
 
+    fireEvent.change(screen.getByLabelText(/street address/i), { target: { value: '12 Mabini Street, Suite 2' } })
     fireEvent.click(screen.getByRole('button', { name: /save company profile/i }))
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -198,6 +199,7 @@ describe('CompanyProfile address fields', () => {
     getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, phone: '', representative_phone: '' })
     await openProfile()
 
+    fireEvent.change(screen.getByLabelText(/^Company Name/), { target: { value: 'Santa Maria Trading Inc.' } })
     fireEvent.click(screen.getByRole('button', { name: /save company profile/i }))
 
     expect(await screen.findByText('Contact number is required')).toBeInTheDocument()
@@ -358,5 +360,30 @@ describe('CompanyProfile address fields', () => {
     expect(screen.getByLabelText(/current password/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument()
     expect(document.querySelectorAll('form')).toHaveLength(1)
+  })
+
+  it('hides the save button again when an edit is reverted', async () => {
+    getEmployer.mockResolvedValue(COMPLETE_COMPANY)
+    await openProfile()
+    const website = screen.getByLabelText(/^Website/)
+
+    fireEvent.change(website, { target: { value: 'https://example.ph' } })
+    expect(screen.getByRole('button', { name: /save company profile/i })).toBeEnabled()
+
+    fireEvent.change(website, { target: { value: '' } })
+    expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the save button only while the form has unsaved edits', async () => {
+    getEmployer.mockResolvedValue(COMPLETE_COMPANY)
+    await openProfile()
+    expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/^Website/), { target: { value: 'https://example.ph' } })
+    expect(screen.getByRole('button', { name: /save company profile/i })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /save company profile/i }))
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument())
   })
 })

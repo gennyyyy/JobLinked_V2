@@ -42,10 +42,17 @@ const SKILLS = ['MS Excel', 'Teamwork', 'Welding']
 
 async function openSkills() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  await screen.findByRole('button', { name: /save my profile/i })
+  await screen.findByRole('tab', { name: /personal/i })
   fireEvent.click(screen.getByRole('tab', { name: /skills/i }))
   // input[list] is a combobox once the datalist (and its vocabulary) loaded.
   await screen.findByRole('combobox', { name: /your skills/i })
+}
+
+// Commit a Work Experience tag: a real edit that leaves field and skills alone.
+function typeExperience(text) {
+  const input = screen.getByLabelText('Work Experience')
+  fireEvent.change(input, { target: { value: text } })
+  fireEvent.keyDown(input, { key: 'Enter' })
 }
 
 // Type into the skills tag box and commit the chip the way a user would.
@@ -109,6 +116,7 @@ describe('Profile field picker and skills tag box', () => {
     await screen.findByText('MS Excel')
     expect(screen.getByLabelText('Field')).toHaveValue('')
 
+    typeExperience('Barista')
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
@@ -133,6 +141,7 @@ describe('Profile field picker and skills tag box', () => {
     useAuth.mockReturnValue({ user: { ...STORED, skills: [] }, refreshUser: vi.fn() })
     await openSkills()
 
+    typeExperience('Barista')
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     expect(await screen.findByText('Add at least one skill.')).toBeInTheDocument()

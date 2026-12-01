@@ -10,7 +10,7 @@ import useAuth from '../../../shared/hooks/useAuth'
 
 async function openProfile() {
   render(<MemoryRouter><Profile /></MemoryRouter>)
-  await screen.findByRole('button', { name: /save my profile/i })
+  await screen.findByRole('tab', { name: /personal/i })
   fireEvent.click(screen.getByRole('tab', { name: /address/i }))
   await screen.findByLabelText(/^Barangay/)
 }
