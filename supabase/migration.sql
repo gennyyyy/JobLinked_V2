@@ -445,8 +445,34 @@ create policy jobhist_insert on public.job_status_history for insert
   ));
 
 -- ---------------------------------------------------------------------------
--- Applications
+-- Resumes + applications
 -- ---------------------------------------------------------------------------
+create table if not exists public.resumes (
+  id          uuid        primary key default gen_random_uuid(),
+  seeker_id   uuid        not null references public.job_seekers(id) on delete cascade,
+  file_path   text        not null,
+  file_name   text        not null,
+  uploaded_at timestamptz not null default now(),
+  unique (seeker_id)
+);
+
+create index if not exists resumes_file_path_idx on public.resumes(file_path);
+
+alter table public.resumes enable row level security;
+drop policy if exists resumes_select on public.resumes;
+drop policy if exists resumes_insert on public.resumes;
+drop policy if exists resumes_update on public.resumes;
+drop policy if exists resumes_delete on public.resumes;
+create policy resumes_select on public.resumes for select
+  using (seeker_id = auth.uid());
+create policy resumes_insert on public.resumes for insert
+  with check (seeker_id = auth.uid());
+create policy resumes_update on public.resumes for update
+  using  (seeker_id = auth.uid())
+  with check (seeker_id = auth.uid());
+create policy resumes_delete on public.resumes for delete
+  using (seeker_id = auth.uid());
+
 create table if not exists public.job_applications (
   id                     uuid               primary key default gen_random_uuid(),
   job_id                 uuid               not null references public.job_vacancies(id) on delete cascade,

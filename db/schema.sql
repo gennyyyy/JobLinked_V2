@@ -267,8 +267,17 @@ create table if not exists public.job_prohibited_flags (
 );
 
 -- ---------------------------------------------------------------------------
--- Applications
+-- Resumes + applications
 -- ---------------------------------------------------------------------------
+create table if not exists public.resumes (
+  id          uuid        primary key default gen_random_uuid(),
+  seeker_id   uuid        not null references public.job_seekers(id) on delete cascade,
+  file_path   text        not null,
+  file_name   text        not null,
+  uploaded_at timestamptz not null default now(),
+  unique (seeker_id)
+);
+
 create table if not exists public.job_applications (
   id                     uuid               primary key default gen_random_uuid(),
   job_id                 uuid               not null references public.job_vacancies(id) on delete cascade,
@@ -385,7 +394,7 @@ create index if not exists notifications_user_idx on public.notifications(user_i
 -- ---------------------------------------------------------------------------
 -- Profile images (ADR-040): avatars and company logos as bytes. Kept out of
 -- the role tables so `select *` / to_jsonb profile paths never serialize image
--- data. Accreditation documents stay on disk (file_path columns).
+-- data. Resumes and accreditation documents stay on disk (file_path columns).
 -- ---------------------------------------------------------------------------
 create table if not exists public.profile_images (
   owner_id   uuid        not null,
@@ -397,7 +406,7 @@ create table if not exists public.profile_images (
 );
 
 comment on table public.profile_images is
-  'Profile pictures and company logos. Small images only (<= 2 MB); documents stay on disk (ADR-040).';
+  'Profile pictures and company logos. Small images only (<= 2 MB); resumes/documents stay on disk (ADR-040).';
 
 -- ---------------------------------------------------------------------------
 -- Audit log (API writes with the token user id, best-effort)
@@ -469,6 +478,8 @@ create index if not exists employer_accreditations_status_idx on public.employer
 create unique index if not exists employer_accreditations_one_pending_uidx on public.employer_accreditations(company_id) where status = 'pending';
 create index if not exists employer_documents_company_idx on public.employer_documents(company_id);
 create index if not exists employer_documents_path_idx on public.employer_documents(file_path);
+-- Files-route lookup by `file_path` (025_resume_restore.sql).
+create index if not exists resumes_file_path_idx on public.resumes(file_path);
 create index if not exists employer_document_petitions_company_idx
   on public.employer_document_petitions(company_id);
 create unique index if not exists employer_document_petitions_one_pending_uidx
