@@ -225,20 +225,24 @@ function Profile() {
 
   function validate() {
     const next = {}
-    // Two name modes, matching the save: split names win when any part is set.
-    const hasNameParts = [form.firstName, form.middleName, form.lastName, form.suffix]
-      .some((part) => String(part || '').trim())
-    if (hasNameParts) {
-      if (!form.firstName.trim()) next.firstName = 'Enter your first name.'
-      else if (nameError(form.firstName)) next.firstName = nameError(form.firstName)
-      if (!form.lastName.trim()) next.lastName = 'Enter your last name.'
-      else if (nameError(form.lastName)) next.lastName = nameError(form.lastName)
-      if (nameError(form.middleName, true)) next.middleName = nameError(form.middleName, true)
-      if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
-    } else if (form.name.trim().length < 3) {
-      next.name = 'Enter your full name.'
-    } else if (nameError(form.name, true)) {
-      next.name = nameError(form.name, true)
+    // ADR-058: while the 30-day lock is open the name fields are disabled, so the
+    // stored values are unchanged and not the user's to fix — never re-validate them.
+    if (!nameLockHelp) {
+      // Two name modes, matching the save: split names win when any part is set.
+      const hasNameParts = [form.firstName, form.middleName, form.lastName, form.suffix]
+        .some((part) => String(part || '').trim())
+      if (hasNameParts) {
+        if (!form.firstName.trim()) next.firstName = 'Enter your first name.'
+        else if (nameError(form.firstName)) next.firstName = nameError(form.firstName)
+        if (!form.lastName.trim()) next.lastName = 'Enter your last name.'
+        else if (nameError(form.lastName)) next.lastName = nameError(form.lastName)
+        if (nameError(form.middleName, true)) next.middleName = nameError(form.middleName, true)
+        if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
+      } else if (form.name.trim().length < 3) {
+        next.name = 'Enter your full name.'
+      } else if (nameError(form.name, true)) {
+        next.name = nameError(form.name, true)
+      }
     }
     if (!isValidPhone(form.phone)) next.phone = PHONE_ERROR
     if (!form.birthdate) next.birthdate = 'Enter your birthday.'

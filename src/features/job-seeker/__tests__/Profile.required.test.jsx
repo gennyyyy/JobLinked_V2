@@ -178,6 +178,79 @@ describe('Profile required fields', () => {
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
   })
 
+  it('blocks a suffix that contains numbers and shows the message on that field', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juana', middle_name: 'Santos', last_name: 'Santos', suffix: 'Jr2' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Suffix/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('blocks a last name that contains numbers', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juana', last_name: 'Santos2' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Last Name/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('rejects a period in the first name', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juan.', last_name: 'Santos' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^First Name/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('switches to the personal tab when only the middle name is invalid', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juana', middle_name: 'Santos2', last_name: 'Santos' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    fireEvent.click(screen.getByRole('tab', { name: /address/i }))
+    await screen.findByLabelText(/^Barangay/)
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /personal/i })).toHaveAttribute('aria-selected', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('does not re-validate an uneditable name while the 30-day lock is active', async () => {
+    useAuth.mockReturnValue({
+      user: {
+        ...STORED,
+        first_name: 'Juana',
+        middle_name: 'Santos2',
+        last_name: 'Santos',
+        name_changed_at: new Date().toISOString(),
+      },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    expect(screen.getByLabelText(/^Middle Name/)).toBeDisabled()
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
+  })
+
   it('prefills nationality and blocks a blank one', async () => {
     useAuth.mockReturnValue({ user: STORED, refreshUser: vi.fn() })
     await openProfile()
