@@ -37,3 +37,24 @@
 - Stored pre-rule values (e.g. `Santos2` seeded by an earlier release) still display unmasked until the user edits that field, by design.
 
 **Commit:** `feat: block non-letter characters in name inputs as typed`
+
+---
+
+## Fix report — 2026-12-01 (review follow-up, test-only)
+
+**Status:** Done — closed the super-admin submit-guard gap and added the mask boundary assertions. No source change; no test deleted.
+
+**Changed (tests only):**
+
+- `src/features/super-admin/__tests__/Profile.name.test.jsx` — new `still blocks the save when an unlocked field holds a stored invalid name`: seeds `first_name: 'Adrian2'` with no `name_changed_at` (fields unlocked), edits the last name, Saves → the letters-only message renders on First Name (`aria-invalid="true"`) and `updateProfile` is not called. This is the reachable submit-guard path the four deleted tests used to cover; the locked ADR-058 case still asserts the opposite and stays.
+- `src/features/employer/__tests__/CompanyProfile.required.test.jsx` — new `never masks the company name` (`Acme 2.0` typed into Company Name survives unchanged) and `keeps a period typed into the representative suffix` (`Jr.` → `Jr.`).
+- `src/features/auth/__tests__/JobSeekerRegister.test.jsx` — new `keeps a period typed into the suffix` (`Jr.` survives, i.e. `allowPeriod` is wired on the wizard).
+- `src/features/job-seeker/__tests__/Profile.required.test.jsx` — new `strips a digit typed into the legacy full name` (`Juan123` → `Juan`), covering the fifth masked field.
+
+**Covering commands and output:**
+
+- `npm test -- src/features/super-admin src/features/employer src/features/auth src/features/job-seeker` → `Test Files 81 passed (81)`, `Tests 506 passed (506)`.
+- `npm test` → `Test Files 289 passed | 1 skipped (290)`, `Tests 2157 passed | 7 skipped (2164)` (5 new tests vs. the previous 2152 passed).
+- `npm run lint` → clean, no output.
+
+**Commit:** `test: cover super-admin submit guard and mask boundaries`

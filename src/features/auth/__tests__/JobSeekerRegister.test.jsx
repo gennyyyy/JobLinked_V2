@@ -179,6 +179,15 @@ describe('JobSeekerRegister form', () => {
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
   })
 
+  it('keeps a period typed into the suffix', () => {
+    renderPage()
+    fillPersonalStep()
+    const suffix = screen.getByLabelText(/suffix/i)
+    fireEvent.change(suffix, { target: { value: 'Jr.' } })
+
+    expect(suffix).toHaveValue('Jr.')
+  })
+
   it('labels every education field visibly', () => {
     renderPage()
     fillRequired()

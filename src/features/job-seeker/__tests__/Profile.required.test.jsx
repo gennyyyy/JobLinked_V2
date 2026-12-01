@@ -144,6 +144,15 @@ describe('Profile required fields', () => {
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
   })
 
+  it('strips a digit typed into the legacy full name', async () => {
+    await openProfile()
+
+    const fullName = screen.getByLabelText(/^Full Name/)
+    fireEvent.change(fullName, { target: { value: 'Juan123' } })
+
+    expect(fullName).toHaveValue('Juan')
+  })
+
   it('blocks a first name that contains numbers and says letters only', async () => {
     useAuth.mockReturnValue({
       user: { ...STORED, first_name: 'Juan123', last_name: 'Santos' },

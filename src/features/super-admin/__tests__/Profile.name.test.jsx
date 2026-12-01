@@ -93,6 +93,26 @@ describe('super-admin Profile name rule', () => {
     expect(updateProfile).toHaveBeenCalledWith('a1', expect.objectContaining({ suffix: 'jr.' }))
   })
 
+  it('still blocks the save when an unlocked field holds a stored invalid name', async () => {
+    useAuth.mockReturnValue({
+      user: {
+        id: 'a1', full_name: 'Adrian2 Cruz', email: 'admin@example.com',
+        first_name: 'Adrian2', last_name: 'Cruz',
+      },
+      refreshUser: vi.fn(),
+    })
+    render(<MemoryRouter><Profile /></MemoryRouter>)
+    expect(screen.getByLabelText(/first name/i)).toHaveValue('Adrian2')
+
+    // Editing another field must not launder the stored value past the guard.
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Reyes' } })
+    fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
+
+    expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
+    expect(screen.getByLabelText(/first name/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
   it('omits every name key from the payload while the ADR-058 lock is active', async () => {
     useAuth.mockReturnValue({
       user: {

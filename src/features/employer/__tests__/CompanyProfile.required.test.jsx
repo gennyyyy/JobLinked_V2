@@ -153,6 +153,25 @@ describe('CompanyProfile required fields', () => {
     expect(screen.queryByText(LETTERS_ONLY)).not.toBeInTheDocument()
   })
 
+  it('never masks the company name', async () => {
+    getEmployer.mockResolvedValue(COMPLETE_COMPANY)
+    await openProfile()
+
+    const company = screen.getByLabelText(/^company name/i)
+    fireEvent.change(company, { target: { value: 'Acme 2.0' } })
+    expect(company).toHaveValue('Acme 2.0')
+  })
+
+  it('keeps a period typed into the representative suffix', async () => {
+    getEmployer.mockResolvedValue(COMPLETE_COMPANY)
+    await openProfile()
+    fireEvent.click(screen.getByRole('tab', { name: /^representative$/i }))
+
+    const suffix = screen.getByLabelText(/^Suffix/)
+    fireEvent.change(suffix, { target: { value: 'Jr.' } })
+    expect(suffix).toHaveValue('Jr.')
+  })
+
   it('rejects a representative first name with symbols and does not save', async () => {
     getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, first_name: 'Ju@n' })
     await openProfile()
