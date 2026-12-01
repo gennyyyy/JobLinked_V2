@@ -138,6 +138,23 @@ describe('POST /api/auth/pending-signup', () => {
     expect(callsOf(USER_LOOKUP)).toHaveLength(0);
   });
 
+  it('400 for a non-letter or non-string name and writes nothing', async () => {
+    unverifiedAccount();
+    const cases = [
+      ['first_name', 'Juan!'],
+      ['last_name', 'Cruz2'],
+      ['full_name', 'Ana2'],
+      ['middle_name', 42],
+    ];
+    for (const [field, value] of cases) {
+      const res = await pendingSignup({ userId: SEEKER, email: 'ana@example.com', role: 'job-seeker', [field]: value });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+      expect(res.body.error.message).toContain(field);
+    }
+    expect(callsOf(PENDING_UPSERT)).toHaveLength(0);
+  });
+
   it('upserts by user_id, overwriting role and profile', async () => {
     unverifiedAccount();
 
@@ -307,5 +324,63 @@ describe('provision claims the pending self-signup row', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
     expect(callsOf(/insert into /)).toHaveLength(0);
+  });
+});
+
+describe('provision rejects invalid names before any write', () => {
+  it('400 for a digit in the body name and consumes nothing', async () => {
+    const cookie = loginAs({ id: SEEKER, role: 'job-seeker' });
+    unprovisioned();
+
+    const res = await provision(cookie, { role: 'job-seeker', first_name: 'Ana2', terms_accepted: true });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual({
+      code: 'BAD_REQUEST',
+      message: 'first_name may contain only letters, spaces, hyphens, and apostrophes.',
+    });
+    expect(callsOf(/^delete from public\.pending_signups/)).toHaveLength(0);
+    expect(callsOf(/insert into /)).toHaveLength(0);
+  });
+
+  it('400 for a non-string body name', async () => {
+    const cookie = loginAs({ id: SEEKER, role: 'job-seeker' });
+    unprovisioned();
+
+    const res = await provision(cookie, { role: 'job-seeker', last_name: 123, terms_accepted: true });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.message).toContain('last_name');
+    expect(callsOf(/insert into /)).toHaveLength(0);
+  });
+
+  // Legacy pre-rule pending rows fail closed instead of writing garbage.
+  it('400 when replaying a pending row whose profile has a non-letter name', async () => {
+    const cookie = loginAs({ id: SEEKER, role: 'job-seeker' });
+    unprovisioned();
+    withPending({ role: 'job-seeker', profile: { first_name: 'Ana', last_name: 'Cruz2' } });
+
+    const res = await provision(cookie, { terms_accepted: true });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.message).toContain('last_name');
+    expect(callsOf(/^delete from public\.pending_signups/)).toHaveLength(0);
+    expect(callsOf(/insert into /)).toHaveLength(0);
+  });
+
+  it('accepts a period in full_name and suffix', async () => {
+    const cookie = loginAs({ id: SEEKER, role: 'job-seeker' });
+    unprovisioned();
+    seekerInsert();
+
+    const res = await provision(cookie, {
+      role: 'job-seeker', first_name: 'Juan', last_name: 'Cruz', suffix: 'Jr.',
+      full_name: 'juan cruz jr.', terms_accepted: true,
+    });
+
+    expect(res.status).toBe(201);
+    expect(callsOf(/insert into job_seekers/)[0].params[6]).toBe('juan cruz jr.');
   });
 });

@@ -47,6 +47,20 @@ describe('provision custom_role_id', () => {
   });
 });
 
+// Task 9: names are validated on the MERGED profile, so an invite/pending row
+// written before the rule fails closed instead of reaching a role table.
+describe('provision name guard', () => {
+  it('checks NAME_FIELDS plus full_name on the merged profile before the person loop', () => {
+    const provisionSrc = authSrc.slice(authSrc.indexOf("router.post('/auth/provision'"));
+    const guard = provisionSrc.indexOf('nameFieldError(f, p[f])');
+    const loop = provisionSrc.indexOf('for (const k of PERSON)');
+    expect(authSrc).toMatch(/import \{ NAME_FIELDS, nameFieldError \} from '\.\.\/nameChange\.js'/);
+    expect(guard).toBeGreaterThan(-1);
+    expect(loop).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(loop);
+  });
+});
+
 // ADR-056 decision 7 / Review Focus 6: the pending grant lives in the
 // server-only admin_invites table. The request body can never widen it.
 describe('provision admin_invites grant', () => {

@@ -5,6 +5,7 @@ import { auth, resolveRole, tokenAuth } from '../auth.js';
 import { auth as baAuth } from '../ba.js';
 import { ah, err, audit, buildFullName, isNumericId, isUuid, withTransaction } from '../util.js';
 import { loadVocabulary, canonicalizeField } from '../vocabulary.js';
+import { NAME_FIELDS, nameFieldError } from '../nameChange.js';
 import logger from '../logger.js';
 
 const router = Router();
@@ -35,6 +36,12 @@ router.post('/auth/pending-signup', express.json(), ah(async (req, res) => {
   }
   if ('custom_role_id' in b) {
     return err(res, 400, 'BAD_REQUEST', 'custom_role_id cannot be set at signup');
+  }
+  // String-only names (matches the profile PATCH): reject before the account
+  // probe so a bad name never parks a row that provision would later replay.
+  for (const f of [...NAME_FIELDS, 'full_name']) {
+    const issue = nameFieldError(f, b[f]);
+    if (issue) return err(res, 400, 'BAD_REQUEST', issue);
   }
   const { rows } = await pool.query(
     `select id from auth."user"
@@ -115,6 +122,12 @@ router.post('/auth/provision', tokenAuth, express.json(), ah(async (req, res) =>
   const p = invite ? { ...(invite.profile || {}), ...b }
     : pending ? { ...(pending.profile || {}), ...b }
     : b;
+  // Validate the merged profile, not just the body: a legacy pre-rule invite or
+  // pending row must fail closed here rather than write garbage to a role table.
+  for (const f of [...NAME_FIELDS, 'full_name']) {
+    const issue = nameFieldError(f, p[f]);
+    if (issue) return err(res, 400, 'BAD_REQUEST', issue);
+  }
   const email = req.user.email || p.email || '';
   const person = {};
   for (const k of PERSON) {
