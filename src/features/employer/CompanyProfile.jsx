@@ -13,7 +13,7 @@ import AccountSettings, { PrivacyPanel } from "../../shared/components/AccountSe
 import MfaPanel from "../../shared/components/MfaPanel";
 import SessionsPanel from "../../shared/components/SessionsPanel";
 import { TabsContent } from "../../components/ui/tabs";
-import { buildFullName, nameChangeLockHelp, nameError } from "../../shared/utils/names";
+import { buildFullName, nameChangeLockHelp, nameError, sanitizeName } from "../../shared/utils/names";
 import { titleCase } from "../../shared/utils/titleCase";
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from "../../shared/utils/phone";
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE, INDUSTRIES, SANTA_MARIA_BARANGAYS } from "../../shared/constants";
@@ -351,7 +351,11 @@ function CompanyProfile() {
       ? formatPhoneDisplay(form[name])
       : TITLE_FIELDS.has(name) ? titleCase(form[name]) : (form[name] || ""),
     onChange: (e) => {
-      const next = PHONE_FIELDS.has(name) ? withPrefix(e.target.value) : e.target.value;
+      const next = PHONE_FIELDS.has(name)
+        ? withPrefix(e.target.value)
+        : REPRESENTATIVE_NAME_FIELDS.has(name)
+          ? sanitizeName(e.target.value, name === "middle_name" || name === "suffix")
+          : e.target.value;
       setForm({ ...form, [name]: next });
       setDirty(true);
       // Keep an existing phone error only while the edited value is still invalid.

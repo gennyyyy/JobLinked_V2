@@ -120,6 +120,30 @@ describe('Profile required fields', () => {
     expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ full_name: 'Juana Santos' }))
   })
 
+  it('strips a name typed with digits or symbols and saves the cleaned value', async () => {
+    await openProfile()
+
+    fireEvent.change(screen.getByLabelText(/^First Name/), { target: { value: 'Ju@n' } })
+    fireEvent.change(screen.getByLabelText(/^Last Name/), { target: { value: 'Santos2' } })
+    fireEvent.change(screen.getByLabelText(/^Middle Name/), { target: { value: 'Santos2' } })
+    fireEvent.change(screen.getByLabelText(/^Suffix/), { target: { value: 'Jr2' } })
+
+    expect(screen.getByLabelText(/^First Name/)).toHaveValue('Jun')
+    expect(screen.getByLabelText(/^Last Name/)).toHaveValue('Santos')
+    expect(screen.getByLabelText(/^Middle Name/)).toHaveValue('Santos')
+    expect(screen.getByLabelText(/^Suffix/)).toHaveValue('Jr')
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({
+      first_name: 'jun',
+      last_name: 'santos',
+      middle_name: 'santos',
+      suffix: 'jr',
+    }))
+    expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
+  })
+
   it('blocks a first name that contains numbers and says letters only', async () => {
     useAuth.mockReturnValue({
       user: { ...STORED, first_name: 'Juan123', last_name: 'Santos' },

@@ -26,7 +26,7 @@ import Flash from '@/shared/components/Flash'
 import useDialog from '@/shared/hooks/useDialog'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, normalizePhone, withPrefix } from '@/shared/utils/phone'
-import { nameError } from '@/shared/utils/names'
+import { nameError, sanitizeName } from '@/shared/utils/names'
 import { CountUp, EmptyState, H3, PageHeading, Panel, SearchInput, SelectField, StatusBadge, TextField } from '@/shared/components/design'
 import RoleManagement from './RoleManagement'
 
@@ -41,6 +41,12 @@ const EMPTY_INVITE = {
   email: '', role: '', first_name: '', middle_name: '', last_name: '',
   suffix: '', phone: '', company_name: '',
 }
+
+// Person-name invite inputs: the default strips every non-name character; the
+// `true` fields are the ones where a period is part of the value (Jr., M.).
+const INVITE_NAME_FIELDS = new Map([
+  ['first_name', false], ['last_name', false], ['middle_name', true], ['suffix', true],
+])
 
 // Seeker-only profile filters (Task 2) and the columns they feed (Task 1).
 // Both are server-side: the list is one page at a time, so a client filter
@@ -366,7 +372,8 @@ function UserManagement() {
     : inviteForm.role
 
   function setInviteField(field, value) {
-    setInviteForm((prev) => ({ ...prev, [field]: value }))
+    const next = INVITE_NAME_FIELDS.has(field) ? sanitizeName(value, INVITE_NAME_FIELDS.get(field)) : value
+    setInviteForm((prev) => ({ ...prev, [field]: next }))
   }
 
   async function handleInvite(e) {

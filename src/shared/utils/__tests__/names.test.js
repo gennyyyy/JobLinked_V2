@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameChangeAvailableAt, nameChangeLockHelp, nameError } from '../names';
+import { nameChangeAvailableAt, nameChangeLockHelp, nameError, sanitizeName } from '../names';
 
 const NOW = new Date('2026-11-26T00:00:00.000Z');
 const daysAgo = (n) => new Date(NOW.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
@@ -45,5 +45,28 @@ describe('nameError', () => {
     expect(nameError('')).toBeNull();
     expect(nameError('   ')).toBeNull();
     expect(nameError(null)).toBeNull();
+  });
+});
+
+describe('sanitizeName', () => {
+  it('removes digits and symbols as they are typed', () => {
+    expect(sanitizeName('Juan123')).toBe('Juan');
+    expect(sanitizeName('Ju@n#')).toBe('Jun');
+  });
+  it('keeps letters, spaces, hyphens, apostrophes, accented letters', () => {
+    expect(sanitizeName('Dela Cruz')).toBe('Dela Cruz');
+    expect(sanitizeName("O'Brien")).toBe("O'Brien");
+    expect(sanitizeName('Santos-Del Rosario')).toBe('Santos-Del Rosario');
+    expect(sanitizeName('Muñoz')).toBe('Muñoz');
+    expect(sanitizeName('  Juan  ')).toBe('  Juan  ');
+  });
+  it('strips periods unless the field allows them', () => {
+    expect(sanitizeName('Jr.')).toBe('Jr');
+    expect(sanitizeName('Jr.', true)).toBe('Jr.');
+  });
+  it('passes blanks through as empty strings', () => {
+    expect(sanitizeName(null)).toBe('');
+    expect(sanitizeName(undefined)).toBe('');
+    expect(sanitizeName(123)).toBe('');
   });
 });

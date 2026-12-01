@@ -13,9 +13,13 @@ import EmployerRegisterSuccess from "./EmployerRegisterSuccess";
 import EmployerCompanyStep from "./EmployerCompanyStep";
 import EmployerRepresentativeStep from "./EmployerRepresentativeStep";
 import { validate, buildEmployerSignUpPayload } from "./employerRegistration";
+import { sanitizeName } from "@/shared/utils/names";
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE } from "@/shared/constants";
 
 const TOTAL_STEPS = 2;
+// Person-name inputs: the default strips every non-name character; the `true`
+// fields are the ones where a period is part of the value (Jr., M.).
+const NAME_FIELDS = new Map([["repFirstName", false], ["repLastName", false], ["repMiddleName", true], ["repSuffix", true]]);
 const STEP0_FIELDS = ["companyName", "industry", "streetAddress", "barangayDistrict", "cityMunicipality", "provinceState", "postalCode", "contactNumber", "companyEmail", "password", "confirmPassword"];
 
 
@@ -51,7 +55,8 @@ function EmployerRegister() {
   }, [submitted, needsConfirmation, navigate]);
 
   function set(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    const next = NAME_FIELDS.has(field) ? sanitizeName(value, NAME_FIELDS.get(field)) : value;
+    setForm((prev) => ({ ...prev, [field]: next }));
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   }
 

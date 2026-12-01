@@ -10,7 +10,7 @@ import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
 import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl, validateImageFile } from '@/shared/services/images'
 import { uploadResume, listResumes, deleteResume, validateFile, signedUrl } from '@/shared/services/documents'
-import { buildFullName, nameChangeLockHelp, nameError } from '@/shared/utils/names'
+import { buildFullName, nameChangeLockHelp, nameError, sanitizeName } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
 import { listEducation, addEducation, removeEducation, listEmployment } from '@/shared/services/seekers'
@@ -40,6 +40,13 @@ const formatDate = (value) => (value
 const isCurrentEmployment = (record) => Boolean(record.is_current) || !record.end_date
 
 const PHONE_ERROR = 'Enter a valid Philippine contact number.'
+
+// Person-name inputs: the default strips every non-name character; the `true`
+// fields are the ones where a period is part of the value (Jr., M.). The legacy
+// full name accepts a suffix period too.
+const NAME_FIELDS = new Map([
+  ['name', true], ['firstName', false], ['middleName', true], ['lastName', false], ['suffix', true],
+])
 
 const EMPTY_FORM = {
   name: '', firstName: '', middleName: '', lastName: '', suffix: '',
@@ -290,7 +297,8 @@ function Profile() {
     || String(b.start_date || '').localeCompare(String(a.start_date || ''))
   ))
   function setField(name, value) {
-    setForm((previous) => ({ ...previous, [name]: value }))
+    const next = NAME_FIELDS.has(name) ? sanitizeName(value, NAME_FIELDS.get(name)) : value
+    setForm((previous) => ({ ...previous, [name]: next }))
     setErrors((previous) => ({ ...previous, [name]: undefined }))
     setDirty(true)
   }

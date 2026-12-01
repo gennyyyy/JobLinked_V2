@@ -157,30 +157,26 @@ describe('JobSeekerRegister form', () => {
     })
   })
 
-  it('keeps step 1 and shows the shared message for a middle name with digits', () => {
+  it('strips digits from a middle name as it is typed, so Next advances', () => {
     renderPage()
     fillPersonalStep()
     const middle = screen.getByLabelText(/middle name/i)
     fireEvent.change(middle, { target: { value: 'Santos2' } })
-    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
 
-    expect(screen.getByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
-    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
-
-    // Correcting the value clears the block and advances.
-    fireEvent.change(middle, { target: { value: 'Santos' } })
+    expect(middle).toHaveValue('Santos')
     fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
   })
 
-  it('shows the shared message for a suffix with a symbol', () => {
+  it('strips symbols from a suffix as it is typed, so Next advances', () => {
     renderPage()
     fillPersonalStep()
-    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr#' } })
-    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    const suffix = screen.getByLabelText(/suffix/i)
+    fireEvent.change(suffix, { target: { value: 'Jr#' } })
 
-    expect(screen.getByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
-    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
+    expect(suffix).toHaveValue('Jr')
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
   })
 
   it('labels every education field visibly', () => {

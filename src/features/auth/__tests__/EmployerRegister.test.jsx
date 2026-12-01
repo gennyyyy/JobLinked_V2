@@ -189,27 +189,29 @@ describe('EmployerRegister address', () => {
     expect(authClientMock.signUp.email).not.toHaveBeenCalled()
   })
 
-  it('blocks submit and shows the shared message for a representative middle name with digits', async () => {
+  it('strips digits from the representative middle name as typed and opens the confirmation', async () => {
     renderPage()
     fillRequired()
     await openTermsAndAgree()
-    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'Santos2' } })
+    const middle = screen.getByLabelText(/middle name/i)
+    fireEvent.change(middle, { target: { value: 'Santos2' } })
+    expect(middle).toHaveValue('Santos')
     triggerSubmit()
 
-    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: /confirm accreditation submission/i })).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /confirm accreditation submission/i })).toBeInTheDocument()
     expect(authClientMock.signUp.email).not.toHaveBeenCalled()
   })
 
-  it('blocks submit and shows the shared message for a representative suffix with a symbol', async () => {
+  it('strips symbols from the representative suffix as typed and opens the confirmation', async () => {
     renderPage()
     fillRequired()
     await openTermsAndAgree()
-    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr#' } })
+    const suffix = screen.getByLabelText(/suffix/i)
+    fireEvent.change(suffix, { target: { value: 'Jr#' } })
+    expect(suffix).toHaveValue('Jr')
     triggerSubmit()
 
-    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: /confirm accreditation submission/i })).not.toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /confirm accreditation submission/i })).toBeInTheDocument()
     expect(authClientMock.signUp.email).not.toHaveBeenCalled()
   })
 

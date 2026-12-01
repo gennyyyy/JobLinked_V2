@@ -12,6 +12,7 @@ import JobSeekerRegisterSuccess from "./JobSeekerRegisterSuccess";
 import JobSeekerPersonalStep from "./JobSeekerPersonalStep";
 import JobSeekerAddressStep from "./JobSeekerAddressStep";
 import JobSeekerBackgroundStep from "./JobSeekerBackgroundStep";
+import { sanitizeName } from "@/shared/utils/names";
 import {
   EMPTY_FORM,
   validate,
@@ -20,6 +21,9 @@ import {
 } from "./jobSeekerRegistration";
 
 const TOTAL_STEPS = 3;
+// Person-name inputs: the default strips every non-name character; the `true`
+// fields are the ones where a period is part of the value (Jr., M.).
+const NAME_FIELDS = new Map([["firstName", false], ["lastName", false], ["middleName", true], ["suffix", true]]);
 const STEP_FIELDS = [
   ["firstName", "middleName", "lastName", "suffix", "email", "mobileNumber", "birthdate", "nationality", "employmentStatus", "password", "confirmPassword"],
   ["streetAddress", "barangayDistrict", "cityMunicipality", "provinceState", "postalCode"],
@@ -51,7 +55,8 @@ function JobSeekerRegister() {
   }, [submitted, needsConfirmation, navigate]);
 
   function set(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    const next = NAME_FIELDS.has(field) ? sanitizeName(value, NAME_FIELDS.get(field)) : value;
+    setForm((prev) => ({ ...prev, [field]: next }));
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   }
 

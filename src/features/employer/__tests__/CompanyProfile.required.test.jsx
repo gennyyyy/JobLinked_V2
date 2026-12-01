@@ -136,6 +136,23 @@ describe('CompanyProfile required fields', () => {
     }))
   })
 
+  it('strips a representative name typed with symbols and saves', async () => {
+    getEmployer.mockResolvedValue(COMPLETE_COMPANY)
+    await openProfile()
+    touch()
+    fireEvent.click(screen.getByRole('tab', { name: /^representative$/i }))
+
+    const first = screen.getByLabelText(/^First Name/)
+    fireEvent.change(first, { target: { value: 'Ju@n' } })
+    expect(first).toHaveValue('Jun')
+
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ first_name: 'Jun' }))
+    expect(screen.queryByText(LETTERS_ONLY)).not.toBeInTheDocument()
+  })
+
   it('rejects a representative first name with symbols and does not save', async () => {
     getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, first_name: 'Ju@n' })
     await openProfile()

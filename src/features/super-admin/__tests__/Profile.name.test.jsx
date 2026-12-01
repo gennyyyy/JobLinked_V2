@@ -38,52 +38,49 @@ describe('super-admin Profile name rule', () => {
     listMfaFactors.mockResolvedValue([])
   })
 
-  it('blocks the save and shows the rule when the last name has a number', async () => {
+  it('strips a number typed into the last name and saves', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Reyes2' } })
+    const last = screen.getByLabelText(/last name/i)
+    fireEvent.change(last, { target: { value: 'Reyes2' } })
+    expect(last).toHaveValue('Reyes')
+
     fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
 
-    expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
-    expect(updateProfile).not.toHaveBeenCalled()
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('a1', expect.objectContaining({ last_name: 'reyes' }))
+    expect(screen.queryByText(INVALID_NAME)).not.toBeInTheDocument()
   })
 
-  it('blocks the save and shows the rule when the first name has a symbol', async () => {
+  it('strips a symbol typed into the first name and saves', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'An@a' } })
+    const first = screen.getByLabelText(/first name/i)
+    fireEvent.change(first, { target: { value: 'An@a' } })
+    expect(first).toHaveValue('Ana')
+
     fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
 
-    expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
-    expect(updateProfile).not.toHaveBeenCalled()
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('a1', expect.objectContaining({ first_name: 'ana' }))
+    expect(screen.queryByText(INVALID_NAME)).not.toBeInTheDocument()
   })
 
-  it('shows the rule on both fields when first and last names are invalid together', async () => {
+  it('strips a number typed into the middle name and the suffix and saves', async () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'An@a' } })
-    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Reyes2' } })
+    const middle = screen.getByLabelText(/middle name/i)
+    const suffix = screen.getByLabelText(/suffix/i)
+    fireEvent.change(middle, { target: { value: 'Santos2' } })
+    fireEvent.change(suffix, { target: { value: 'Jr2' } })
+
+    expect(middle).toHaveValue('Santos')
+    expect(suffix).toHaveValue('Jr')
     fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
 
-    expect(await screen.findAllByText(INVALID_NAME)).toHaveLength(2)
-    expect(updateProfile).not.toHaveBeenCalled()
-  })
-
-  it('blocks the save and shows the rule when the middle name has a number', async () => {
-    render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/middle name/i), { target: { value: 'Santos2' } })
-    fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
-
-    expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
-    expect(screen.getByLabelText(/middle name/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(updateProfile).not.toHaveBeenCalled()
-  })
-
-  it('blocks the save and shows the rule when the suffix has a number', async () => {
-    render(<MemoryRouter><Profile /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText(/suffix/i), { target: { value: 'Jr2' } })
-    fireEvent.click(screen.getByRole('button', { name: /save profile/i }))
-
-    expect(await screen.findByText(INVALID_NAME)).toBeInTheDocument()
-    expect(screen.getByLabelText(/suffix/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(updateProfile).not.toHaveBeenCalled()
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('a1', expect.objectContaining({
+      middle_name: 'santos',
+      suffix: 'jr',
+    }))
+    expect(screen.queryByText(INVALID_NAME)).not.toBeInTheDocument()
   })
 
   it('saves a period-bearing suffix', async () => {

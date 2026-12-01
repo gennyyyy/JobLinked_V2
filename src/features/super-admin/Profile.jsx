@@ -10,13 +10,16 @@ import SessionsPanel from '@/shared/components/SessionsPanel'
 import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
 import { Panel, TextField } from '@/shared/components/design'
 import { ROLE_LABELS } from '@/shared/constants'
-import { nameChangeLockHelp, nameError } from '@/shared/utils/names'
+import { nameChangeLockHelp, nameError, sanitizeName } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 
 const PROFILE_TABS = [
   { value: 'account', label: 'Personal', title: 'Account details', description: 'Your profile information and administrator access.' },
   { value: 'security', label: 'Account settings', title: 'Security & access', description: 'Password, sessions, and multi-factor authentication.' },
 ]
+
+// A period is part of the value in these two fields only (Jr., M.).
+const PERIOD_NAME_FIELDS = new Set(['middleName', 'suffix'])
 
 export default function Profile() {
   const { user, refreshUser } = useAuth() || {}
@@ -36,7 +39,7 @@ export default function Profile() {
   const [dirty, setDirty] = useState(false)
 
   function changeName(setter, field, value) {
-    setter(value)
+    setter(sanitizeName(value, PERIOD_NAME_FIELDS.has(field)))
     setDirty(true)
     // Any edit clears the field's error — an optional field may go invalid → blank.
     setNameErrors((previous) => (previous[field] ? { ...previous, [field]: '' } : previous))

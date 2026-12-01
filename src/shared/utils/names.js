@@ -26,6 +26,12 @@ export function nameChangeLockHelp(nameChangedAt, now = new Date()) {
   })}.`;
 }
 
+// Input mask: strip characters a person name cannot contain. Mirrors nameError.
+export function sanitizeName(value, allowPeriod = false) {
+  const re = allowPeriod ? /[^\p{L}'\- .]/gu : /[^\p{L}'\- ]/gu;
+  return String(value ?? '').replace(re, '');
+}
+
 // String-only person names: Unicode letters + spaces, hyphen, apostrophe.
 // `allowPeriod` covers Jr./M.-style marks in middle_name/suffix only.
 export function nameError(value, allowPeriod = false) {

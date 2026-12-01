@@ -5,7 +5,7 @@ import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
 import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
 import { Loader2 } from 'lucide-react';
 import { provision } from '@/shared/services/auth';
-import { nameError } from '@/shared/utils/names';
+import { nameError, sanitizeName } from '@/shared/utils/names';
 import { takeApplyIntent } from '@/shared/lib/applyIntent';
 import useAuth from '@/shared/hooks/useAuth';
 import { PORTALS } from '@/shared/constants';
@@ -149,7 +149,7 @@ export default function CompleteRegistration() {
                   placeholder="e.g. Juan"
                   required
                   value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
+                  onChange={(e) => setFirstName(sanitizeName(e.target.value))}
                 />
               </InputGroup>
             </Field>
@@ -162,7 +162,7 @@ export default function CompleteRegistration() {
                   autoComplete="additional-name"
                   placeholder="e.g. Santos"
                   value={middleName}
-                  onChange={(e) => setMiddleName(e.target.value)}
+                  onChange={(e) => setMiddleName(sanitizeName(e.target.value, true))}
                 />
               </InputGroup>
             </Field>
@@ -176,7 +176,7 @@ export default function CompleteRegistration() {
                   placeholder="e.g. Dela Cruz"
                   required
                   value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
+                  onChange={(e) => setLastName(sanitizeName(e.target.value))}
                 />
               </InputGroup>
             </Field>
@@ -187,7 +187,7 @@ export default function CompleteRegistration() {
                   id="suffix"
                   type="text"
                   value={suffix}
-                  onChange={(e) => setSuffix(e.target.value)}
+                  onChange={(e) => setSuffix(sanitizeName(e.target.value, true))}
                   placeholder="e.g. Jr., Sr., III, etc."
                 />
               </InputGroup>
