@@ -1,5 +1,6 @@
 import { normalizePhone, isValidPhone } from "@/shared/utils/phone";
 import { passwordError } from "@/shared/utils/password";
+import { nameError } from "@/shared/utils/names";
 
 export function validate(values) {
   const e = {};
@@ -14,7 +15,11 @@ export function validate(values) {
   if (!values.companyEmail?.trim()) e.companyEmail = "Company email is required";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.companyEmail)) e.companyEmail = "Invalid email address";
   if (!values.repFirstName?.trim()) e.repFirstName = "First name is required";
+  else if (nameError(values.repFirstName)) e.repFirstName = nameError(values.repFirstName);
   if (!values.repLastName?.trim()) e.repLastName = "Last name is required";
+  else if (nameError(values.repLastName)) e.repLastName = nameError(values.repLastName);
+  if (values.repMiddleName?.trim() && nameError(values.repMiddleName, true)) e.repMiddleName = nameError(values.repMiddleName, true);
+  if (values.repSuffix?.trim() && nameError(values.repSuffix, true)) e.repSuffix = nameError(values.repSuffix, true);
   if (!values.repPosition?.trim()) e.repPosition = "Position is required";
   if (!values.repEmail?.trim()) e.repEmail = "Representative email is required";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.repEmail)) e.repEmail = "Invalid email address";

@@ -1,5 +1,6 @@
 import { normalizePhone, isValidPhone } from "@/shared/utils/phone";
 import { passwordError } from "@/shared/utils/password";
+import { nameError } from "@/shared/utils/names";
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE } from "@/shared/constants";
 
 export const EDUCATION_LEVELS = ["Elementary", "High School", "Senior High School", "Vocational", "College", "Post-Graduate"];
@@ -32,7 +33,11 @@ export const EMPTY_FORM = {
 export function validate(values) {
   const e = {};
   if (!values.firstName?.trim()) e.firstName = "First name is required";
+  else if (nameError(values.firstName)) e.firstName = nameError(values.firstName);
   if (!values.lastName?.trim()) e.lastName = "Last name is required";
+  else if (nameError(values.lastName)) e.lastName = nameError(values.lastName);
+  if (values.middleName?.trim() && nameError(values.middleName, true)) e.middleName = nameError(values.middleName, true);
+  if (values.suffix?.trim() && nameError(values.suffix, true)) e.suffix = nameError(values.suffix, true);
   if (!values.email?.trim()) e.email = "Email is required";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) e.email = "Invalid email address";
   if (!values.mobileNumber?.trim()) e.mobileNumber = "Mobile number is required";
