@@ -1,4 +1,6 @@
 import { pool } from './db.js';
+import { appOrigin } from './appOrigin.js';
+import { sendApplicationStatusEmail, sendNewApplicationEmail } from './mailer.js';
 
 // Wrap async route handlers so rejections reach the error middleware.
 export const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -67,7 +69,17 @@ export async function audit(userId, action, entity = null, entityId = null, deta
   } catch { /* ponytail: best-effort by contract */ }
 }
 
-export async function notifyUser(userId, { type, title, message, link = null }) {
+// ADR-067: recipient email + display name across the three role tables — the
+// same coalesce the audit-actor lookup uses. Orphan ids resolve to null.
+const EMAIL_RECIPIENT_SQL = `
+  select coalesce((select email from super_admins s where s.id = $1),
+                  (select email from employers  e where e.id = $1),
+                  (select email from job_seekers j where j.id = $1)) as email,
+         coalesce((select s.full_name from super_admins s where s.id = $1),
+                  (select e.full_name from employers  e where e.id = $1),
+                  (select j.full_name from job_seekers j where j.id = $1)) as name`;
+
+export async function notifyUser(userId, { type, title, message, link = null, email = null }) {
   try {
     const { rows } = await pool.query(
       'select application_updates, community_announcements from public.user_preferences where user_id = $1',
@@ -84,6 +96,21 @@ export async function notifyUser(userId, { type, title, message, link = null }) 
       'insert into notifications (user_id, type, title, message, link) values ($1,$2,$3,$4,$5)',
       [userId, type, title, message, link]
     );
+    // ADR-067: opt-in mail rides on the same gate; failures never reject here
+    // (call sites `void notifyUser`).
+    if (!email) return;
+    const { rows: [person] } = await pool.query(EMAIL_RECIPIENT_SQL, [userId]);
+    if (!person?.email) return;
+    const url = appOrigin() + (link ?? '');
+    if (email.kind === 'application_status') {
+      await sendApplicationStatusEmail({
+        to: person.email, name: person.name, status: email.status, jobTitle: email.jobTitle, url,
+      });
+    } else if (email.kind === 'new_application') {
+      await sendNewApplicationEmail({
+        to: person.email, name: person.name, jobTitle: email.jobTitle, url,
+      });
+    }
   } catch { /* ponytail: best-effort by contract */ }
 }
 

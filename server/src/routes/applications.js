@@ -76,7 +76,8 @@ router.post('/applications', auth, requireRole('job-seeker'), ah(async (req, res
   // ADR-060: no applicant name in a third party's notification — the employer
   // opens the applicant list for identity.
   void notifyUser(job.company_id, { type: 'application', title: 'New applicant',
-    message: `A new applicant applied for ${job.title}.`, link: '/employer/applicants' });
+    message: `A new applicant applied for ${job.title}.`, link: '/employer/applicants',
+    email: { kind: 'new_application', jobTitle: job.title } });
   res.status(201).json(row);
 }));
 
@@ -167,7 +168,8 @@ router.post('/applications/:id/status', auth, ah(async (req, res) => {
   const updated = await loadApp(app.id);
   if (updated?.seeker_id) {
     void notifyUser(updated.seeker_id, { type: 'application', title: `Application ${status}`,
-      message: `Your application for "${updated.job?.title}" is now ${status}.`, link: '/job-seeker/applications' });
+      message: `Your application for "${updated.job?.title}" is now ${status}.`, link: '/job-seeker/applications',
+      email: { kind: 'application_status', jobTitle: updated.job?.title, status } });
   }
   res.json(updated);
 }));
