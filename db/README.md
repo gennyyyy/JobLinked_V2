@@ -39,10 +39,10 @@ cp server/.env.example server/.env
 ## 5. Deploy dump / restore (the "not difficult to deploy later" path)
 
 **A database dump alone is not a complete backup.** Employer accreditation
-documents live on disk; Postgres stores only their paths
-(`employer_documents.file_path`). Profile pictures and company logos are the
-exception: they are stored as bytes in `profile_images` and do come with the
-dump (ADR-040).
+documents and job-seeker resumes live on disk; Postgres stores only their paths
+(`employer_documents.file_path`, `resumes.file_path`). Profile pictures and
+company logos are the exception: they are stored as bytes in `profile_images`
+and do come with the dump (ADR-040).
 
 ```sh
 # 1. database
@@ -75,8 +75,8 @@ exists — the dump restored, the backup did not.
 
 ## Vercel / serverless deployments
 
-The API's UPLOAD_DIR (employer accreditation documents) lives on the
-function's ephemeral disk: files vanish on cold start/recycle, so a restore
+The API's UPLOAD_DIR (employer accreditation documents, seeker resumes) lives on
+the function's ephemeral disk: files vanish on cold start/recycle, so a restore
 that only replays the Postgres dump leaves every file request answering 404
 File not found.
 

@@ -34,7 +34,7 @@ never expose these to the browser.
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase project | Auth only. Service-role key is server-side; boot exits 1 if missing. |
 | `CORS_ORIGIN` | `https://app.yourdomain.ph` | Comma-separated browser origins allowed to call the API. **Unset in production = locked to `http://localhost:5173`** (every real browser call gets no `Access-Control-Allow-Origin` and the app is silently broken) and the API logs the warning `CORS_ORIGIN unset in production`. The **first** entry is also the origin used in employer-invite links, so make it the canonical one. |
 | `TRUST_PROXY` | hop count in front of the API | Fail-safe default `0`. Behind exactly one proxy (nginx/Caddy) set `1`; Cloudflare + nginx = `2`. Wrong value (too low) makes every client share the proxy IP for the anonymous IP-keyed limiters (site-wide self-DoS); too high lets a client-set `X-Forwarded-For` rotate the limiter key. Non-numeric trusts nothing. With `0` in production the API logs `TRUST_PROXY unset in production`. Integer only. |
-| `UPLOAD_DIR` | `/srv/joblinked/uploads` | **Absolute path.** Relative values resolve against `server/` and cause “files disappeared after a restart” when the process is started from a different directory. Dir is created at boot and holds employer accreditation documents only (ADR-062); they are PII → `chown <service-user>` + `chmod 750`. Deploy the API build before applying migration 023 (destructive drop); afterwards delete any legacy `resumes/` subtree here. Boot logs `uploads directory {dir}` — confirm it. |
+| `UPLOAD_DIR` | `/srv/joblinked/uploads` | **Absolute path.** Relative values resolve against `server/` and cause “files disappeared after a restart” when the process is started from a different directory. Dir is created at boot and holds employer accreditation documents (`documents/`) and seeker resumes (`resumes/`, ADR-066); both are PII → `chown <service-user>` + `chmod 750`. Run migration 025 during the deploy — it recreates the `resumes` table **empty** (files were deleted under ADR-062; nothing to recover) — then confirm `\d resumes`. Boot logs `uploads directory {dir}` — confirm it. |
 | `PORT` | `4000` (default) | Listen port. |
 | `LOG_LEVEL` | `info` (default) | `debug`/`info`/`warn`/`error`. |
 | `OPENROUTER_API_KEY` etc. | optional | AI help/matching. Blank key = `/api/ai/*` answers 503; API still boots. NVIDIA NIM works by pointing `OPENROUTER_BASE_URL` at it (see `server/.env.example`). |
@@ -194,8 +194,10 @@ curl -sI https://www.joblinked.site/   # all five headers + narrowed ACAO
 ```
 
 Then one browser pass with DevTools open (Console, CSP violations visible): Jobs,
-registration (Turnstile loads and solves), an employer accreditation document
-upload, a company logo, and a CSV download — zero CSP violations. If Turnstile's
+registration (Turnstile loads and solves), a seeker resume upload on the profile
+page plus the linked employer opening it from Applicants (ADR-066), an employer
+accreditation document upload, a company logo, and a CSV download — zero CSP
+violations. If Turnstile's
 injected bootstrap trips `script-src`, the only permitted fallback is adding
 `'unsafe-inline'` to `script-src` (never `unsafe-eval`), recorded in the audit
 provenance table. Finally re-run the external scanner (F-15/F-16 should clear).
@@ -205,7 +207,7 @@ provenance table. Finally re-run the external scanner (F-15/F-16 should clear).
 
 ## Migration ledger
 
-The database is the source of truth (`db/schema.sql`); `db/migrations/001…010` upgrade
+The database is the source of truth (`db/schema.sql`); `db/migrations/001…025` upgrade
 existing databases, and **`db/apply-migrations.sh`** applies each file exactly
 once, in filename order, recording it in `public.schema_migrations` (created by
 `db/migrations/011_schema_migrations.sql`; the only schema object new tooling
@@ -222,6 +224,21 @@ DATABASE_URL=postgres://… ./db/apply-migrations.sh --status
 # apply everything pending, then print the ledger
 DATABASE_URL=postgres://… ./db/apply-migrations.sh
 ```
+
+**Migration 025 (ADR-066) recreates the `resumes` table — empty.** One row per
+job seeker (replace-in-place on re-upload), `unique (seeker_id)`; it applies
+through `db/apply-migrations.sh` like every other file (both statements are
+`if not exists`, so it is idempotent). Verify after the deploy:
+
+```sh
+psql "$DATABASE_URL" -c "select conname from pg_constraint where conrelid = 'public.resumes'::regclass and conname = 'resumes_seeker_id_key'"  # must return 1 row
+psql "$DATABASE_URL" -c "select indexname from pg_indexes where tablename = 'resumes' and indexname = 'resumes_file_path_idx'"  # must return 1 row
+```
+
+File access is gated by the application link, not by anything stored on the
+application (`job_applications.resume_id` stays dropped): an employer sees the
+current resume of any seeker who applied to one of its jobs, so a resume
+uploaded *after* applying is visible too.
 
 **First run on an existing database** (empty ledger) reconciles reality before
 applying anything: it probes for effects that were previously applied by hand
@@ -259,8 +276,11 @@ Nightly `scripts/backup.sh`: one `pg_dump -Fc` **plus** one tarball of
 `RETENTION_DAYS` (default 30).
 
 **A dump alone is not a backup** — Postgres stores only relative paths
-(`employer_documents.file_path`), so without the uploads tarball every
-accreditation document 404s after a restore. Restore both or neither.
+(`resumes.file_path`, `employer_documents.file_path`), so without the uploads
+tarball every resume/document 404s after a restore. Restore both or neither. The
+tarball is the whole of `UPLOAD_DIR`, so it covers seeker resumes
+(`<UPLOAD_DIR>/resumes/<seekerId>/`) and employer documents
+(`<UPLOAD_DIR>/documents/…`) together; there is no separate backup per bucket.
 
 ```cron
 # /etc/cron.d/joblinked-backup — nightly 02:30, libpq PG* vars avoid a password in the URL
@@ -298,7 +318,7 @@ change to backup tooling, and at least quarterly:
 5. Boot the API against the restored pair:
    `DATABASE_URL=…/joblinked_drill UPLOAD_DIR=/abs/uploads-drill PORT=4100 node server/src/index.js`.
 6. `curl http://127.0.0.1:4100/api/health?deep=true` → `{"ok":true,"db":"ok","auth":"ok"}`.
-7. Download one employer accreditation document through the API as its owner (`GET /api/files/<file_path>` with the owner's bearer token, where `<file_path>` is the verbatim `employer_documents.file_path` value — it already starts with `documents/`): expect 200 and matching bytes. `UPLOAD_DIR` must be the untarred dir. A 403 means the URL repeated the `documents/` bucket; a 404 means the uploads half of the backup is the broken half.
+7. Download one stored file through the API as its owner (`GET /api/files/<file_path>` with the owner's bearer token, where `<file_path>` is a verbatim `resumes.file_path` or `employer_documents.file_path` value — it already starts with `resumes/` or `documents/`): expect 200 and matching bytes. `UPLOAD_DIR` must be the untarred dir. A 403 means the URL repeated the bucket prefix; a 404 means the uploads half of the backup is the broken half. For a resume, use the seeker's own token (an employer token works too, but only while that seeker has an application link).
 8. Drop the scratch DB, stop the scratch API.
 
 **Drill result: PASSED 2026-11-09** (dev machine, PostgreSQL 18, backup taken by

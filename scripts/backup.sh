@@ -2,7 +2,7 @@
 # Nightly backup: one Postgres custom-format dump + one tarball of UPLOAD_DIR,
 # written as a single timestamped directory with SHA256SUMS and a manifest.
 # A dump without the uploads archive is NOT a complete backup: Postgres stores
-# only relative file paths, so every accreditation document would 404 after a restore.
+# only relative file paths, so every resume/document would 404 after a restore.
 #
 #   DATABASE_URL=... UPLOAD_DIR=/srv/joblinked/uploads ./scripts/backup.sh
 #

@@ -110,7 +110,7 @@ const findClick = (re, scope = 'main') => page.evaluate((src, scopeSel) => {
     const detail = await page.evaluate(() => ({
       textLen: document.body.innerText.length,
       dialog: !!document.querySelector('[role="dialog"]'),
-      hasApplicantDetail: /application|applicant|status|interview/i.test(document.body.innerText),
+      hasApplicantDetail: /application|applicant|resume|status|interview/i.test(document.body.innerText),
     }));
     add('employer', 'applicant detail opens from a row', !!row && (detail.dialog || detail.textLen > beforeText + 20), `dialog=${detail.dialog} text ${beforeText}→${detail.textLen}`);
   }
