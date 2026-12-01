@@ -34,6 +34,18 @@ describe('ConfirmationModal', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
+  it('disables the confirm button when confirmDisabled is true, enabled by default', () => {
+    const { rerender } = render(
+      <ConfirmationModal message="x" confirmDisabled onConfirm={vi.fn()} onCancel={vi.fn()} />
+    )
+    // the confirm (non-ghost, last) button is disabled
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+
+    // re-render without the prop → enabled (Review Focus 5 pin)
+    rerender(<ConfirmationModal message="x" onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
   it('renders any children between the message and the actions', () => {
     render(
       <ConfirmationModal message="Confirm" onConfirm={vi.fn()} onCancel={vi.fn()}>
