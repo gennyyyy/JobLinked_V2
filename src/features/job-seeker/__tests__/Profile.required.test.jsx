@@ -115,6 +115,44 @@ describe('Profile required fields', () => {
     expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ full_name: 'Juana Santos' }))
   })
 
+  it('blocks a first name that contains numbers and says letters only', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juan123', last_name: 'Santos' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^First Name/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('blocks a middle name that contains numbers and shows the message on that field', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juana', middle_name: 'Santos2', last_name: 'Santos' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Middle Name/)).toHaveAttribute('aria-invalid', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('still saves a middle name and suffix that contain periods', async () => {
+    useAuth.mockReturnValue({
+      user: { ...STORED, first_name: 'Juana', middle_name: 'M.', last_name: 'Santos', suffix: 'Jr.' },
+      refreshUser: vi.fn(),
+    })
+    await openProfile()
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
+  })
+
   it('prefills nationality and blocks a blank one', async () => {
     useAuth.mockReturnValue({ user: STORED, refreshUser: vi.fn() })
     await openProfile()

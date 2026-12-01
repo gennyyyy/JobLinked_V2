@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
 import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl, validateImageFile } from '@/shared/services/images'
-import { buildFullName, nameChangeLockHelp } from '@/shared/utils/names'
+import { buildFullName, nameChangeLockHelp, nameError } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
 import { listEducation, addEducation, removeEducation, listEmployment } from '@/shared/services/seekers'
@@ -230,7 +230,11 @@ function Profile() {
       .some((part) => String(part || '').trim())
     if (hasNameParts) {
       if (!form.firstName.trim()) next.firstName = 'Enter your first name.'
+      else if (nameError(form.firstName)) next.firstName = nameError(form.firstName)
       if (!form.lastName.trim()) next.lastName = 'Enter your last name.'
+      else if (nameError(form.lastName)) next.lastName = nameError(form.lastName)
+      if (nameError(form.middleName, true)) next.middleName = nameError(form.middleName, true)
+      if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
     } else if (form.name.trim().length < 3) {
       next.name = 'Enter your full name.'
     }
@@ -248,7 +252,7 @@ function Profile() {
     if (Object.keys(next).length) {
       // Show the tab that owns the first error so its message is not hidden.
       setTab(
-        next.name || next.firstName || next.lastName || next.phone || next.birthdate || next.nationality || next.employmentStatus ? 'personal'
+        next.name || next.firstName || next.middleName || next.lastName || next.suffix || next.phone || next.birthdate || next.nationality || next.employmentStatus ? 'personal'
           : next.barangay || next.address || next.cityMunicipality || next.provinceState ? 'address'
             : next.skills ? 'skills'
               : 'education',
@@ -498,9 +502,9 @@ function Profile() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField label="First Name" required placeholder="e.g. Juan" value={show('firstName')} onChange={(event) => setField('firstName', event.target.value)} error={errors.firstName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Middle Name" placeholder="e.g. Santos" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Middle Name" placeholder="e.g. Santos" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} error={errors.middleName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
                 <TextField label="Last Name" required placeholder="e.g. Dela Cruz" value={show('lastName')} onChange={(event) => setField('lastName', event.target.value)} error={errors.lastName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Suffix" placeholder="e.g. Jr., Sr., III" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Suffix" placeholder="e.g. Jr., Sr., III" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} error={errors.suffix} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField label="Birthday" required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={(event) => setField('birthdate', event.target.value)} error={errors.birthdate} />
