@@ -44,6 +44,7 @@ async function openProfile() {
 const hasMarker = (name) => screen.getByLabelText(name).labels[0]
   ?.querySelector('span.text-destructive')?.textContent === '*'
 const save = () => fireEvent.click(screen.getByRole('button', { name: /save company profile/i }))
+const LETTERS_ONLY = 'Use letters only — numbers and symbols are not allowed.'
 
 describe('CompanyProfile required fields', () => {
   beforeEach(() => {
@@ -129,5 +130,41 @@ describe('CompanyProfile required fields', () => {
       representative_email: 'maria@company.ph',
       representative_phone: '+639181234567',
     }))
+  })
+
+  it('rejects a representative first name with symbols and does not save', async () => {
+    getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, first_name: 'Ju@n' })
+    await openProfile()
+
+    save()
+
+    expect(await screen.findByText(LETTERS_ONLY)).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /^representative$/i })).toHaveAttribute('aria-selected', 'true')
+    expect(updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('allows a period in the optional suffix', async () => {
+    getEmployer.mockResolvedValue({ ...COMPLETE_COMPANY, suffix: 'Jr.' })
+    await openProfile()
+
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(screen.queryByText(LETTERS_ONLY)).not.toBeInTheDocument()
+  })
+
+  it('does not re-check a locked (uneditable) representative name', async () => {
+    getEmployer.mockResolvedValue({
+      ...COMPLETE_COMPANY,
+      middle_name: 'Santos2',
+      name_changed_at: new Date().toISOString(),
+    })
+    await openProfile()
+
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ middle_name: 'Santos2' }))
+    expect(screen.queryByText(LETTERS_ONLY)).not.toBeInTheDocument()
   })
 })

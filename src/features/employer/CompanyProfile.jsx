@@ -13,7 +13,7 @@ import AccountSettings, { PrivacyPanel } from "../../shared/components/AccountSe
 import MfaPanel from "../../shared/components/MfaPanel";
 import SessionsPanel from "../../shared/components/SessionsPanel";
 import { TabsContent } from "../../components/ui/tabs";
-import { buildFullName, nameChangeLockHelp } from "../../shared/utils/names";
+import { buildFullName, nameChangeLockHelp, nameError } from "../../shared/utils/names";
 import { titleCase } from "../../shared/utils/titleCase";
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from "../../shared/utils/phone";
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE, INDUSTRIES, SANTA_MARIA_BARANGAYS } from "../../shared/constants";
@@ -197,6 +197,18 @@ function CompanyProfile() {
     if (!value("province_state")) next.province_state = "Province is required";
     if (!value("first_name")) next.first_name = "First name is required";
     if (!value("last_name")) next.last_name = "Last name is required";
+    // String-only names, same rule as the server. Skipped while ADR-058 locks
+    // the fields: a stored value the user cannot edit must not block the save.
+    if (!nameLockHelp) {
+      const checkName = (key, allowPeriod = false) => {
+        const issue = nameError(value(key), allowPeriod);
+        if (issue) next[key] = issue;
+      };
+      checkName("first_name");
+      checkName("last_name");
+      checkName("middle_name", true);
+      checkName("suffix", true);
+    }
     if (!value("representative_position")) next.representative_position = "Position is required";
     if (!value("representative_phone")) next.representative_phone = "Representative mobile is required";
     else if (!isValidPhone(value("representative_phone"))) next.representative_phone = PHONE_ERROR;
