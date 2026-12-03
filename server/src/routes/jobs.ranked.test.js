@@ -26,7 +26,7 @@ const seeker = { id: 's1', role: 'job-seeker' };
 const profile = (over = {}) => ({ skills: [], field: '', barangay_district: '', preferred_position: '', ...over });
 const job = (over = {}) => ({
   id: 'j1', title: 'Job', company_id: null, created_at: '2026-01-01T00:00:00.000Z',
-  skills: [], field: '', location: '', requirements: '', ...over,
+  skills: [], field: '', location: '', description: '', requirements: '', ...over,
 });
 
 // Route the mocked pool the way the handler queries it: profile/education
@@ -66,7 +66,7 @@ describe('GET /jobs ranked=1', () => {
     expect(mocks.poolQuery).not.toHaveBeenCalled();
   });
 
-  it('ranks by profile: skills match first, total and envelope unchanged, requirements stripped', async () => {
+  it('ranks by profile: skills match first, total and envelope unchanged, text blobs stripped', async () => {
     mocks.user = seeker;
     setup({
       total: 2,
@@ -81,12 +81,33 @@ describe('GET /jobs ranked=1', () => {
     expect(r.status).toBe(200);
     expect(body).toMatchObject({ total: 2, page: 1, pageSize: 10 });
     expect(body.jobs.map((j) => j.id)).toEqual(['match', 'newer']);
-    for (const j of body.jobs) expect(j).not.toHaveProperty('requirements');
-    // Pool select: card cols + requirements, capped, no OFFSET.
+    for (const j of body.jobs) {
+      expect(j).not.toHaveProperty('requirements');
+      expect(j).not.toHaveProperty('description');
+    }
+    // Pool select: card cols + description/requirements for the scorer, capped,
+    // no OFFSET.
     const poolSql = mocks.poolQuery.mock.calls.map((c) => c[0]).find((s) => s.includes('j.requirements'));
+    expect(poolSql).toContain('j.description');
     expect(poolSql).toContain('from job_vacancies');
     expect(poolSql).toContain('limit');
     expect(poolSql).not.toContain('offset');
+  });
+
+  it('ranks a job whose matching skill appears only in its requirements text first', async () => {
+    mocks.user = seeker;
+    setup({
+      total: 2,
+      seekerRow: profile({ skills: ['javascript'] }),
+      pool: [
+        job({ id: 'sales', title: 'Sales Associate', skills: ['Sales', 'Communication'], requirements: 'Customer service experience' }),
+        job({ id: 'dev', title: 'Web Developer', skills: ['Teamwork'], requirements: 'HTML, CSS, and JavaScript; React a plus' }),
+      ],
+    });
+    const r = await get('?ranked=1&fields=card');
+    const body = await r.json();
+    expect(r.status).toBe(200);
+    expect(body.jobs.map((j) => j.id)).toEqual(['dev', 'sales']);
   });
 
   it('slices the ranked order across pages (page 2 = next-ranked rows, no repeats)', async () => {

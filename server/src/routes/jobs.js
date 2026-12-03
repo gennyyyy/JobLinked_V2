@@ -214,7 +214,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     // Same WHERE as the count, bounded pool (no OFFSET): rank the filtered
     // rows by profile, then slice the requested page from that order.
     const { rows: poolRows } = await pool.query(
-      `select ${JOB_CARD_COLS}, j.requirements, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+      `select ${JOB_CARD_COLS}, j.requirements, j.description, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
        left join employers e on e.id = j.company_id
        left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
        ${whereSql}
@@ -228,9 +228,10 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     const jobs = order
       .slice((safePage - 1) * safeSize, safePage * safeSize)
       .map((id) => byId.get(String(id)))
-      // requirements fed the scorer only — never ship the text blob.
+      // description/requirements fed the scorer only — never ship the text blobs.
       .map((row) => {
         const job = embed(row);
+        delete job.description;
         delete job.requirements;
         return job;
       });
