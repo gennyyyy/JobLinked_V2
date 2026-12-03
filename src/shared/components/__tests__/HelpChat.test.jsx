@@ -189,4 +189,28 @@ describe('HelpChat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close help chat' }))
     expect(screen.getByRole('button', { name: 'Open help chat' })).toHaveFocus()
   })
+
+  it('renders the assistant reply as plain text without markdown markers', async () => {
+    askHelp.mockResolvedValue({
+      reply: '**Apply** from Browse Jobs:\n## Steps\n1. Open a posting\n* Click `Apply`\n',
+    })
+    render(<HelpChat />)
+    await open()
+    await ask('How do I apply?')
+
+    const bubble = await screen.findByText(/Click Apply/)
+    expect(bubble).toHaveClass('whitespace-pre-line')
+    expect(bubble.textContent).toContain('1. Open a posting')
+    expect(bubble.textContent).not.toMatch(/[*#`]/)
+  })
+
+  it('strips stray asterisks in prose too (known ceiling)', async () => {
+    askHelp.mockResolvedValue({ reply: 'Bonus is 5 * 10 points' })
+    render(<HelpChat />)
+    await open()
+    await ask('How do I apply?')
+
+    const bubble = await screen.findByText(/points/)
+    expect(bubble.textContent).toBe('Bonus is 5 10 points')
+  })
 })
