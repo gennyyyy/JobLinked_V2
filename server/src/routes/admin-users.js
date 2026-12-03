@@ -476,6 +476,14 @@ router.post('/admin/users/:id/role', ...admin, ah(async (req, res) => {
         `insert into ${USER_TABLES[role]} (id, email, full_name, status, custom_role_id) values ($1,$2,$3,'active',$4)
          on conflict (id) do update set email = excluded.email, full_name = excluded.full_name, status = 'active', custom_role_id = excluded.custom_role_id, updated_at = now()`,
         [req.params.id, profile.email, profile.full_name, profile.custom_role_id ?? null]);
+      // BH-03: auth() admits a resolved super-admin only when the Better Auth
+      // provider role matches (auth.js: `session.user.role === 'super-admin'`).
+      // Keep the DB role and that provider signal one invariant — a promotion
+      // without this write locks the account out of every admin route, and a
+      // demotion without it leaves a stale admin grant. A legacy target with no
+      // auth."user" row updates 0 rows; that is fine.
+      await client.query('update auth."user" set "role" = $2 where "id" = $1',
+        [req.params.id, role === 'super-admin' ? 'super-admin' : null]);
     });
   } catch (e) {
     // The target table's per-email unique index: moving onto an email that
