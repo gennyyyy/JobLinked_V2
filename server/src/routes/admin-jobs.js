@@ -3,7 +3,7 @@ import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
 import { ah, err, audit, notifyUser, isUuid, pageParams, withTransaction, normalizeTags } from '../util.js';
-import { notifyMatchingSeekers, EMPLOYMENT_TYPES, JOB_CARD_COLS, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
+import { notifyMatchingSeekers, deadlineFloorError, EMPLOYMENT_TYPES, JOB_CARD_COLS, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
 import { validateJobVocabulary } from '../vocabulary.js';
 
 const router = Router();
@@ -51,6 +51,24 @@ async function adminWriteStatus(client, jobId, status, remarks, changedBy) {
     [jobId, status, remarks, changedBy]);
 }
 
+// BH-35: both ways an admin enters `published` (generic PATCH and POST
+// /publish) run the same preflight, so the review dialog cannot skip the
+// invariants the UI copy promises. `deadlineFloorError` is jobs.js's rule.
+async function employerApproved(companyId) {
+  const { rows } = await pool.query(
+    'select accreditation_status from employers where id = $1', [companyId]);
+  return rows[0]?.accreditation_status === 'approved';
+}
+
+async function publishPreflight(job) {
+  const message = deadlineFloorError(job.deadline);
+  if (message) return { status: 400, code: 'BAD_REQUEST', message };
+  if (!(await employerApproved(job.company_id))) {
+    return { status: 409, code: 'CONFLICT', message: 'Employer must be accredited before this post can be published' };
+  }
+  return null;
+}
+
 router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
   if (!isUuid(req.params.id)) return err(res, 404, 'NOT_FOUND', 'Job not found');
   const { rows: jrows } = await pool.query('select * from job_vacancies where id = $1', [req.params.id]);
@@ -90,6 +108,10 @@ router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
     return err(res, 400, 'BAD_REQUEST', 'deadline must be a valid date');
   }
   if (!Object.keys(patch).length) return err(res, 400, 'BAD_REQUEST', 'Nothing to update');
+  if (patch.status === 'published') {
+    const rule = await publishPreflight({ ...job, deadline: patch.deadline !== undefined ? patch.deadline : job.deadline });
+    if (rule) return err(res, rule.status, rule.code, rule.message);
+  }
   await withTransaction(async (client) => {
     if (patch.status !== undefined) {
       const { status, ...rest } = patch;
@@ -100,6 +122,11 @@ router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
           [job.id, ...restKeys.map((k) => rest[k])]);
       }
       await adminWriteStatus(client, job.id, status, patch.remarks !== undefined ? patch.remarks : job.remarks, req.user.id);
+      if (status === 'published') {
+        await client.query(
+          'update job_prohibited_flags set resolved = $2, resolved_by = $3, resolved_at = now() where job_id = $1 and resolved is null',
+          [job.id, 'cleared', req.user.id]);
+      }
     } else {
       const keys = Object.keys(patch);
       await client.query(
@@ -109,6 +136,9 @@ router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
   });
   void audit(req.user.id, 'job.update', 'job_vacancies', job.id);
   const { rows } = await pool.query('select * from job_vacancies where id = $1', [job.id]);
+  if (patch.status === 'published') {
+    void notifyUser(job.company_id, { type: 'job', title: 'Job published', message: `"${job.title}" is now live on the job board.`, link: '/employer/job-posts' });
+  }
   // Review-approve (admin PATCH) → same seeker fan-out as the publish endpoint.
   if (patch.status === 'approved' || patch.status === 'published') void notifyMatchingSeekers(rows[0]);
   res.json(rows[0]);
@@ -121,6 +151,10 @@ const adminJobPublish = (status, title) => ah(async (req, res) => {
   const { rows: jrows } = await pool.query('select * from job_vacancies where id = $1', [req.params.id]);
   if (!jrows[0]) return err(res, 404, 'NOT_FOUND', 'Job not found');
   const job = jrows[0];
+  if (status === 'published') {
+    const rule = await publishPreflight(job);
+    if (rule) return err(res, rule.status, rule.code, rule.message);
+  }
   await withTransaction(async (client) => {
     await adminWriteStatus(client, job.id, status, job.remarks, req.user.id);
     if (status === 'published') {

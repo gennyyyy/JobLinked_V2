@@ -25,6 +25,7 @@ describe('feeFilter admin', () => {
     on((sql) => /select \* from job_vacancies where id = \$1/.test(sql), () => ({ rows: [job(loads++ === 0 ? 'pending' : 'published')] }));
     on((sql) => /update job_vacancies set status/.test(sql), () => ({ rowCount: 1 }));
     on((sql) => /insert into job_status_history/.test(sql), () => ({ rows: [], rowCount: 1 }));
+    on(/select accreditation_status from employers/, () => ({ rows: [{ accreditation_status: 'approved' }] }));
     const res = await request(app).post(`/api/admin/jobs/${JOB}/publish`).set('Cookie', token);
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('published');
