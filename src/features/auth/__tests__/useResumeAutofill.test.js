@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import { useResumeAutofill } from "../useResumeAutofill";
 import { EMPTY_FORM, MAX_PDF_SIZE, MAX_RESUME_SIZE } from "../jobSeekerRegistration";
 import { extractResumeText } from "@/shared/lib/resumeText";
@@ -23,6 +23,11 @@ const WRAPPED_ADDRESS = 'HANS PALAD\nblk. 17 lot 21, abarca\nstreet, cityland, P
 
 const SKILLS = 'Juan Dela Cruz\nSkills: Data Entry, communication, DATA ENTRY\n• Teamwork';
 
+// The education line from the restored mapper fixture, with the range variant
+// swapped in so the mapper reports a start year for a range.
+const EDU_PRESENT = 'BSIT PUP SANTA MARIA (2023 - Present)';
+const EDU_RANGE = 'BSIT PUP SANTA MARIA (2018 - 2022)';
+
 function makeFile(name, size = 4, type = "") {
   const file = new File(["x"], name, { type });
   if (size > file.size) Object.defineProperty(file, "size", { value: size });
@@ -43,8 +48,8 @@ function useHarness({ form: initialForm = {}, education: initialEducation = {} }
     studying: false,
     ...initialEducation,
   });
-  const autofill = useResumeAutofill({ form, setForm, setEducation });
-  return { ...autofill, form, education };
+  const autofill = useResumeAutofill({ form, setForm, education, setEducation });
+  return { ...autofill, form, education, setForm };
 }
 
 async function pick(result, file) {
@@ -98,6 +103,39 @@ describe("useResumeAutofill", () => {
     expect(result.current.touched).not.toContain("firstName");
   });
 
+  it("keeps a value typed while extraction is still running", async () => {
+    let resolveText;
+    extractResumeText.mockReturnValue(new Promise((resolve) => { resolveText = resolve; }));
+    const { result } = renderHook(() => useHarness());
+    let pending;
+    act(() => {
+      pending = result.current.handleResumeChange(pickEvent(makeFile("resume.pdf", 4, "application/pdf")));
+    });
+    await waitFor(() => expect(extractResumeText).toHaveBeenCalled());
+
+    act(() => {
+      result.current.setForm((prev) => ({ ...prev, firstName: "Maria" }));
+    });
+    await act(async () => {
+      resolveText(SAMPLE);
+      await pending;
+    });
+
+    expect(result.current.form.firstName).toBe("Maria");
+  });
+
+  it("does not claim Skills when the list is already at the cap", async () => {
+    extractResumeText.mockResolvedValue(SKILLS);
+    const full = Array.from({ length: 20 }, (_, i) => `Existing${i}`);
+    const { result } = renderHook(() => useHarness({ form: { skills: full } }));
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.form.skills).toEqual(full);
+    expect(result.current.touched).not.toContain("skills");
+    expect(result.current.autofillStatus).not.toContain("Skills");
+  });
+
   it("appends skills deduped case-insensitively", async () => {
     extractResumeText.mockResolvedValue(SKILLS);
     const { result } = renderHook(() => useHarness({ form: { skills: ["Communication"] } }));
@@ -149,6 +187,46 @@ describe("useResumeAutofill", () => {
     expect(result.current.education).toEqual({ level: "", school: "", field: "", year: "", studying: false });
   });
 
+  it("names Education in the status when education fields fill", async () => {
+    extractResumeText.mockResolvedValue(HANS_EDUCATION);
+    const { result } = renderHook(() => useHarness());
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.touched).toContain("education");
+    expect(result.current.autofillStatus).toContain("Education");
+  });
+
+  it("reports Education alone for an education-only resume", async () => {
+    extractResumeText.mockResolvedValue(EDU_PRESENT);
+    const { result } = renderHook(() => useHarness());
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.autofillStatus).toBe("Autofill done — please check: Education.");
+    expect(result.current.education).toMatchObject({ level: "College", school: "PUP SANTA MARIA", field: "BSIT" });
+  });
+
+  it("leaves the graduation year blank for a range", async () => {
+    extractResumeText.mockResolvedValue(EDU_RANGE);
+    const { result } = renderHook(() => useHarness());
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.education.level).toBe("College");
+    expect(result.current.education.year).toBe("");
+  });
+
+  it('leaves the graduation year blank for "Present"', async () => {
+    extractResumeText.mockResolvedValue(HANS_EDUCATION);
+    const { result } = renderHook(() => useHarness());
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.education.level).toBe("College");
+    expect(result.current.education.year).toBe("");
+  });
+
   it("drops the houseNumberUnit fill", async () => {
     extractResumeText.mockResolvedValue(WRAPPED_ADDRESS);
     const { result } = renderHook(() => useHarness());
@@ -192,5 +270,17 @@ describe("useResumeAutofill", () => {
     expect(result.current.autofillStatus).toBe("DOCX files must be 5 MB or smaller.");
     expect(result.current.form).toEqual(before);
     expect(extractResumeText).not.toHaveBeenCalled();
+  });
+
+  it("shows the extraction error and keeps the form untouched", async () => {
+    extractResumeText.mockRejectedValue(new Error("Invalid PDF structure"));
+    const { result } = renderHook(() => useHarness());
+    const before = result.current.form;
+
+    await pick(result, makeFile("resume.pdf", 4, "application/pdf"));
+
+    expect(result.current.autofillStatus).toBe("Invalid PDF structure");
+    expect(result.current.form).toEqual(before);
+    expect(result.current.touched).toEqual([]);
   });
 });

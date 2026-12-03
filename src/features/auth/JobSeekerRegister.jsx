@@ -46,7 +46,7 @@ function JobSeekerRegister() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [step, setStep] = useState(0);
   const captcha = useCaptcha();
-  const { autofillStatus, touched, handleResumeChange } = useResumeAutofill({ form, setForm, setEducation });
+  const { autofillStatus, touched, handleResumeChange } = useResumeAutofill({ form, setForm, education, setEducation });
   const formRef = useRef(null);
   const navigate = useNavigate();
   useEffect(() => {

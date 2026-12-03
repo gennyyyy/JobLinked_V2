@@ -575,4 +575,51 @@ describe('JobSeekerRegister resume autofill', () => {
     fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
     expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
   })
+
+  it('clears the review error as soon as the box is checked', async () => {
+    renderPage()
+    await attachResume()
+    fillPersonalStep()
+    const error = () => screen.queryByText('Please confirm you will review the resume autofill information')
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(error()).toBeInTheDocument()
+
+    confirmResumeReview()
+
+    expect(error()).not.toBeInTheDocument()
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
+  })
+
+  it('advances without acknowledgement when no resume is attached', () => {
+    renderPage()
+    fillPersonalStep()
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
+  })
+
+  it('blocks again when the acknowledgement is unchecked', async () => {
+    renderPage()
+    await attachResume()
+    fillPersonalStep()
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    confirmResumeReview()
+    fireEvent.click(screen.getByRole('checkbox', { name: /I understand resume autofill/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+
+    expect(screen.getByText('Please confirm you will review the resume autofill information')).toBeInTheDocument()
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
+  })
+
+  it('re-runs autofill when the same file is picked again', async () => {
+    renderPage()
+    const file = await attachResume()
+
+    fireEvent.change(screen.getByLabelText(/Autofill from resume/i), { target: { files: [file] } })
+
+    await waitFor(() => expect(extractResumeText).toHaveBeenCalledTimes(2))
+  })
 })

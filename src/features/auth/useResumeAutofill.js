@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { mapResumeText } from "@/shared/utils/resumeAutofill";
 import { MAX_PDF_SIZE, MAX_RESUME_SIZE } from "./jobSeekerRegistration";
 
@@ -19,9 +19,10 @@ const FIELD_LABELS = {
   education: "Education",
 };
 
-export function useResumeAutofill({ form, setForm, setEducation }) {
+export function useResumeAutofill({ form, setForm, education, setEducation }) {
   const [autofillStatus, setAutofillStatus] = useState("");
   const [touched, setTouched] = useState([]);
+  const parseSeqRef = useRef(0);
   async function handleResumeChange(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -42,10 +43,12 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
       setAutofillStatus("DOCX files must be 5 MB or smaller.");
       return;
     }
+    const seq = ++parseSeqRef.current;
     setAutofillStatus("Reading your resume…");
     try {
       const { extractResumeText } = await import("@/shared/lib/resumeText");
       const text = await extractResumeText(file);
+      if (seq !== parseSeqRef.current) return;
       const mapped = mapResumeText(text);
 
       const detectedSkills = Array.isArray(mapped.skills) ? mapped.skills : [];
@@ -68,14 +71,23 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
         ? [...value]
         : String(value || "").split(",").map((s) => s.trim()).filter(Boolean));
       const prevSkills = asList(form?.skills);
-      const skillsAdded = detectedSkills.some(
-        (s) => !prevSkills.some((t) => t.toLowerCase() === s.toLowerCase()),
-      );
+      const simulatedSkills = [...prevSkills];
+      for (const s of detectedSkills) {
+        if (simulatedSkills.length >= 20) break;
+        if (!simulatedSkills.some((t) => t.toLowerCase() === s.toLowerCase())) simulatedSkills.push(s);
+      }
+      const skillsAdded = simulatedSkills.length > prevSkills.length;
 
+      // year left blank on purpose — the mapper takes the first year of a range ("2018 - 2022" → 2018) and "Present" as a plain year; end_year must be the real graduation year.
       const edu = Object.fromEntries(
-        Object.entries(mapped.education || {}).filter(([, v]) => String(v || "").trim()),
+        Object.entries(mapped.education || {})
+          .filter(([key, value]) => key !== "year" && String(value || "").trim()),
       );
-      let eduAdded = false;
+      const keptNow = {};
+      for (const [k, v] of Object.entries(edu)) {
+        if (!String(education?.[k] || "").trim()) keptNow[k] = v;
+      }
+      const eduAdded = Object.keys(keptNow).length > 0;
       setForm((prev) => {
         const merged = {};
         for (const [key, value] of Object.entries(filled)) {
@@ -99,6 +111,7 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
               }
             : {}),
           resumeAttached: true,
+          resumeReviewConfirmed: false,
         };
       });
 
@@ -106,10 +119,7 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
         setEducation((prev) => {
           const kept = {};
           for (const [k, v] of Object.entries(edu)) {
-            if (!String(prev[k] || "").trim()) {
-              kept[k] = v;
-              eduAdded = true;
-            }
+            if (!String(prev[k] || "").trim()) kept[k] = v;
           }
           return Object.keys(kept).length ? { ...prev, ...kept } : prev;
         });
@@ -126,6 +136,7 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
         setAutofillStatus("Couldn't find any details to fill in — enter them manually.");
       }
     } catch (err) {
+      if (seq !== parseSeqRef.current) return;
       setTouched([]);
       setAutofillStatus(err?.message || "Couldn't read this resume — enter them manually.");
     }
