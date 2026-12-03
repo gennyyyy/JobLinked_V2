@@ -157,7 +157,9 @@ describe('M1 — GET /employers/:employerId/jobs is paginated', () => {
     expect(res.body.pageSize).toBe(25);
     expect(res.body.data).toEqual([{
       id: 'j1', company_id: EMPLOYER, company_name: 'Acme', logo_path: null, applicant_count: 4,
-      employers: { id: EMPLOYER, company_name: 'Acme', logo_path: null },
+      // the embed always carries the accreditation status (BH-29); this canned
+      // row has none, so the key is explicitly null rather than absent.
+      employers: { id: EMPLOYER, company_name: 'Acme', logo_path: null, accreditation_status: null },
     }]);
     const list = callsOf(/applicant_count/)[0];
     expect(list.sql).toMatch(/order by j\.created_at desc,\s*j\.id desc limit \$\d+ offset \$\d+/);

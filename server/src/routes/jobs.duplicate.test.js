@@ -73,8 +73,9 @@ describe('POST /jobs/:id/duplicate', () => {
     expect(insert.sql).toContain('skills');
     expect(insert.params).toContain('Information Technology');
     expect(insert.params).toContainEqual(['MS Excel', 'Teamwork']);
-    // Stripped columns never become INSERT columns.
-    expect(insert.sql).not.toMatch(/\b(created_at|updated_at|published_at|closed_at|archived_at|remarks|company_name|logo_path|logo_updated_at)\b/);
+    // Stripped columns never become INSERT columns (the loadJob join aliases
+    // employer_status/accreditation_status are loader-only, never job columns).
+    expect(insert.sql).not.toMatch(/\b(created_at|updated_at|published_at|closed_at|archived_at|remarks|company_name|logo_path|logo_updated_at|employer_status|accreditation_status)\b/);
     expect(insert.params).not.toContain(JOB);       // the source id is not reused
   });
 

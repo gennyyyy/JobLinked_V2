@@ -60,17 +60,22 @@ router.post('/applications', auth, requireRole('job-seeker'), ah(async (req, res
     // closed or expired between the load above and the write cannot slip an
     // application through — no check-then-act TOCTOU. current_date in SQL
     // avoids the JS-vs-Postgres timezone question on a DATE column.
+    // BH-06: the same EXISTS also requires an active, PESO-accredited employer,
+    // so a suspended/revoked company's post cannot collect applicant PII even
+    // though the job row is still 'published'.
     const r = await pool.query(
       `insert into job_applications (job_id, seeker_id)
        select $1, $2
         where exists (
           select 1 from job_vacancies
            where id = $1 and status = 'published'
-             and (deadline is null or deadline >= current_date))
+             and (deadline is null or deadline >= current_date)
+             and exists (select 1 from employers e2 where e2.id = job_vacancies.company_id and e2.status = 'active' and e2.accreditation_status = 'approved'))
        returning id, job_id, seeker_id, status, applied_at, updated_at`,
       [job_id, req.user.id]);
     row = r.rows[0];
-    if (!row) return err(res, 400, 'BAD_REQUEST', 'The application deadline for this job has passed.');
+    // The row guard cannot tell which clause failed, so name both possibilities.
+    if (!row) return err(res, 400, 'BAD_REQUEST', 'This job is not accepting applications: the deadline has passed or the employer is not accredited.');
   } catch (e) {
     if (e.code === '23505') return err(res, 409, 'CONFLICT', 'You have already applied to this job.');
     throw e;

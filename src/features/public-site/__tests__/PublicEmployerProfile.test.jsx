@@ -51,4 +51,26 @@ describe('PublicEmployerProfile', () => {
     expect(await screen.findByRole('link', { name: 'Warehouse Associate' })).toHaveAttribute('href', '/jobs/job-1')
     expect(listEmployerJobs).toHaveBeenCalledWith('emp-1', { fields: 'card' })
   })
+
+  it('shows the verified badge only for an approved employer (BH-29)', async () => {
+    getEmployer.mockResolvedValue({ ...EMPLOYER, accreditation_status: 'approved' })
+    listEmployerJobs.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 25 })
+
+    renderPage()
+
+    expect(await screen.findByText('Verified employer')).toBeInTheDocument()
+  })
+
+  it.each(['pending', 'rejected', 'revoked', 'resubmission', null, undefined])(
+    'hides the badge when accreditation is %s',
+    async (accreditation_status) => {
+      getEmployer.mockResolvedValue({ ...EMPLOYER, accreditation_status })
+      listEmployerJobs.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 25 })
+
+      renderPage()
+
+      expect(await screen.findByText('Santa Maria Trading')).toBeInTheDocument()
+      expect(screen.queryByText('Verified employer')).toBeNull()
+    },
+  )
 })

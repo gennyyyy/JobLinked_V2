@@ -85,9 +85,11 @@ export default function PublicEmployerProfile() {
                   <CompanyMark initials={companyInitials(company)} large />
                 )}
                 <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <VerifiedBadge />
-                  </div>
+                  {employer.accreditation_status === 'approved' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <VerifiedBadge />
+                    </div>
+                  )}
                   <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">{company}</h1>
                   {industry && <p className="mt-2 text-sm text-muted-foreground">{industry}</p>}
                   {location && (

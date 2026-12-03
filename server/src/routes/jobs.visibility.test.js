@@ -7,10 +7,34 @@ process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-service-role-key';
 const { canViewJob, listStatusFor } = await import('./jobs.js');
 
 describe('canViewJob', () => {
-  const job = (status, company = 'emp-1') => ({ id: 'j1', company_id: company, status });
+  // Every loadJob row carries the employer's status/accreditation (BH-06/29);
+  // a published job is public only while that employer is active + approved.
+  const job = (status, company = 'emp-1', employer = {}) => ({
+    id: 'j1', company_id: company, status,
+    employer_status: 'active', accreditation_status: 'approved', ...employer,
+  });
 
-  it('lets anyone read a published job', () => {
+  it('lets anyone read a published job from an active, accredited employer', () => {
     expect(canViewJob(job('published'), null)).toBe(true);
+    expect(canViewJob(job('published'), { id: 'sk-1', role: 'job-seeker' })).toBe(true);
+  });
+
+  it('hides a published job when the employer is suspended', () => {
+    const suspended = job('published', 'emp-1', { employer_status: 'suspended' });
+    expect(canViewJob(suspended, null)).toBe(false);
+    expect(canViewJob(suspended, { id: 'sk-1', role: 'job-seeker' })).toBe(false);
+    expect(canViewJob(suspended, { id: 'emp-1', role: 'employer' })).toBe(true);
+    expect(canViewJob(suspended, { id: 'sa-1', role: 'super-admin' })).toBe(true);
+  });
+
+  it('hides a published job when the employer is pending or revoked', () => {
+    for (const accreditation_status of ['pending', 'rejected', 'revoked', 'resubmission', 'none', null]) {
+      const unaccredited = job('published', 'emp-1', { accreditation_status });
+      expect(canViewJob(unaccredited, null)).toBe(false);
+      expect(canViewJob(unaccredited, { id: 'sk-1', role: 'job-seeker' })).toBe(false);
+      expect(canViewJob(unaccredited, { id: 'emp-1', role: 'employer' })).toBe(true);
+      expect(canViewJob(unaccredited, { id: 'sa-1', role: 'super-admin' })).toBe(true);
+    }
   });
 
   // Deviation from the spec snippet: the provided predicate returns false

@@ -70,9 +70,12 @@ describe('JobCard display separation', () => {
   })
 
   it('only marks a badge as verified when the employer is accredited', () => {
-    const pending = renderCard({ employers: { company_name: 'unvetted corp', accreditation_status: 'pending' } })
-    expect(within(pending).queryByText('Verified employer')).toBeNull()
-    expect(within(pending).getByText('Unvetted Corp')).toBeInTheDocument()
+    for (const accreditation_status of ['pending', 'rejected', 'revoked', 'resubmission', null, undefined]) {
+      cleanup()
+      const unaccredited = renderCard({ employers: { company_name: 'unvetted corp', accreditation_status } })
+      expect(within(unaccredited).queryByText('Verified employer')).toBeNull()
+      expect(within(unaccredited).getByText('Unvetted Corp')).toBeInTheDocument()
+    }
 
     cleanup()
     const approved = renderCard()

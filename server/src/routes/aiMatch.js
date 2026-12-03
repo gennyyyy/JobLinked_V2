@@ -117,7 +117,8 @@ async function buildMatch({ userId, prompt, candidateIds }) {
       pool.query(
         `select j.*, e.company_name, e.logo_path from job_vacancies j
            left join employers e on e.id = j.company_id
-          where j.status = 'published' and j.id = any($1::uuid[])`,
+          where j.status = 'published' and j.id = any($1::uuid[])
+            and e.status = 'active' and e.accreditation_status = 'approved'`,
         [candidateIds]
       ),
     ]);

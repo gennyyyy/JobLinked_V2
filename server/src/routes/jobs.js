@@ -64,25 +64,33 @@ end)`;
 const isNumericParam = (v) => v != null && v !== '' && !Number.isNaN(Number(v));
 
 // profile_images.updated_at is the logo version: a replaced/removed logo moves
-// the URL, so cards never serve a stale cached image.
-const embed = (j) => ({ ...j, employers: j.company_id ? { id: j.company_id, company_name: j.company_name, logo_path: j.logo_path, logo_updated_at: j.logo_updated_at } : null });
+// the URL, so cards never serve a stale cached image. accreditation_status is
+// embedded verbatim (BH-29): the client renders the verified badge only for
+// 'approved', never from the mere presence of a job.
+const embed = (j) => ({ ...j, employers: j.company_id ? { id: j.company_id, company_name: j.company_name, logo_path: j.logo_path, logo_updated_at: j.logo_updated_at, accreditation_status: j.accreditation_status ?? null } : null });
 
 async function loadJob(id) {
   if (!isUuid(id)) return null; // S1: 404, not a 22P02 500
   const { rows } = await pool.query(
-    `select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+    `select j.*, e.company_name, e.status as employer_status, e.accreditation_status, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
      left join employers e on e.id = j.company_id
      left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
      where j.id = $1`, [id]);
   return rows[0] || null;
 }
 
-// Public job visibility: only 'published' posts are readable by everyone;
-// drafts/pending/rejected stay with their owner or a super-admin.
+// Public job visibility (BH-06/D4): a published post is readable by everyone
+// only while its employer is active and PESO-accredited. A suspended or
+// de-accredited employer's posts stay visible to the owner and a super-admin
+// (read-time gate — nothing is auto-unpublished). Non-published posts are
+// unchanged: owner or super-admin only.
 export function canViewJob(job, user) {
   if (!job) return false;
-  if (job.status === 'published') return true;
-  return Boolean(user && (user.role === 'super-admin' || job.company_id === user.id));
+  const ownerOrAdmin = Boolean(user && (user.role === 'super-admin' || job.company_id === user.id));
+  if (job.status === 'published') {
+    return ownerOrAdmin || (job.employer_status === 'active' && job.accreditation_status === 'approved');
+  }
+  return ownerOrAdmin;
 }
 
 // The public list only ever shows 'published'. A caller-supplied status is
@@ -147,9 +155,13 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   const orderDir = od === 'asc' ? 'asc' : 'desc';
   const where = ['j.status = $1'];
   const vals = [status];
-  // Public/seeker lists never show an expired post; the super-admin ledger
-  // keeps every status. Appended before whereSql so count and page agree.
-  if (req.user?.role !== 'super-admin') where.push('(j.deadline is null or j.deadline >= current_date)');
+  // Public/seeker lists never show an expired post, nor one from a suspended or
+  // unaccredited employer (BH-06); the super-admin ledger keeps every status.
+  // Appended before whereSql so count and page agree.
+  if (req.user?.role !== 'super-admin') {
+    where.push('(j.deadline is null or j.deadline >= current_date)');
+    where.push("e.status = 'active' and e.accreditation_status = 'approved'");
+  }
   if (q.search) { vals.push(`%${likeEscape(q.search)}%`); where.push(`(j.title ilike $${vals.length} or j.description ilike $${vals.length} or e.company_name ilike $${vals.length})`); }
   // ADR-065: exact barangay match on the first comma-part (the client only ever
   // passes a barangay, e.g. 'Guyong' must not match 'Guyong Norte').
@@ -215,7 +227,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     // Same WHERE as the count, bounded pool (no OFFSET): rank the filtered
     // rows by profile, then slice the requested page from that order.
     const { rows: poolRows } = await pool.query(
-      `select ${JOB_CARD_COLS}, j.requirements, j.description, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+      `select ${JOB_CARD_COLS}, j.requirements, j.description, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at from job_vacancies j
        left join employers e on e.id = j.company_id
        left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
        ${whereSql}
@@ -239,7 +251,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
     return res.json({ jobs, total, page: safePage, pageSize: safeSize });
   }
   const { rows } = await pool.query(
-    `select ${q.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+    `select ${q.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at from job_vacancies j
      left join employers e on e.id = j.company_id
      left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
      ${whereSql}
@@ -261,11 +273,12 @@ router.post('/jobs/by-ids', ah(async (req, res) => {
   const unique = [...new Set(ids)];
   if (!unique.length) return res.json({ jobs: [] });
   const { rows } = await pool.query(
-    `select ${JOB_CARD_COLS}, j.requirements, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+    `select ${JOB_CARD_COLS}, j.requirements, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at from job_vacancies j
      left join employers e on e.id = j.company_id
      left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
      where j.id = any($1::uuid[]) and j.status = 'published'
        and (j.deadline is null or j.deadline >= current_date)
+       and e.status = 'active' and e.accreditation_status = 'approved'
      order by j.created_at desc, j.id desc`, [unique]);
   res.json({ jobs: rows.map(embed) });
 }));
@@ -303,9 +316,11 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
       vals.push(req.query.status); statusSql = `and j.status = $${vals.length}`;
     }
   } else {
-    // The public employer profile hides expired posts; owner/admin see all.
+    // The public employer profile hides expired posts and the listings of a
+    // suspended or unaccredited employer (BH-06); owner/admin see all.
     vals.push('published');
-    statusSql = `and j.status = $${vals.length} and (j.deadline is null or j.deadline >= current_date)`;
+    statusSql = `and j.status = $${vals.length} and (j.deadline is null or j.deadline >= current_date)`
+      + " and e.status = 'active' and e.accreditation_status = 'approved'";
   }
   // profile_images is unique per (owner, kind), so the join cannot multiply
   // rows and the count below stays exact.
@@ -322,7 +337,7 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
     ? `${JOB_CARD_COLS}${isOwnerOrAdmin ? ', j.remarks' : ''}`
     : 'j.*';
   const { rows } = await pool.query(
-    `select ${pageCols}, e.company_name, e.logo_path, i.updated_at as logo_updated_at,
+    `select ${pageCols}, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at,
        (select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count ${base}
       order by j.created_at desc, j.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
@@ -697,7 +712,7 @@ router.post('/jobs/:id/duplicate', auth, ah(async (req, res) => {
   if (openFlags.length) {
     return err(res, 422, 'FEE_POLICY_BLOCKED', 'This job post is held for PESO review and cannot be duplicated.');
   }
-  const strip = new Set(['id', 'created_at', 'updated_at', 'published_at', 'closed_at', 'archived_at', 'status', 'remarks', 'company_name', 'logo_path', 'logo_updated_at']);
+  const strip = new Set(['id', 'created_at', 'updated_at', 'published_at', 'closed_at', 'archived_at', 'status', 'remarks', 'company_name', 'logo_path', 'logo_updated_at', 'employer_status', 'accreditation_status']);
   const rest = Object.fromEntries(Object.entries(job).filter(([k, v]) => !strip.has(k) && v !== undefined));
   rest.title = `${job.title} (Copy)`;
   rest.status = 'draft';

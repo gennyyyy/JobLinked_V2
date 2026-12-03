@@ -68,3 +68,28 @@ describe('PublicJobDetail display separation', () => {
     expect(screen.getByText('Work arrangement')).toBeInTheDocument()
   })
 })
+
+describe('PublicJobDetail verified badge (BH-29)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const withEmployer = (accreditation_status) => job({
+    employers: { id: 'emp-1', company_name: 'Santa Maria Trading', accreditation_status },
+  })
+
+  it('shows the badge only when the embedded employer accreditation is approved', async () => {
+    await renderDetail(withEmployer('approved'))
+
+    expect(screen.getByText('Verified employer')).toBeInTheDocument()
+  })
+
+  it.each(['pending', 'rejected', 'revoked', 'resubmission', null, undefined])(
+    'hides the badge when the employer accreditation is %s',
+    async (accreditation_status) => {
+      await renderDetail(withEmployer(accreditation_status))
+
+      // The company name renders either way; only the trust badge is conditional.
+      expect(screen.getByRole('link', { name: 'Santa Maria Trading' })).toBeInTheDocument()
+      expect(screen.queryByText('Verified employer')).toBeNull()
+    },
+  )
+})

@@ -55,7 +55,7 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
       expect(res.body.counts).toEqual(COUNT_ROW);
 
       const page = callsOf(/^select j\./)[i];
-      expect(page.sql).toContain(`select ${JOB_CARD_COLS}, j.remarks, e.company_name, e.logo_path, i.updated_at as logo_updated_at,`);
+      expect(page.sql).toContain(`select ${JOB_CARD_COLS}, j.remarks, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at,`);
       expect(page.sql).toContain('(select count(*)::int from job_applications a where a.job_id = j.id) as applicant_count');
       expect(page.sql).not.toMatch(/j\.\*/);
       // requirements is only read by experience_label — never selected as a column.
@@ -120,7 +120,7 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     }
     const pages = callsOf(/^select j\.\*/);
     expect(pages).toHaveLength(2);
-    expect(pages[0].sql).toContain('select j.*, e.company_name, e.logo_path, i.updated_at as logo_updated_at,');
+    expect(pages[0].sql).toContain('select j.*, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at,');
   });
 
   it('rejects any other non-empty fields value with no DB round-trip', async () => {

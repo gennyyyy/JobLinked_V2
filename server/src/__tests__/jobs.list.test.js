@@ -73,7 +73,7 @@ describe('GET /api/jobs card mode (ADR-065)', () => {
     expect(res.status).toBe(200);
     expect(JOB_CARD_COLS).toBe(`${CARD_COLS}, ${EXPERIENCE_LABEL_COL}`);
     const page = callsOf(/^select j\.id, j\.title/)[0];
-    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, i.updated_at as logo_updated_at`);
+    expect(page.sql).toContain(`select ${JOB_CARD_COLS}, e.company_name, e.logo_path, e.accreditation_status, i.updated_at as logo_updated_at`);
     expect(page.sql).not.toMatch(/j\.\*/);
     // requirements is only read by experience_label — never selected as a column.
     expect(page.sql).not.toMatch(/j\.(description|benefits|instructions)\b/);
