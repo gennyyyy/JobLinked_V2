@@ -30,6 +30,30 @@ describe('updateApplicationStatus', () => {
     await updateApplicationStatus('a1', 'Interview', { remarks: 'Good', interviewAt: '2025-01-01' })
     expect(api.post).toHaveBeenCalledWith('applications/a1/status', expect.objectContaining({ status: 'Interview', remarks: 'Good' }))
   })
+
+  // BH-20 regression: the server treats an absent key as "leave untouched"
+  // and a present null as "clear". A bare status call must not carry the
+  // optional keys at all, or it wipes the employer's notes and interview.
+  it('sends only the status when no patch is given', async () => {
+    api.post.mockResolvedValue({ id: 'a1', status: 'Terminated' })
+    await updateApplicationStatus('a1', 'Terminated')
+    expect(api.post).toHaveBeenCalledWith('applications/a1/status', { status: 'Terminated' })
+    const payload = api.post.mock.calls[0][1]
+    for (const key of ['remarks', 'employerNotes', 'interviewAt', 'interviewInstructions']) {
+      expect(payload).not.toHaveProperty(key)
+    }
+  })
+
+  it('forwards exactly the keys the caller provides, nulls included', async () => {
+    api.post.mockResolvedValue({ id: 'a1', status: 'Interview' })
+    const patch = {
+      interviewAt: '2026-12-05T14:00:00+08:00',
+      interviewInstructions: 'Room 2',
+      employerNotes: null,
+    }
+    await updateApplicationStatus('a1', 'Interview', patch)
+    expect(api.post).toHaveBeenCalledWith('applications/a1/status', { status: 'Interview', ...patch })
+  })
 })
 
 describe('listBySeeker', () => {

@@ -1,15 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import Employees from '../Employees'
-import { listByCompany, updateApplicationStatus } from '../../../shared/services/applications'
+import { listByCompany } from '../../../shared/services/applications'
+import { api } from '../../../shared/lib/api'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'employer-1' } }),
 }))
 
-vi.mock('../../../shared/services/applications', () => ({
+// Keep the real applications service so the api payload is observable; only
+// the roster fetch is stubbed.
+vi.mock('../../../shared/services/applications', async (importOriginal) => ({
+  ...(await importOriginal()),
   listByCompany: vi.fn(),
-  updateApplicationStatus: vi.fn(),
+}))
+vi.mock('../../../shared/lib/api', () => ({
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn(), blob: vi.fn() },
 }))
 
 // SeekerProfileCard (imported by Employees) pulls the seeker/document services,
@@ -46,7 +52,7 @@ const APPLIED = {
 describe('Employees roster', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    updateApplicationStatus.mockResolvedValue({ id: 'a1', status: 'Accepted' })
+    api.post.mockResolvedValue({ id: 'a1', status: 'Accepted' })
   })
 
   it('shows a layout skeleton while fetching employees', () => {
@@ -78,8 +84,10 @@ describe('Employees roster', () => {
     render(<Employees />)
     fireEvent.click(await screen.findByRole('button', { name: /terminate/i }))
 
-    await waitFor(() => expect(updateApplicationStatus).toHaveBeenCalledTimes(1))
-    expect(updateApplicationStatus.mock.calls[0]).toEqual(['a1', 'Terminated'])
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    // BH-20 regression: a bare status update must not carry null interview or
+    // note keys, which the server would read as "clear this field".
+    expect(api.post).toHaveBeenCalledWith('applications/a1/status', { status: 'Terminated' })
   })
 
   it('reactivates a terminated employee via updateApplicationStatus', async () => {
@@ -87,8 +95,8 @@ describe('Employees roster', () => {
     render(<Employees />)
     fireEvent.click(await screen.findByRole('button', { name: /reactivate/i }))
 
-    await waitFor(() => expect(updateApplicationStatus).toHaveBeenCalledTimes(1))
-    expect(updateApplicationStatus.mock.calls[0]).toEqual(['a2', 'Accepted'])
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    expect(api.post).toHaveBeenCalledWith('applications/a2/status', { status: 'Accepted' })
   })
 
   it('filters the roster by employee name from the search box', async () => {

@@ -20,8 +20,8 @@ export async function getEmployerDashboard() {
   return api.get('applications/employers/me/dashboard');
 }
 
-export async function updateApplicationStatus(id, status, { remarks = null, employerNotes = null, interviewAt = null, interviewInstructions = null } = {}) {
-  return api.post(`applications/${id}/status`, { status, remarks, employerNotes, interviewAt, interviewInstructions });
+export async function updateApplicationStatus(id, status, patch = {}) {
+  return api.post(`applications/${id}/status`, { status, ...patch });
 }
 
 export async function getApplicationHistory(id) {
