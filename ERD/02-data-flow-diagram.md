@@ -34,7 +34,7 @@ flowchart LR
   D7[("D7: Disk Storage<br/>server/uploads/resumes/<br/>server/uploads/documents/")]:::store
 
   Turnstile["Cloudflare Turnstile"]:::ext
-  SMTP["SMTP Mailer"]:::ext
+  SMTP["SMTP Mailer<br/>Auth, invites & best-effort notifications"]:::ext
   LLM["OpenRouter LLM"]:::ext
 
   Visitor -->|"Signup payload, login, captcha token"| P1
@@ -77,9 +77,10 @@ flowchart LR
 
   P5 <-->|"Atomic deadline check + status history + trigger"| D5
   P5 -->|"Read published job & company"| D4
-  P5 -->|"Notify applicant / employer"| D6
+  P5 -->|"In-app notifications; application_updates preference"| D6
+  P5 -->|"Opted-in best-effort status-change / new-application email"| SMTP
 
-  P6 -->|"Invite reset email"| SMTP
+  P6 -->|"Invite + opted-in best-effort system-announcement email"| SMTP
   P6 <-->|"RBAC tags, reference_data"| D2
   P6 <-->|"Query reports, anonymize on DELETE /account"| D5
   P6 <-->|"Read/write logs, broadcasts, prefs, legal"| D6

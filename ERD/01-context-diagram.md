@@ -26,7 +26,7 @@ flowchart TB
   Disk[("Local File Storage<br/>server/uploads/<br/>(Resumes & Accreditation Docs)")]:::store
 
   Turnstile["Cloudflare Turnstile<br/>(Bot / CAPTCHA challenge)"]:::ext
-  SMTP["SMTP Mail Server<br/>(Nodemailer verification, reset, invites)"]:::ext
+  SMTP["SMTP Mail Server<br/>(Nodemailer auth, invites & best-effort notifications)"]:::ext
   OpenRouter["OpenRouter / LLM API<br/>(AI Help chat & AI Job Match ranking)"]:::ext
   Supa["Legacy Supabase Auth<br/>(Optional dual-window bearer fallback)"]:::ext
 
@@ -38,7 +38,7 @@ flowchart TB
   System <-->|"pg Pool (max 20) & Kysely Pool (max 10)"| PG
   System <-->|"multer disk write + authenticated file stream"| Disk
   System <-->|"POST siteverify (x-captcha-response)"| Turnstile
-  System -->|"SMTP 587/465: Verify, Reset, Existing-Account, Invite"| SMTP
+  System -->|"Async best-effort SMTP: Verify, Reset, Invite, opted-in Application & Announcement Emails"| SMTP
   System <-->|"HTTPS POST /chat/completions (10s/15s timeout)"| OpenRouter
   System -.->|"Optional fallback: auth.getUser(token) / logout"| Supa
 ```

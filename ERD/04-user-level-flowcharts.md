@@ -71,10 +71,10 @@ flowchart TD
   Detail --> ApplyBtn["Click Apply<br/>POST /api/applications"]:::step
   ApplyBtn --> DeadlineChk{"Published &<br/>deadline >= today &<br/>not duplicate?"}:::gate
   DeadlineChk -->|No| ApplyErr["400 Deadline passed /<br/>409 Already applied"]:::gate
-  DeadlineChk -->|Yes| AppCreated[("job_applications = Applied<br/>Notify Employer (no PII)")]:::db
+  DeadlineChk -->|Yes| AppCreated[("job_applications = Applied<br/>Notify employer in-app + best-effort email (opt-in; no PII)")]:::db
 
   AppCreated --> Track["/job-seeker/applications<br/>Track Status & Interview Instructions"]:::step
-  Track --> StatusMove{"Employer / Admin<br/>Decision"}:::gate
+  Track --> StatusMove{"Employer / Admin changes status<br/>Best-effort email if application_updates enabled"}:::gate
   StatusMove -->|"Under Review / Interview"| Track
   StatusMove -->|"Rejected"| DoneRej["Application Closed (Rejected)"]:::db
   StatusMove -->|"Accepted / Placed"| EmpTrig["Trigger: record_accepted_employment()<br/>writes employment_history (is_current=true)"]:::db
@@ -122,7 +122,7 @@ flowchart TD
   IsHeld -->|Yes| Held[("status = pending +<br/>job_prohibited_flags (held)<br/>Await PESO review")]:::gate
   IsHeld -->|No| Live[("status = published<br/>Notify admins + matching seekers")]:::db
 
-  Live --> Apps["/employer/applicants<br/>Review Applicants, Credentials & Resume"]:::step
+  Live --> Apps["/employer/applicants<br/>New-application email attempt (opt-in); review applicants"]:::step
   Apps --> AppAction["POST /api/applications/:id/status<br/>Under Review / Interview (+date/notes) /<br/>Accepted / Rejected / Placed / Terminated"]:::step
   AppAction -->|"Accepted / Placed / Terminated"| EmpTrack["/employer/employees<br/>View employment_history records"]:::step
 ```
@@ -152,7 +152,7 @@ flowchart TD
   Hub -->|"roles.manage"| RoleMgmt["Role Management (inside Settings/Users)<br/>CRUD custom_role bundles (cannot grant unheld keys)"]:::perm
   Hub -->|"settings.manage"| SysSet["/super-admin/settings<br/>Manage reference_data (job_field, skill, etc.)<br/>Edit legal_documents (privacy, terms)"]:::perm
   Hub -->|"reports.view"| Reports["/super-admin/reports<br/>Export CSV (RFC 4180 + formula-safe)<br/>Applicants, Vacancies, Placements, Barangay, Monthly"]:::perm
-  Hub -->|"notifications.send"| Bcast["/super-admin/broadcast<br/>Send System Announcements (by role / all)"]:::perm
+  Hub -->|"notifications.send"| Bcast["/super-admin/broadcast<br/>In-app + best-effort email to opted-in active users"]:::perm
   Hub -->|"logs.view"| Logs["/super-admin/logs<br/>Inspect audit_logs"]:::perm
   Hub -->|"directory view"| Oversights["/super-admin/applications &<br/>/super-admin/employment-tracking"]:::perm
 
