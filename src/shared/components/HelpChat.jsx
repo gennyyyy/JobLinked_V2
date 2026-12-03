@@ -142,6 +142,7 @@ function HelpChat() {
               id="help-chat-input"
               ref={inputRef}
               autoComplete="off"
+              maxLength={1000}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Ask the assistant anything…"
