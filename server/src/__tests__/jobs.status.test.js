@@ -28,7 +28,7 @@ describe('POST /api/jobs/:id/status', () => {
     const token = loginAs({ id: EMPLOYER, role: 'employer' });
     let loads = 0;
     // First load (ownership pre-check) is the draft; reload after commit is published.
-    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [job(EMPLOYER, loads++ === 0 ? 'draft' : 'published')] }));
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [{ ...job(EMPLOYER, loads++ === 0 ? 'draft' : 'published'), remarks: 'PESO note' }] }));
     on(/select accreditation_status from employers/, () => ({ rows: [{ accreditation_status: 'approved' }] }));
 
     const res = await request(app).post(`/api/jobs/${JOB}/status`)
@@ -45,7 +45,9 @@ describe('POST /api/jobs/:id/status', () => {
     expect(histIdx).toBeGreaterThan(updIdx); // history written after the update...
     expect(commitIdx).toBeGreaterThan(histIdx); // ...and before commit, on the same client
     const hist = callsOf(/insert into job_status_history/)[0];
-    expect(hist.params).toEqual([JOB, 'published', 'ok', EMPLOYER]);
+    // BH-11: an employer's body remarks is ignored; the stored PESO feedback
+    // travels to both the job row and the history row.
+    expect(hist.params).toEqual([JOB, 'published', 'PESO note', EMPLOYER]);
   });
 
   it('records the changed_by as the token user, never a param', async () => {

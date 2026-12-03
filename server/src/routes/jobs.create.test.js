@@ -38,7 +38,8 @@ describe('jobs create direct publish', () => {
   });
 
   it('writes status through writeStatus inside the withTransaction block (S6)', () => {
-    expect(create).toContain('await writeStatus(client, jobId, finalStatus, b.remarks ?? null, req.user.id)');
+    // BH-11: remarks is PESO-only, so create never passes the employer body.
+    expect(create).toContain('await writeStatus(client, jobId, finalStatus, null, req.user.id)');
     expect(create).toContain('await withTransaction(async (client) => {');
     expect(create.indexOf('writeStatus(client, jobId')).toBeGreaterThan(create.indexOf('withTransaction'));
     // One history row only: the direct insert is gone, writeStatus owns it.

@@ -495,6 +495,9 @@ router.post('/jobs', auth, requireRole('employer'), ah(async (req, res) => {
   const vals = [req.user.id];
   for (const c of JOB_COLS) {
     if (c === 'status') continue; // client status ignored except draft — see below
+    // BH-11: remarks is PESO moderation feedback, never employer-writable. This
+    // route is employer-only; admins write remarks through admin-jobs.js.
+    if (c === 'remarks') continue;
     if (c === 'field' || c === 'skills') {
       if (vocabulary.values[c] !== undefined) { cols.push(c); vals.push(vocabulary.values[c]); }
       continue;
@@ -521,7 +524,7 @@ router.post('/jobs', auth, requireRole('employer'), ah(async (req, res) => {
     const { rows } = await client.query(
       `insert into job_vacancies (${cols.join(',')}) values (${cols.map((_, i) => `$${i + 1}`).join(',')}) returning id`, vals);
     jobId = rows[0].id;
-    await writeStatus(client, jobId, finalStatus, b.remarks ?? null, req.user.id);
+    await writeStatus(client, jobId, finalStatus, null, req.user.id);
     if (held) {
       await client.query(
         'insert into job_prohibited_flags (job_id, matched_terms, source_fields, severity) values ($1,$2,$3,$4)',
@@ -551,6 +554,10 @@ router.patch('/jobs/:id', auth, ah(async (req, res) => {
   const patch = {};
   for (const c of JOB_COLS) {
     if (c === 'field' || c === 'skills') continue;
+    // BH-11: remarks is PESO's moderation feedback — admin-only. ownOrAdmin
+    // still admits a super-admin here, so keep their write; an employer's
+    // remarks is ignored and the status branch below falls back to job.remarks.
+    if (c === 'remarks' && req.user.role !== 'super-admin') continue;
     if (req.body?.[c] !== undefined) patch[c] = c === 'tags' ? normalizeTags(req.body[c]) : (req.body[c] === '' && c !== 'title' ? null : req.body[c]);
   }
   Object.assign(patch, vocabulary.values);
@@ -582,7 +589,12 @@ router.patch('/jobs/:id', auth, ah(async (req, res) => {
   if (patch.deadline !== undefined && patch.deadline !== null && patch.deadline !== '' && isNaN(Date.parse(patch.deadline))) {
     return err(res, 400, 'BAD_REQUEST', 'deadline must be a valid date');
   }
-  if (!Object.keys(patch).length) return err(res, 400, 'BAD_REQUEST', 'Nothing to update');
+  if (!Object.keys(patch).length) {
+    // BH-11: an employer remarks-only PATCH is a silent no-op (the field is
+    // ignored like any other unwritable one), not a "Nothing to update" 400.
+    if (req.user.role !== 'super-admin' && req.body?.remarks !== undefined) return res.json(embed(job));
+    return err(res, 400, 'BAD_REQUEST', 'Nothing to update');
+  }
   const merged = { ...job, ...patch };
   const scan = scanJob(merged);
   if (scan.severity === 'blocked') {
@@ -760,6 +772,9 @@ router.post('/jobs/:id/status', auth, ah(async (req, res) => {
   const job = await ownOrAdmin(req, res, await loadJob(req.params.id));
   if (!job) return;
   const { status, remarks } = req.body || {};
+  // BH-11: PESO moderation remarks are admin-owned; an employer's body can
+  // never replace the stored feedback on a status change.
+  const effectiveRemarks = req.user.role === 'super-admin' ? (remarks ?? job.remarks) : job.remarks;
   const allowed = jobStatusesFor(req.user);
   if (!allowed.includes(status)) return err(res, 400, 'BAD_REQUEST', `status must be one of ${allowed.join(', ')}`);
   const scan = scanJob(job);
@@ -771,7 +786,7 @@ router.post('/jobs/:id/status', auth, ah(async (req, res) => {
   if (status === 'published' && held) {
     if (!(await canPublish(req, res, req.user.id))) return;
     await withTransaction(async (client) => {
-      await writeStatus(client, job.id, 'pending', remarks ?? job.remarks, req.user.id);
+      await writeStatus(client, job.id, 'pending', effectiveRemarks, req.user.id);
       await client.query(
         `insert into job_prohibited_flags (job_id, matched_terms, source_fields, severity)
          values ($1,$2,$3,'held')
@@ -792,7 +807,7 @@ router.post('/jobs/:id/status', auth, ah(async (req, res) => {
     if (message) return err(res, 400, 'BAD_REQUEST', message);
   }
   await withTransaction(async (client) => {
-    await writeStatus(client, job.id, status, remarks ?? job.remarks, req.user.id);
+    await writeStatus(client, job.id, status, effectiveRemarks, req.user.id);
   });
   void audit(req.user.id, `job.status.${status}`, 'job_vacancies', job.id);
   const fresh = await loadJob(job.id);
