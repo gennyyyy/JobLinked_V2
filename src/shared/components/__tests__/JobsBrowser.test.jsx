@@ -337,7 +337,7 @@ describe('JobsBrowser (public mode)', () => {
     renderBrowser('/jobs?page=99')
 
     expect(await screen.findByText('16–20 of 20 jobs')).toBeInTheDocument()
-    expect(listJobs).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(2))
     expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
     expect(screen.getByText('20 matching vacancies')).toBeInTheDocument()
   })
