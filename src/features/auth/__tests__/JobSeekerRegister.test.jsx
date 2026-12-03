@@ -22,8 +22,27 @@ vi.mock('../../../shared/services/reference', () => ({
   getReferenceValues: vi.fn(),
 }))
 
+vi.mock('../../../shared/lib/resumeText', () => ({ extractResumeText: vi.fn() }))
+vi.mock('../../../shared/services/documents', () => ({ uploadResume: vi.fn() }))
+// The auth service answers emailConfirmationRequired: true unconditionally
+// (the server keeps requireEmailVerification on), so the session-bearing
+// signup case widens that flag at this seam instead of the client service.
+const signUpSession = vi.hoisted(() => ({ enabled: false }))
+vi.mock('../../../shared/services/auth', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    signUp: async (payload) => {
+      const account = await actual.signUp(payload)
+      return signUpSession.enabled ? { ...account, emailConfirmationRequired: false } : account
+    },
+  }
+})
+
 import { api } from '../../../shared/lib/api'
 import { getReferenceValues } from '../../../shared/services/reference'
+import { extractResumeText } from '../../../shared/lib/resumeText'
+import { uploadResume } from '../../../shared/services/documents'
 import { authClientMock, resetAuthClient } from '../../../test/authClientMock'
 
 // BA returns the created user; the service then parks the form profile.
@@ -529,5 +548,96 @@ describe('JobSeekerRegister create account confirmation', () => {
     const dialog = await screen.findByRole('dialog', { name: /confirm account creation/i })
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/email already registered/i)
     expect(screen.queryByText(/check your email/i)).not.toBeInTheDocument()
+  })
+})
+
+// Copied verbatim from the restored mapper fixture (resumeAutofill.test.js).
+const RESUME_TEXT = `Juan Dela Cruz
+Email: juan.delacruz@example.com
+Mobile: 09171234567
+Birthdate: 1990-05-04
+Address: Norzagaray-Santa Maria Road
+City: Santa Maria
+Province: Bulacan
+Postal Code: 3022`
+
+async function attachResume() {
+  const file = new File(['x'], 'r.pdf', { type: 'application/pdf' })
+  extractResumeText.mockResolvedValue(RESUME_TEXT)
+  fireEvent.change(screen.getByLabelText(/Autofill from resume/i), { target: { files: [file] } })
+  await screen.findByText(/Autofill done/i)
+  return file
+}
+
+function confirmResumeReview() {
+  fireEvent.click(screen.getByRole('checkbox', { name: /I understand resume autofill/i }))
+}
+
+// A session-bearing signup: the BA result carries a token and the service
+// seam above reports no email confirmation.
+function signedUpWithSession(user = { id: 'seeker-1' }) {
+  signUpSession.enabled = true
+  authClientMock.signUp.email.mockResolvedValue({ data: { token: 'session-token', user }, error: null })
+}
+
+describe('JobSeekerRegister resume autofill', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    signUpSession.enabled = false
+  })
+
+  it('gates Step 1 on the review acknowledgement', async () => {
+    renderPage()
+    await attachResume()
+    fillPersonalStep()
+
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(screen.getByText('Please confirm you will review the resume autofill information')).toBeInTheDocument()
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument()
+
+    confirmResumeReview()
+    fireEvent.click(screen.getByRole('button', { name: /^next$/i }))
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument()
+  })
+
+  it('uploads the attached resume after account creation', async () => {
+    signedUpWithSession()
+    uploadResume.mockResolvedValue('resumes/r.pdf')
+    renderPage()
+    const file = await attachResume()
+    confirmResumeReview()
+    fillRequired()
+    await confirmCreateAccount()
+
+    await waitFor(() => expect(uploadResume).toHaveBeenCalledWith(file))
+    expect(uploadResume).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/registration complete/i)).toBeInTheDocument()
+  })
+
+  it('does not upload when email confirmation is required', async () => {
+    signedUp({ id: 'seeker-1' })
+    renderPage()
+    await attachResume()
+    confirmResumeReview()
+    fillRequired()
+    await confirmCreateAccount()
+
+    expect(await screen.findByText(/check your email/i)).toBeInTheDocument()
+    expect(uploadResume).not.toHaveBeenCalled()
+    expect(screen.queryByText(/resume couldn't be saved/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the note when the upload fails', async () => {
+    signedUpWithSession()
+    uploadResume.mockRejectedValue(new Error('network'))
+    renderPage()
+    await attachResume()
+    confirmResumeReview()
+    fillRequired()
+    await confirmCreateAccount()
+
+    expect(await screen.findByText(/resume couldn't be saved/i)).toBeInTheDocument()
+    expect(screen.getByText(/registration complete/i)).toBeInTheDocument()
+    expect(uploadResume).toHaveBeenCalledTimes(1)
   })
 })
