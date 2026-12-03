@@ -85,6 +85,12 @@ async function loadJob(id) {
 const manilaToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 const isPastDeadline = (deadline) => Boolean(deadline) && String(deadline).slice(0, 10) < manilaToday();
 
+// BH-10: the same calendar-day rule at the publish boundary — creating a post
+// as published or transitioning into published needs today-or-later. A draft
+// may carry a past deadline, and a content-only edit of a published post is
+// not gated (fixing the date is allowed; publishing is what needs a future one).
+export const deadlineFloorError = (deadline) => (!deadline ? null : isPastDeadline(deadline) ? 'deadline must be today or later' : null);
+
 // Public job visibility (BH-06/D4, BH-09/A5): a published post is readable by
 // everyone only while its employer is active + PESO-accredited and its
 // deadline has not passed. An expired, suspended or de-accredited post stays
@@ -505,6 +511,10 @@ router.post('/jobs', auth, requireRole('employer'), ah(async (req, res) => {
   if (status === 'published' && !(await canPublish(req, res, req.user.id))) return;
   const held = scan.severity === 'held';
   const finalStatus = held && status === 'published' ? 'pending' : status;
+  if (finalStatus === 'published') {
+    const message = deadlineFloorError(b.deadline);
+    if (message) return err(res, 400, 'BAD_REQUEST', message);
+  }
   cols.push('status'); vals.push(finalStatus);
   let jobId;
   await withTransaction(async (client) => {
@@ -612,6 +622,11 @@ router.patch('/jobs/:id', auth, ah(async (req, res) => {
       void notifyUser(req.user.id, { type: 'job', title: 'Submitted for PESO review',
         message: `Your post "${patched.title}" mentions fees/payments and needs PESO clearance before it goes live.`, link: '/employer/job-posts' });
       return res.json(embed(patched));
+    }
+
+    if (requestedStatus === 'published') {
+      const message = deadlineFloorError(patch.deadline !== undefined ? patch.deadline : job.deadline);
+      if (message) return err(res, 400, 'BAD_REQUEST', message);
     }
 
     await withTransaction(async (client) => {
@@ -772,6 +787,10 @@ router.post('/jobs/:id/status', auth, ah(async (req, res) => {
     return res.json(embed(fresh));
   }
   if (status === 'published' && !(await canPublish(req, res, req.user.id))) return;
+  if (status === 'published') {
+    const message = deadlineFloorError(job.deadline);
+    if (message) return err(res, 400, 'BAD_REQUEST', message);
+  }
   await withTransaction(async (client) => {
     await writeStatus(client, job.id, status, remarks ?? job.remarks, req.user.id);
   });

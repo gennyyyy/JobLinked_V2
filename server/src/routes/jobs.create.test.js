@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+
+// BH-10: a created-and-published post may not carry a deadline before today
+// (Asia/Manila); a draft may. A fee-held post becomes `pending`, not
+// `published`, so the floor does not apply to it.
+vi.mock('../db.js', async () => { const h = await import('../__tests__/helpers/db.js'); return { pool: h.pool, query: h.query, clientQuery: h.clientQuery, connect: h.connect }; });
+vi.mock('../ba.js', async () => { const h = await import('../__tests__/helpers/auth.js'); return { auth: h.baAuth }; });
+
+import { on, reset, callsOf } from '../__tests__/helpers/db.js';
+import { loginAs, resetAuth } from '../__tests__/helpers/auth.js';
+import { makeApp } from '../__tests__/helpers/app.js';
 
 // Contract test: POST /jobs publishes directly (ADR-000, no PESO review gate).
 // Reads source text so no DB/auth env is needed.
@@ -54,5 +65,70 @@ describe('jobs create direct publish', () => {
     expect(utilSrc).toMatch(/await client\.query\('commit'\)/);
     expect(utilSrc).toMatch(/await client\.query\('rollback'\)/);
     expect(utilSrc).toContain('client.release()');
+  });
+});
+
+const EMPLOYER = '22222222-2222-2222-2222-222222222222';
+const JOB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const app = makeApp();
+
+const jobRow = (status, deadline) => ({
+  id: JOB, title: 'Software Developer', status, company_id: EMPLOYER,
+  company_name: 'Acme', logo_path: null, tags: [], deadline,
+});
+
+// Canned DB for a successful create: accredited employer, INSERT returns JOB,
+// the reload returns the stored row.
+const stubCreate = (status, deadline) => {
+  on(/select accreditation_status from employers/, () => ({ rows: [{ accreditation_status: 'approved' }] }));
+  on((sql) => /insert into job_vacancies/.test(sql) && /returning id/.test(sql), () => ({ rows: [{ id: JOB }] }));
+  on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [jobRow(status, deadline)] }));
+};
+
+const createJob = (token, body) =>
+  request(app).post('/api/jobs').set('Cookie', token).send(body);
+
+describe('POST /jobs deadline floor (BH-10)', () => {
+  beforeEach(() => { reset(); resetAuth(); });
+
+  it('400 BAD_REQUEST for a published post with a past deadline, before any write', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    stubCreate('published', '2000-01-01');
+    const res = await createJob(token, { title: 'Software Developer', status: 'published', deadline: '2000-01-01' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be today or later' });
+    expect(callsOf(/insert into job_vacancies/)).toHaveLength(0);
+    expect(callsOf(/begin/)).toHaveLength(0);
+  });
+
+  it('201 for a draft carrying the same past deadline', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    stubCreate('draft', '2000-01-01');
+    const res = await createJob(token, { title: 'Software Developer', status: 'draft', deadline: '2000-01-01' });
+    expect(res.status).toBe(201);
+    expect(callsOf(/insert into job_vacancies/)).toHaveLength(1);
+  });
+
+  it('201 for published with no deadline or a future deadline', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    for (const deadline of [null, '2999-01-01']) {
+      reset();
+      stubCreate('published', deadline);
+      const res = await createJob(token, { title: 'Software Developer', status: 'published', deadline });
+      expect(res.status).toBe(201);
+    }
+    expect(callsOf(/insert into job_vacancies/)).toHaveLength(1);
+  });
+
+  // A held post lands in pending, not published — the floor must not reject it.
+  it('201 and pending (not 400) when the fee filter holds a post with a past deadline', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    stubCreate('pending', '2000-01-01');
+    const res = await createJob(token, {
+      title: 'Software Developer', status: 'published', deadline: '2000-01-01',
+      description: 'Payment is discussed at the interview.',
+    });
+    expect(res.status).toBe(201);
+    expect(callsOf(/insert into job_vacancies/)[0].params).toContain('pending');
   });
 });

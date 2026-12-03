@@ -14,8 +14,8 @@ const ADMIN = '44444444-4444-4444-4444-444444444444';
 // Real uuid: a malformed :id now answers 404 from the load helper (S1).
 const JOB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-const job = (company, status) => ({
-  id: JOB, title: 'Dev', status, company_id: company, company_name: 'Acme', logo_path: null, tags: [],
+const job = (company, status, deadline) => ({
+  id: JOB, title: 'Dev', status, company_id: company, company_name: 'Acme', logo_path: null, tags: [], deadline,
 });
 const app = makeApp();
 beforeEach(() => { reset(); resetAuth(); });
@@ -112,5 +112,77 @@ describe('POST /api/jobs/:id/status', () => {
       .send({ status: 'approved' });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('approved');
+  });
+});
+
+// BH-10: transitions INTO published need a today-or-later deadline; a draft may
+// carry a stale one, and content-only edits of an already-published post are
+// not gated (the employer can fix the date in the same or a later edit).
+describe('deadline floor on publish (BH-10)', () => {
+  const approved = () => on(/select accreditation_status from employers/, () => ({ rows: [{ accreditation_status: 'approved' }] }));
+
+  it('PATCH 400 when a draft moves to published with a past deadline', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [job(EMPLOYER, 'draft', null)] }));
+    approved();
+    const res = await request(app).patch(`/api/jobs/${JOB}`)
+      .set('Cookie', token)
+      .send({ status: 'published', deadline: '2000-01-01' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be today or later' });
+    expect(callsOf(/update job_vacancies set status/)).toHaveLength(0);
+    expect(callsOf(/insert into job_status_history/)).toHaveLength(0);
+    expect(callsOf(/begin/)).toHaveLength(0);
+  });
+
+  it.each([['2999-01-01'], [null]])('PATCH 200 when a draft moves to published with deadline %s', async (deadline) => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    let loads = 0;
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [job(EMPLOYER, loads++ === 0 ? 'draft' : 'published', deadline)] }));
+    approved();
+    const res = await request(app).patch(`/api/jobs/${JOB}`)
+      .set('Cookie', token)
+      .send({ status: 'published', deadline });
+    expect(res.status).toBe(200);
+    expect(callsOf(/update job_vacancies set status/)[0].params[1]).toBe('published');
+  });
+
+  it('PATCH 200 for a content-only edit of a published job with a past stored deadline', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    const past = job(EMPLOYER, 'published', '2000-01-01');
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [{ ...past }] }));
+    const res = await request(app).patch(`/api/jobs/${JOB}`)
+      .set('Cookie', token)
+      .send({ title: 'Dev 2' });
+    expect(res.status).toBe(200);
+    expect(callsOf(/update job_vacancies set title/)).toHaveLength(1);
+    // The publish gate is publish-only: no status/history write on a content edit.
+    expect(callsOf(/update job_vacancies set status/)).toHaveLength(0);
+    expect(callsOf(/insert into job_status_history/)).toHaveLength(0);
+  });
+
+  it('POST /:id/status 400 when publishing a job whose stored deadline is past', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [job(EMPLOYER, 'draft', '2000-01-01')] }));
+    approved();
+    const res = await request(app).post(`/api/jobs/${JOB}/status`)
+      .set('Cookie', token)
+      .send({ status: 'published' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be today or later' });
+    expect(callsOf(/update job_vacancies set status/)).toHaveLength(0);
+    expect(callsOf(/begin/)).toHaveLength(0);
+  });
+
+  it('POST /:id/status 200 when publishing a job whose stored deadline is future', async () => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    let loads = 0;
+    on((sql) => /where j\.id = \$1/.test(sql), () => ({ rows: [job(EMPLOYER, loads++ === 0 ? 'draft' : 'published', '2999-01-01')] }));
+    approved();
+    const res = await request(app).post(`/api/jobs/${JOB}/status`)
+      .set('Cookie', token)
+      .send({ status: 'published' });
+    expect(res.status).toBe(200);
+    expect(callsOf(/update job_vacancies set status/)[0].params[1]).toBe('published');
   });
 });
