@@ -38,7 +38,7 @@ never expose these to the browser.
 | `PORT` | `4000` (default) | Listen port. |
 | `LOG_LEVEL` | `info` (default) | `debug`/`info`/`warn`/`error`. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL` | Gemini primary (optional) | AI help/matching primary triple (ADR-041). Production points it at Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-3.1-flash-lite-preview`. Blank key = `/api/ai/*` answers 503; API still boots. NVIDIA NIM also works by pointing `OPENROUTER_BASE_URL` at it (see `server/.env.example`). |
-| `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL` | NVIDIA fallback (optional) | Second provider retried once when the primary fails with 429, 5xx, timeout, or network error (congestion trigger, ADR-068). **All three or inert.** Base `https://integrate.api.nvidia.com/v1`; model is the bare gateway id `nvidia/nemotron-3.5-lightning-30b-a3b`. |
+| `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL` | NVIDIA fallback (optional) | Second provider retried once when the primary fails with 429, 5xx, timeout, or network error (congestion trigger, ADR-068). **All three or inert.** Base `https://integrate.api.nvidia.com/v1`; model is the bare gateway id `nvidia/nemotron-3.5-bolt-e4b`. Prefer a model that returns plain `message.content`; a reasoning model can spend `max_tokens` on `reasoning_content` and return an empty reply (observed 2026-12-04). |
 
 ### AI provider (Gemini primary, NVIDIA fallback)
 
@@ -53,7 +53,7 @@ OPENROUTER_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 OPENROUTER_MODEL=gemini-3.1-flash-lite-preview
 AI_FALLBACK_API_KEY=<nvidia-api-key>
 AI_FALLBACK_BASE_URL=https://integrate.api.nvidia.com/v1
-AI_FALLBACK_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+AI_FALLBACK_MODEL=nvidia/nemotron-3.5-bolt-e4b
 EOF'
 ```
 
