@@ -137,7 +137,23 @@ describe('JobsBrowser (public mode)', () => {
       page: 1,
       pageSize: 15,
       order: 'created_at.desc',
+      ranked: null,
     })
+  })
+
+  it('does not ask for profile ranking for a public visitor', async () => {
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ ranked: null }))
+  })
+
+  it('asks for profile-ranked results for a signed-in job-seeker', async () => {
+    auth.user = { id: 'seeker-1', role: 'job-seeker' }
+    renderBrowser()
+    await screen.findByText('Barangay Health Worker')
+
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ ranked: 1 }))
   })
 
   it('debounces a keyword burst into one request and the last value wins', async () => {
@@ -234,6 +250,8 @@ describe('JobsBrowser (public mode)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Match jobs' }))
 
     await waitFor(() => expect(matchJobs).toHaveBeenCalledWith('night shift', rows.map((job) => job.id)))
+    // The AI pool is a newest-100 read, never profile-ranked.
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 100, ranked: null }))
   })
 
   it('fetches saved jobs by id and truncates the list at 500', async () => {
@@ -528,6 +546,7 @@ describe('JobsBrowser (public mode)', () => {
       page: 1,
       pageSize: 15,
       order: 'created_at.desc',
+      ranked: null,
     })
     expect(screen.getByLabelText('Monthly salary')).toHaveValue('15000-25000')
     expect(screen.getByLabelText('Experience level')).toHaveValue('Entry level')

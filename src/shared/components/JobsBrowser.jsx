@@ -191,6 +191,9 @@ export default function JobsBrowser({ saved = false, jobHref }) {
       page: poolPage,
       pageSize: aiActive ? AI_POOL_SIZE : PAGE_SIZE,
       order: 'created_at.desc',
+      // Browse for a signed-in seeker is profile-ranked; the AI pool and every
+      // other viewer keep the unranked newest-first list.
+      ranked: isJobSeeker && !aiActive ? 1 : null,
     })
       .then((result) => {
         if (cancelled || seq !== reqSeq.current) return
@@ -210,7 +213,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         if (!cancelled && seq === reqSeq.current) setLoading(false)
       })
     return () => { cancelled = true }
-  }, [saved, aiActive, debouncedQuery, filters, poolPage, poolNonce])
+  }, [saved, aiActive, isJobSeeker, debouncedQuery, filters, poolPage, poolNonce])
 
   // Saved mode: one bounded read for the saved ids (server caps at 500, so the
   // tail of a very long collection is left out rather than rejected). An empty

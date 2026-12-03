@@ -4,8 +4,8 @@ export async function getPublicStats() {
   return api.get('public/stats');
 }
 
-export async function listJobs({ search = '', location = '', field = '', employmentType = '', workArrangement = '', employer = '', salaryMin = null, salaryMax = null, experience = '', skills = '', status = null, fields = '', page = 1, pageSize = 10, order = 'created_at.desc' } = {}) {
-  return api.get('jobs', { search, location, field, employmentType, workArrangement, employer, experience, salaryMin, salaryMax, skills, status, fields, page, pageSize, order });
+export async function listJobs({ search = '', location = '', field = '', employmentType = '', workArrangement = '', employer = '', salaryMin = null, salaryMax = null, experience = '', skills = '', status = null, fields = '', page = 1, pageSize = 10, order = 'created_at.desc', ranked = false } = {}) {
+  return api.get('jobs', { search, location, field, employmentType, workArrangement, employer, experience, salaryMin, salaryMax, skills, status, fields, page, pageSize, order, ranked: ranked ? 1 : null });
 }
 
 // Card rows plus requirements for a bounded saved-jobs list (server caps at 500).
