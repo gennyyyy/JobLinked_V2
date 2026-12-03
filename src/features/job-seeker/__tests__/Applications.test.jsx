@@ -24,7 +24,6 @@ function makeApplication(overrides = {}) {
     job_id: 'job-1',
     interview_at: null,
     interview_instructions: null,
-    employer_notes: null,
     job: { id: 'job-1', title: 'Barangay Health Worker', employers: { company_name: 'Santa Maria Health Office' } },
     ...overrides,
   }
@@ -69,7 +68,6 @@ describe('Job seeker applications', () => {
       status: 'Interview',
       interview_at: '2026-02-01T09:00:00.000Z',
       interview_instructions: 'PESO Office, Ground Floor',
-      employer_notes: 'Bring your portfolio.',
     })])
 
     fireEvent.click(screen.getByRole('button', { name: /track application/i }))
@@ -77,8 +75,21 @@ describe('Job seeker applications', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/interview scheduled/i)).toBeInTheDocument()
     expect(within(dialog).getByText(/PESO Office, Ground Floor/)).toBeInTheDocument()
-    expect(within(dialog).getByText('Bring your portfolio.')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Application status history')).toBeInTheDocument()
+  })
+
+  it('never renders employer recruitment notes to the seeker (BH-02)', async () => {
+    await renderList([makeApplication({
+      status: 'Under Review',
+      // A stale payload may still carry the field; the seeker view must ignore it.
+      employer_notes: 'Internal: candidate is a flight risk.',
+    })])
+
+    fireEvent.click(screen.getByRole('button', { name: /track application/i }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText(/note from employer/i)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/flight risk/i)).not.toBeInTheDocument()
   })
 
   it('shows the empty state when there are no applications', async () => {

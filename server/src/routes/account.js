@@ -249,7 +249,7 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
       [req.user.id])).rows;
     const applications = (await pool.query(
       `select a.id, j.title as job_title, e.company_name, a.status, a.applied_at,
-              a.interview_at, a.employer_notes, a.interview_instructions,
+              a.interview_at, a.interview_instructions,
               coalesce((select json_agg(
                           json_build_object('status', h.status, 'remarks', h.remarks, 'changed_at', h.changed_at)
                           order by h.changed_at)

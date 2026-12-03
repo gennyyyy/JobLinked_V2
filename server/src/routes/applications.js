@@ -9,7 +9,10 @@ const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, emp
 // Single-query embeds (no PostgREST ambiguous-FK problem server-side).
 // ADR-066: the current resume rides along only on the seekerJoin variants
 // (employer/admin views), so GET /applications/mine stays lean.
-const appSelect = (seekerJoin, withHistory = false) => `select a.*,
+// BH-02/D1: employer_notes is internal to the employer/admin, so the seeker
+// projection names its columns instead of a.* and can never leak the note.
+const SEEKER_APP_COLS = 'a.id, a.job_id, a.seeker_id, a.status, a.applied_at, a.updated_at, a.interview_at, a.interview_instructions';
+const appSelect = (seekerJoin, withHistory = false) => `select ${seekerJoin ? 'a.*' : SEEKER_APP_COLS},
   json_build_object('id', j.id, 'title', j.title, 'location', j.location,
     'employment_type', j.employment_type, 'company_id', j.company_id,
     'employers', json_build_object('id', e.id, 'company_name', e.company_name)) as job${seekerJoin ? `,

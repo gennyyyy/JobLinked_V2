@@ -52,12 +52,6 @@ function ApplicationDetail({ application }) {
           <p className="mt-1 text-xs text-muted-foreground">Updates from the employer appear here and in your notifications.</p>
           <div className="mt-4"><ApplicationTimeline application={application} /></div>
         </div>
-        {application.employer_notes && (
-          <div className="rounded-xl border bg-muted p-4">
-            <p className="text-micro font-semibold uppercase tracking-[.08em] text-muted-foreground">Note from employer</p>
-            <p className="mt-2 whitespace-pre-line text-xs leading-6 text-navy">{application.employer_notes}</p>
-          </div>
-        )}
         <div className="flex flex-wrap justify-between gap-3 border-t pt-4">
           <Link to={`/job-seeker/jobs/${application.job_id || application.job?.id}`} className="text-link text-xs">View vacancy</Link>
         </div>
