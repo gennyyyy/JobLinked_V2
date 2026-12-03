@@ -37,7 +37,51 @@ never expose these to the browser.
 | `UPLOAD_DIR` | `/srv/joblinked/uploads` | **Absolute path.** Relative values resolve against `server/` and cause “files disappeared after a restart” when the process is started from a different directory. Dir is created at boot and holds employer accreditation documents (`documents/`) and seeker resumes (`resumes/`, ADR-066); both are PII → `chown <service-user>` + `chmod 750`. Run migration 025 during the deploy — it recreates the `resumes` table **empty** (files were deleted under ADR-062; nothing to recover) — then confirm `\d resumes`. Boot logs `uploads directory {dir}` — confirm it. |
 | `PORT` | `4000` (default) | Listen port. |
 | `LOG_LEVEL` | `info` (default) | `debug`/`info`/`warn`/`error`. |
-| `OPENROUTER_API_KEY` etc. | optional | AI help/matching. Blank key = `/api/ai/*` answers 503; API still boots. NVIDIA NIM works by pointing `OPENROUTER_BASE_URL` at it (see `server/.env.example`). |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL` | Gemini primary (optional) | AI help/matching primary triple (ADR-041). Production points it at Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` + `gemini-3.1-flash-lite-preview`. Blank key = `/api/ai/*` answers 503; API still boots. NVIDIA NIM also works by pointing `OPENROUTER_BASE_URL` at it (see `server/.env.example`). |
+| `AI_FALLBACK_API_KEY`, `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_MODEL` | NVIDIA fallback (optional) | Second provider retried once when the primary fails with 429, 5xx, timeout, or network error (congestion trigger, ADR-068). **All three or inert.** Base `https://integrate.api.nvidia.com/v1`; model is the bare gateway id `nvidia/nemotron-3.5-lightning-30b-a3b`. |
+
+### AI provider (Gemini primary, NVIDIA fallback)
+
+ADR-068. Append/replace the six lines in `/srv/joblinked/server/.env` (owned by
+`joblinked`, mode 600); ensure exactly one of each — remove stale `OPENROUTER_*`
+duplicates:
+
+```sh
+sudo -u joblinked -H bash -c 'cat >> /srv/joblinked/server/.env <<"EOF"
+OPENROUTER_API_KEY=<google-gemini-key>
+OPENROUTER_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+OPENROUTER_MODEL=gemini-3.1-flash-lite-preview
+AI_FALLBACK_API_KEY=<nvidia-api-key>
+AI_FALLBACK_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_FALLBACK_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+EOF'
+```
+
+Restart and check the boot:
+
+```sh
+sudo systemctl restart joblinked-api
+sleep 2
+curl -sS 'http://127.0.0.1:4000/api/health?deep=true'   # {"ok":true,"db":"ok","auth":"ok"}
+journalctl -u joblinked-api -n 20 --no-pager            # no CORS/TRUST_PROXY warnings
+```
+
+Prove both providers answer (replace the key variables; do not paste keys into
+shell history on shared hosts):
+
+```sh
+curl -sS https://generativelanguage.googleapis.com/v1beta/openai/chat/completions \
+  -H "Authorization: Bearer $GEMINI_KEY" -H 'Content-Type: application/json' \
+  -d '{"model":"gemini-3.1-flash-lite-preview","messages":[{"role":"user","content":"ping"}],"max_tokens":5}'
+
+curl -sS https://integrate.api.nvidia.com/v1/chat/completions \
+  -H "Authorization: Bearer $AI_FALLBACK_API_KEY" -H 'Content-Type: application/json' \
+  -d "{\"model\":\"$AI_FALLBACK_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}],\"max_tokens\":5}"
+```
+
+Both must return a completion. Then make one real app AI
+call; `journalctl -u joblinked-api` must show `ai provider call` with
+`"status":"OK"`, and `npm run prod:smoke` from a dev checkout must exit 0.
 
 Boot-check: `journalctl -u joblinked-api` (or the log file) must show the
 `uploads directory` line with the absolute path and **no** `CORS_ORIGIN`/
