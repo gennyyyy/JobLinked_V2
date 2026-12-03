@@ -150,19 +150,33 @@ router.get('/applications/employers/me/dashboard', auth, requireRole('employer')
 router.post('/applications/:id/status', auth, ah(async (req, res) => {
   const app = await ownOrAdmin(req, res, await loadApp(req.params.id));
   if (!app) return;
-  const { status, remarks = null, employerNotes = null, interviewAt = null, interviewInstructions = null } = req.body || {};
+  // BH-20/BH-21: presence, not null-ness, decides what is written. A key the
+  // client omits leaves the column untouched; a key present with null/'' clears
+  // it. interviewAt is an ISO instant whose offset (+08:00) is now explicit.
+  const body = req.body || {};
+  const { status } = body;
   const valid = ['Applied', 'Under Review', 'Interview', 'Accepted', 'Rejected', 'Placed', 'Terminated'];
   if (!valid.includes(status)) return err(res, 400, 'BAD_REQUEST', `status must be one of ${valid.join(', ')}`);
+  const has = (key) => Object.hasOwn(body, key);
+  const empty = (v) => v === null || v === '';
   const patch = { status };
-  if (remarks !== null) patch.employer_notes = remarks;
-  if (employerNotes !== null) patch.employer_notes = employerNotes;
-  if (interviewAt !== null) {
-    if (typeof interviewAt !== 'string' || isNaN(Date.parse(interviewAt))) {
-      return err(res, 400, 'BAD_REQUEST', 'interviewAt must be a valid ISO timestamp');
+  if (has('remarks')) patch.employer_notes = empty(body.remarks) ? null : body.remarks;
+  if (has('employerNotes')) patch.employer_notes = empty(body.employerNotes) ? null : body.employerNotes;
+  if (has('interviewAt')) {
+    if (empty(body.interviewAt)) patch.interview_at = null;
+    else {
+      if (typeof body.interviewAt !== 'string' || Number.isNaN(Date.parse(body.interviewAt))) {
+        return err(res, 400, 'BAD_REQUEST', 'interviewAt must be a valid ISO timestamp');
+      }
+      patch.interview_at = body.interviewAt;
     }
-    patch.interview_at = interviewAt;
   }
-  if (interviewInstructions !== null) patch.interview_instructions = interviewInstructions;
+  if (has('interviewInstructions')) {
+    if (body.interviewInstructions !== null && typeof body.interviewInstructions !== 'string') {
+      return err(res, 400, 'BAD_REQUEST', 'interviewInstructions must be a string');
+    }
+    patch.interview_instructions = empty(body.interviewInstructions) ? null : body.interviewInstructions;
+  }
   const keys = Object.keys(patch);
   await withTransaction(async (client) => {
     await client.query(
@@ -170,7 +184,7 @@ router.post('/applications/:id/status', auth, ah(async (req, res) => {
       [app.id, ...keys.map((k) => patch[k])]);
     await client.query(
       'insert into application_status_history (application_id, status, remarks, changed_by) values ($1,$2,$3,$4)',
-      [app.id, status, remarks, req.user.id]);
+      [app.id, status, body.remarks ?? null, req.user.id]);
   });
   void audit(req.user.id, `application.status.${status}`, 'job_applications', app.id);
   const updated = await loadApp(app.id);

@@ -19,6 +19,17 @@ const formatDate = (value) => (value
   ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
   : '—')
 
+// BH-20: stored instants render as Manila wall time for the datetime-local
+// input; the offset is re-attached on submit, so the wire format is explicit.
+const manilaInputValue = (value) => (value
+  ? new Date(value).toLocaleString('sv-SE', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).slice(0, 16).replace(' ', 'T')
+  : '')
+
+const interviewWireValue = (value) => (value.length > 16 ? value : `${value}:00+08:00`)
+
 const initialsOf = (name) => String(name || 'Candidate')
   .split(/\s+/)
   .filter(Boolean)
@@ -29,9 +40,7 @@ const initialsOf = (name) => String(name || 'Candidate')
 
 function CandidateDetail({ application, onClose, onUpdated }) {
   const [status, setStatus] = useState(application.status)
-  const [interviewAt, setInterviewAt] = useState(
-    application.interview_at ? String(application.interview_at).slice(0, 16) : '',
-  )
+  const [interviewAt, setInterviewAt] = useState(manilaInputValue(application.interview_at))
   const [instructions, setInstructions] = useState(application.interview_instructions || '')
   const [notes, setNotes] = useState(application.employer_notes || '')
   const [error, setError] = useState('')
@@ -46,15 +55,20 @@ function CandidateDetail({ application, onClose, onUpdated }) {
     }
     setError('')
     setSaving(true)
+    // BH-21: explicit nulls clear the stored interview fields when the status
+    // leaves Interview; BH-20: a scheduled time carries its +08:00 offset.
+    const interviewValue = status === 'Interview' && interviewAt
+      ? interviewWireValue(interviewAt)
+      : null
     try {
       await updateApplicationStatus(application.id, status, {
-        interviewAt: status === 'Interview' ? interviewAt : null,
+        interviewAt: interviewValue,
         interviewInstructions: status === 'Interview' ? instructions.trim() || null : null,
         employerNotes: notes.trim() || null,
       })
       onUpdated(application.id, {
         status,
-        interview_at: status === 'Interview' ? interviewAt : null,
+        interview_at: interviewValue,
         interview_instructions: status === 'Interview' ? instructions.trim() : null,
         employer_notes: notes.trim(),
       })

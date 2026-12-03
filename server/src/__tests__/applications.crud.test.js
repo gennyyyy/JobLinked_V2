@@ -106,6 +106,66 @@ describe('POST /api/applications', () => {
 describe('POST /api/applications/:id/status', () => {
   const loadOwnedApp = () => on((sql) => /where a\.id = \$1/.test(sql), () => ({ rows: [appRow] }));
 
+  // BH-20/BH-21: an interview instant travels with its offset, an explicit null
+  // clears, and an absent key leaves the stored column untouched.
+  describe('interview field presence semantics', () => {
+    const ADMIN = '44444444-4444-4444-4444-444444444444';
+    const updateCall = () => callsOf(/update job_applications set/)[0];
+    // Resolve the parameter bound to a column from its placeholder index.
+    const paramFor = (key) => {
+      const m = new RegExp(`${key} = \\$(\\d+)`).exec(updateCall().sql);
+      return m ? updateCall().params[Number(m[1]) - 1] : undefined;
+    };
+
+    it('stores the explicit +08:00 instant and instructions (BH-20)', async () => {
+      const token = loginAs({ id: ADMIN, role: 'super-admin' });
+      loadOwnedApp();
+      const res = await request(app).post(`/api/applications/${APP}/status`)
+        .set('Cookie', token)
+        .send({
+          status: 'Interview',
+          interviewAt: '2026-12-05T14:00:00+08:00',
+          interviewInstructions: 'Room 2',
+        });
+      expect(res.status).toBe(200);
+      expect(paramFor('interview_at')).toBe('2026-12-05T14:00:00+08:00');
+      expect(paramFor('interview_instructions')).toBe('Room 2');
+    });
+
+    it('clears both columns when the client sends explicit nulls (BH-21)', async () => {
+      const token = loginAs({ id: ADMIN, role: 'super-admin' });
+      loadOwnedApp();
+      const res = await request(app).post(`/api/applications/${APP}/status`)
+        .set('Cookie', token)
+        .send({ status: 'Applied', interviewAt: null, interviewInstructions: null });
+      expect(res.status).toBe(200);
+      expect(paramFor('interview_at')).toBeNull();
+      expect(paramFor('interview_instructions')).toBeNull();
+    });
+
+    it('leaves both columns untouched when the keys are absent', async () => {
+      const token = loginAs({ id: ADMIN, role: 'super-admin' });
+      loadOwnedApp();
+      const res = await request(app).post(`/api/applications/${APP}/status`)
+        .set('Cookie', token)
+        .send({ status: 'Applied' });
+      expect(res.status).toBe(200);
+      expect(updateCall().sql).not.toMatch(/interview_at/);
+      expect(updateCall().sql).not.toMatch(/interview_instructions/);
+    });
+
+    it('rejects an unparseable interviewAt with 400 and writes nothing', async () => {
+      const token = loginAs({ id: ADMIN, role: 'super-admin' });
+      loadOwnedApp();
+      const res = await request(app).post(`/api/applications/${APP}/status`)
+        .set('Cookie', token)
+        .send({ status: 'Interview', interviewAt: 'nope' });
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toMatch(/valid ISO timestamp/);
+      expect(callsOf(/update job_applications set/)).toHaveLength(0);
+    });
+  });
+
   it('moves the status and writes application_status_history in one transaction', async () => {
     const token = loginAs({ id: EMPLOYER, role: 'employer' });
     loadOwnedApp();

@@ -59,9 +59,33 @@ describe('Applicants interview scheduling', () => {
 
     await waitFor(() => expect(updateApplicationStatus).toHaveBeenCalledTimes(1))
     expect(updateApplicationStatus).toHaveBeenCalledWith('app-1', 'Interview', {
-      interviewAt: '2026-05-01T10:00',
+      interviewAt: '2026-05-01T10:00:00+08:00',
       interviewInstructions: 'PESO Office, Ground Floor',
       employerNotes: 'Strong portfolio',
+    })
+  })
+
+  it('renders a stored UTC instant as Manila wall time (BH-20)', async () => {
+    listByCompany.mockResolvedValue([{
+      ...APPLICANT,
+      status: 'Interview',
+      interview_at: '2026-12-05T06:00:00.000Z',
+    }])
+    await openReview()
+
+    expect(screen.getByLabelText(/interview date & time/i).value).toBe('2026-12-05T14:00')
+  })
+
+  it('sends explicit nulls when the status leaves Interview (BH-21)', async () => {
+    const statusSelect = await openReview()
+    fireEvent.change(statusSelect, { target: { value: 'Applied' } })
+    fireEvent.click(screen.getByRole('button', { name: /update candidate/i }))
+
+    await waitFor(() => expect(updateApplicationStatus).toHaveBeenCalledTimes(1))
+    expect(updateApplicationStatus).toHaveBeenCalledWith('app-1', 'Applied', {
+      interviewAt: null,
+      interviewInstructions: null,
+      employerNotes: null,
     })
   })
 })
