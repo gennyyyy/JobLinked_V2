@@ -4,6 +4,7 @@ import { auth, optionalAuth, requireRole } from '../auth.js';
 import { ah, err, audit, notifyAdmins, notifyUser, isUuid, likeEscape, normalizeTags, pageParams, withTransaction } from '../util.js';
 import { scanJob, FEE_BLOCK_TERMS, FEE_HOLD_TERMS } from '../services/jobFeeFilter.js';
 import { validateJobVocabulary } from '../vocabulary.js';
+import { rankPool } from '../matching/score.js';
 
 const router = Router();
 const JOB_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'published', 'closed', 'archived'];
@@ -40,6 +41,10 @@ const EXP_LINE_SQL = "substring(j.requirements from '(?n)^[[:space:]]*Experience
 // Exported for POST /jobs/by-ids (card + requirements) and admin-jobs.js.
 export const JOB_CARD_COLS = 'j.id, j.title, j.field, j.office, j.skills, j.tags, j.location, j.employment_type, j.work_arrangement, j.salary_min, j.salary_max, j.vacancies, j.deadline, j.created_at, j.status, j.company_id'
   + `, ${EXP_LINE_SQL} as experience_label`;
+// ranked=1 ranks one bounded pool per request (same cap as AI-match
+// MAX_CANDIDATES) and slices pages from the order.
+// ponytail: fixed cap — real pagination over the pool if pools ever grow past it.
+const RANK_POOL_CAP = 3000;
 
 // ADR-065 experience buckets — byte-identical to EXPERIENCE_OPTIONS in
 // JobsBrowser.jsx. '1–3 years' carries an EN DASH; a hyphen is a different value.
@@ -119,6 +124,10 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   const q = req.query;
   // ADR-065: card mode is an opt-in column swap — any other value is a typo.
   if (q.fields && q.fields !== 'card') return err(res, 400, 'BAD_REQUEST', "fields must be 'card'");
+  // Profile ranking is opt-in and seeker-only: anonymous/other roles and
+  // typo'd values fail before any DB work. Absent/empty ranked = today's path.
+  if (q.ranked != null && q.ranked !== '' && q.ranked !== '1') return err(res, 400, 'BAD_REQUEST', 'ranked must be 1');
+  if (q.ranked === '1' && req.user?.role !== 'job-seeker') return err(res, 400, 'BAD_REQUEST', 'ranked=1 requires a signed-in job-seeker');
   // B7: the shared pageParams guard — Number() (not parseInt — '1e21' must not
   // silently parse), junk → 400, then clamped so an absurd page cannot
   // overflow the SQL OFFSET. Public list keeps its 10/100 defaults.
@@ -201,6 +210,32 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
   const whereSql = `where ${where.join(' and ')}`;
   const total = (await pool.query(
     `select count(*)::int c from job_vacancies j left join employers e on e.id = j.company_id ${whereSql}`, vals)).rows[0].c;
+  if (q.ranked === '1') {
+    // Same WHERE as the count, bounded pool (no OFFSET): rank the filtered
+    // rows by profile, then slice the requested page from that order.
+    const { rows: poolRows } = await pool.query(
+      `select ${JOB_CARD_COLS}, j.requirements, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
+       left join employers e on e.id = j.company_id
+       left join profile_images i on i.owner_id = e.id and i.kind = 'employer-logo'
+       ${whereSql}
+       order by j.created_at desc, j.id desc limit ${RANK_POOL_CAP}`, vals);
+    const [{ rows: [seeker] }, { rows: education }] = await Promise.all([
+      pool.query('select skills, field, barangay_district, preferred_position from job_seekers where id = $1', [req.user.id]),
+      pool.query('select level, field from education where seeker_id = $1', [req.user.id]),
+    ]);
+    const { order } = rankPool(poolRows, { ...seeker, education });
+    const byId = new Map(poolRows.map((row) => [String(row.id), row]));
+    const jobs = order
+      .slice((safePage - 1) * safeSize, safePage * safeSize)
+      .map((id) => byId.get(String(id)))
+      // requirements fed the scorer only — never ship the text blob.
+      .map((row) => {
+        const job = embed(row);
+        delete job.requirements;
+        return job;
+      });
+    return res.json({ jobs, total, page: safePage, pageSize: safeSize });
+  }
   const { rows } = await pool.query(
     `select ${q.fields === 'card' ? JOB_CARD_COLS : 'j.*'}, e.company_name, e.logo_path, i.updated_at as logo_updated_at from job_vacancies j
      left join employers e on e.id = j.company_id
