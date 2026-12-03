@@ -119,6 +119,26 @@ per-attempt `timeoutMs` applies to each attempt. Code change confined to
 `attemptChat`'s retry flag and its tests; the retry mechanics in `callChat`,
 budget stamping, and logging are byte-identical.
 
+## Amendment 2026-12-04 (third) — fallback model swap (reasoning-model empties)
+
+Prod `journalctl` (Dec 3, 18:52–18:55) showed `"status":"empty","fallback":true`
+three times in a row: the fallback (NVIDIA NIM) returned HTTP 200 with no
+`choices[0].message.content`. `nvidia/nemotron-3.5-lightning-30b-a3b` spends its
+`max_tokens` on `reasoning_content` on the large job-match prompt, so `content`
+comes back empty and `/ai/job-match` degrades to deterministic ("AI matching is
+unavailable"). Per ADR-068 "empty" stays final, so the fix is the model, not the
+retry.
+
+Model sweep with the service key against `https://integrate.api.nvidia.com/v1`
+(2026-12-04): Gemma 3-12b/4b → 404 not entitled for this account; Kimi k3.1-pro →
+503 router overload; Nemotron ultra / GLM 5.3 / MiniMax / Step / Inkling → 200 but
+carry `reasoning_content` (same starvation risk); **`nvidia/nemotron-3.5-bolt-e4b`
+and `poolside/laguna-xs-2.1` → 200 with content and no reasoning field.**
+
+Action: `AI_FALLBACK_MODEL=nvidia/nemotron-3.5-bolt-e4b` (first-party sibling,
+no reasoning tokens), restore the service, and verify one real help + match call
+in the journal (`status:"OK"`, no `empty`). No code change.
+
 ## Notes / risks
 
 - `beam` could not be verified against OpenCode's public model list (108 ids, no match) from the dev machine; the failure mode is contained (fallback call fails upstream, behavior equals no fallback), and step 3 above settles it with one request.
