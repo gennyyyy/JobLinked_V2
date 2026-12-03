@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("useResumeAutofill", () => {
-  it("fills empty fields, reports them, and keeps the picked file", async () => {
+  it("fills empty fields and reports them", async () => {
     extractResumeText.mockResolvedValue(SAMPLE);
     const { result } = renderHook(() => useHarness());
     const file = makeFile("resume.pdf", 4, "application/pdf");
@@ -85,7 +85,6 @@ describe("useResumeAutofill", () => {
     expect(result.current.autofillStatus).toBe(
       "Autofill done — please check: First name, Last name, Email, Mobile number, Birthdate, Street address.",
     );
-    expect(result.current.resumeFileRef.current).toBe(file);
   });
 
   it("never overwrites a typed value", async () => {
@@ -170,7 +169,6 @@ describe("useResumeAutofill", () => {
 
     expect(result.current.autofillStatus).toBe("Couldn't read this format — upload a PDF or DOCX to autofill.");
     expect(result.current.form).toEqual(before);
-    expect(result.current.resumeFileRef.current).toBeNull();
     expect(extractResumeText).not.toHaveBeenCalled();
   });
 
@@ -182,7 +180,6 @@ describe("useResumeAutofill", () => {
 
     expect(result.current.autofillStatus).toBe("PDF files must be 2 MB or smaller.");
     expect(result.current.form).toEqual(before);
-    expect(result.current.resumeFileRef.current).toBeNull();
     expect(extractResumeText).not.toHaveBeenCalled();
   });
 
@@ -194,7 +191,6 @@ describe("useResumeAutofill", () => {
 
     expect(result.current.autofillStatus).toBe("DOCX files must be 5 MB or smaller.");
     expect(result.current.form).toEqual(before);
-    expect(result.current.resumeFileRef.current).toBeNull();
     expect(extractResumeText).not.toHaveBeenCalled();
   });
 });

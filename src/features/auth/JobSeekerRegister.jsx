@@ -13,7 +13,6 @@ import JobSeekerPersonalStep from "./JobSeekerPersonalStep";
 import JobSeekerAddressStep from "./JobSeekerAddressStep";
 import JobSeekerBackgroundStep from "./JobSeekerBackgroundStep";
 import { useResumeAutofill } from "./useResumeAutofill";
-import { uploadResume } from "@/shared/services/documents";
 import { sanitizeName } from "@/shared/utils/names";
 import {
   EMPTY_FORM,
@@ -46,9 +45,8 @@ function JobSeekerRegister() {
   const [termsRead, setTermsRead] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [step, setStep] = useState(0);
-  const [resumeUploadFailed, setResumeUploadFailed] = useState(false);
   const captcha = useCaptcha();
-  const { autofillStatus, touched, handleResumeChange, resumeFileRef } = useResumeAutofill({ form, setForm, setEducation });
+  const { autofillStatus, touched, handleResumeChange } = useResumeAutofill({ form, setForm, setEducation });
   const formRef = useRef(null);
   const navigate = useNavigate();
   useEffect(() => {
@@ -107,13 +105,6 @@ function JobSeekerRegister() {
     setError("");
     try {
       const account = await signUp({ ...buildJobSeekerSignUpPayload(form, education), captchaToken: captcha.token });
-      if (resumeFileRef.current && !account.emailConfirmationRequired) {
-        try {
-          await uploadResume(resumeFileRef.current);
-        } catch {
-          setResumeUploadFailed(true);
-        }
-      }
       setNeedsConfirmation(!!account.emailConfirmationRequired);
       setSubmittedEmail(account.email);
       setSubmitted(true);
@@ -161,7 +152,7 @@ function JobSeekerRegister() {
   }
 
   if (submitted) {
-    return <JobSeekerRegisterSuccess needsConfirmation={needsConfirmation} submittedEmail={submittedEmail} resumeUploadFailed={resumeUploadFailed} />;
+    return <JobSeekerRegisterSuccess needsConfirmation={needsConfirmation} submittedEmail={submittedEmail} />;
   }
 
   return (

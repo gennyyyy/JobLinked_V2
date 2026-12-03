@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { mapResumeText } from "@/shared/utils/resumeAutofill";
 import { MAX_PDF_SIZE, MAX_RESUME_SIZE } from "./jobSeekerRegistration";
 
@@ -22,7 +22,6 @@ const FIELD_LABELS = {
 export function useResumeAutofill({ form, setForm, setEducation }) {
   const [autofillStatus, setAutofillStatus] = useState("");
   const [touched, setTouched] = useState([]);
-  const resumeFileRef = useRef(null);
   async function handleResumeChange(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -47,7 +46,6 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
     try {
       const { extractResumeText } = await import("@/shared/lib/resumeText");
       const text = await extractResumeText(file);
-      resumeFileRef.current = file;
       const mapped = mapResumeText(text);
 
       const detectedSkills = Array.isArray(mapped.skills) ? mapped.skills : [];
@@ -133,5 +131,5 @@ export function useResumeAutofill({ form, setForm, setEducation }) {
     }
   }
 
-  return { autofillStatus, touched, handleResumeChange, resumeFileRef };
+  return { autofillStatus, touched, handleResumeChange };
 }
