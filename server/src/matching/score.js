@@ -73,6 +73,10 @@ export function rankPool(jobs = [], profile = {}) {
   const seeker = profile || {};
 
   const skills = uniqueSkills(seeker.skills);
+  // 'java' must not match 'javascript'; 'c#' must match 'C# .NET'. Terms are
+  // lowercased already, so the haystack is lowercased too.
+  const skillMatchers = skills.map((skill) => new RegExp(
+    `(^|[^a-z0-9])${skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`));
   const barangay = normalize(seeker.barangay_district);
   const positionWords = uniqueWords(seeker.preferred_position);
   const profileField = normalize(seeker.field).toLowerCase();
@@ -100,9 +104,12 @@ export function rankPool(jobs = [], profile = {}) {
 
     if (skills.length) {
       active += WEIGHTS.skills;
-      // Structured skills only: posting tags are highlights, not skills.
+      // Structured skills still count. Employers often leave them generic and
+      // name the stack in the description/requirements. ponytail: tags stay out
+      // (highlights, not skills).
       const listed = new Set(uniqueSkills(job.skills));
-      const matched = skills.filter((skill) => listed.has(skill)).length;
+      const haystack = normalize([job.title, job.description, job.requirements].join(' ')).toLowerCase();
+      const matched = skills.filter((skill, i) => listed.has(skill) || skillMatchers[i].test(haystack)).length;
       points += WEIGHTS.skills * (matched / skills.length);
       if (matched) clauses.push(`Skills match ${matched} of ${skills.length}`);
     }

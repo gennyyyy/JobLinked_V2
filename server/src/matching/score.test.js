@@ -6,7 +6,7 @@ import { normalize } from '../aiProvider.js';
 const job = (overrides = {}) => ({
   id: 'job-1',
   title: 'Welder',
-  description: 'Tig welding',
+  description: '',
   tags: [],
   skills: [],
   location: 'Poblacion',
@@ -220,5 +220,47 @@ describe('rankPool education signal', () => {
       job({ id: 'new', created_at: '2026-03-01T00:00:00.000Z' }),
     ];
     expect(rankPool(jobs, {}).order).toEqual(['new', 'old']);
+  });
+});
+
+describe('rankPool skill text matching', () => {
+  it('counts a profile skill mentioned in requirements text', () => {
+    const profile = { skills: ['javascript'] };
+    const jobs = [
+      job({ id: 'sales', title: 'Sales Associate', skills: ['Sales', 'Communication'],
+            requirements: 'Customer service experience', created_at: '2026-02-01T00:00:00.000Z' }),
+      job({ id: 'dev', title: 'Web Developer', skills: ['Teamwork'],
+            requirements: 'HTML, CSS, and JavaScript; React a plus', created_at: '2026-01-01T00:00:00.000Z' }),
+    ];
+    const result = rankPool(jobs, profile);
+    expect(result.order).toEqual(['dev', 'sales']);
+    expect(reasonFor(result, 'dev')).toBe('Skills match 1 of 1');
+  });
+
+  it('does not match java inside javascript', () => {
+    const profile = { skills: ['java'] };
+    const jobs = [job({ id: 'js', description: 'Modern JavaScript everywhere', requirements: '' })];
+    expect(reasonFor(rankPool(jobs, profile), 'js')).toBe('No profile signals matched');
+  });
+
+  it('matches punctuation skills like c# in text', () => {
+    const profile = { skills: ['c#'] };
+    const jobs = [job({ id: 'dotnet', requirements: 'C# .NET and SQL Server' })];
+    expect(reasonFor(rankPool(jobs, profile), 'dotnet')).toBe('Skills match 1 of 1');
+  });
+
+  it('a blank-text legacy job still matches on structured skills only', () => {
+    const profile = { skills: ['welding'] };
+    const jobs = [job({ id: 'legacy', skills: ['Welding'], description: null, requirements: null })];
+    expect(reasonFor(rankPool(jobs, profile), 'legacy')).toBe('Skills match 1 of 1');
+  });
+
+  it('generic-skill-only profile keeps recency order (uniform matches do not reorder)', () => {
+    const profile = { skills: ['communication'] };
+    const jobs = [
+      job({ id: 'old', description: 'Good communication required', created_at: '2026-01-01T00:00:00.000Z' }),
+      job({ id: 'new', description: 'Good communication required', created_at: '2026-03-01T00:00:00.000Z' }),
+    ];
+    expect(rankPool(jobs, profile).order).toEqual(['new', 'old']);
   });
 });
