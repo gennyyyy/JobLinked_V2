@@ -209,3 +209,30 @@ describe('GET /api/applications/mine', () => {
     expect(res.body[0].history).toEqual(history);
   });
 });
+
+describe('GET /api/applications/:id/history', () => {
+  // Postgres, not the route, returns the order — so the canned reply sorts by
+  // the direction the statement actually asked for. A regression back to
+  // `desc` therefore flips the response and fails the first assertion.
+  const rows = [
+    { status: 'Applied', changed_at: '2026-01-01T00:00:00.000Z' },
+    { status: 'Interview', changed_at: '2026-01-02T00:00:00.000Z' },
+  ];
+
+  it('returns the stages oldest first so the timeline reads forwards (BH-08)', async () => {
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+    on((sql) => /where a\.id = \$1/.test(sql), () => ({ rows: [appRow] }));
+    on((sql) => /from application_status_history where application_id = \$1/.test(sql),
+      (_params, sql) => ({ rows: / order by changed_at desc$/.test(sql) ? [...rows].reverse() : rows }));
+
+    const res = await request(app).get(`/api/applications/${APP}/history`)
+      .set('Cookie', token);
+
+    expect(res.status).toBe(200);
+    expect(res.body.map((r) => r.status)).toEqual(['Applied', 'Interview']);
+    const q = callsOf(/from application_status_history where application_id = \$1/)[0];
+    expect(q.sql).toContain('order by changed_at asc');
+    expect(q.sql).not.toMatch(/\bdesc\b/i);
+    expect(q.params).toEqual([APP]);
+  });
+});

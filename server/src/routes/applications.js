@@ -209,7 +209,7 @@ router.get('/applications/:id/history', auth, ah(async (req, res) => {
     if (!job || job.company_id !== req.user.id) return err(res, 403, 'FORBIDDEN', 'Not your application');
   }
   const { rows } = await pool.query(
-    'select * from application_status_history where application_id = $1 order by changed_at desc', [app.id]);
+    'select * from application_status_history where application_id = $1 order by changed_at asc', [app.id]);
   res.json(rows);
 }));
 
