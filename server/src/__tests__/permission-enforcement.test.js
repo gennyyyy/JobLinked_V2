@@ -150,3 +150,25 @@ describe('a custom role is an allow-list (ADR-042)', () => {
     expect((await get('/admin/users')).status).toBe(403);
   });
 });
+
+// BH-07 (D2): applicant/seeker PII reads require `users.manage`; `dashboard.view`
+// keeps the stats. /admin/stats stays pinned by the ROUTES case above.
+describe('applicant PII reads need users.manage (BH-07)', () => {
+  const PII_ROUTES = [
+    '/admin/applications',
+    '/admin/employees',
+    '/admin/seekers/11111111-1111-4111-8111-111111111111/education',
+  ];
+
+  it.each(PII_ROUTES)('403 on %s with dashboard.view only', async (path) => {
+    mocks.user = { id: 'admin-7', role: 'super-admin', customRoleId: 9, permissions: ['dashboard.view'] };
+    const res = await get(path);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.message).toContain('users.manage');
+  });
+
+  it.each(PII_ROUTES)('admits %s when users.manage is granted', async (path) => {
+    mocks.user = { id: 'admin-8', role: 'super-admin', customRoleId: 9, permissions: ['users.manage'] };
+    expect((await get(path)).status).not.toBe(403);
+  });
+});

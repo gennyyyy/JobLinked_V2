@@ -12,6 +12,8 @@ const router = Router();
 const admin = [auth, requireRole('super-admin')];
 // ADR-042: one viewer chain per permission key; every route below picks its own.
 const viewer = [...admin, requirePermission('dashboard.view')];
+// BH-07: applicant/seeker PII reads need users.manage; dashboard.view keeps stats.
+const applicantViewer = [...admin, requirePermission('users.manage')];
 const accreditationAdmin = [...admin, requirePermission('accreditation.manage')];
 const logsAdmin = [...admin, requirePermission('logs.view')];
 const notifyAdmin = [...admin, requirePermission('notifications.send')];
@@ -77,7 +79,7 @@ router.get('/admin/companies', ...viewer, ah(async (req, res) => {
   res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
 }));
 
-router.get('/admin/applications', ...viewer, ah(async (req, res) => {
+router.get('/admin/applications', ...applicantViewer, ah(async (req, res) => {
   const { status = null, search = '' } = req.query;
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
@@ -103,7 +105,7 @@ router.get('/admin/applications', ...viewer, ah(async (req, res) => {
   res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
 }));
 
-router.get('/admin/employees', ...viewer, ah(async (req, res) => {
+router.get('/admin/employees', ...applicantViewer, ah(async (req, res) => {
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
   const { rows } = await pool.query(
@@ -269,9 +271,9 @@ const seekerChildRead = (sql, order) => ah(async (req, res) => {
   const { rows } = await pool.query(`select * from ${sql} where seeker_id = $1 order by ${order}`, [req.params.id]);
   res.json(rows);
 });
-router.get('/admin/seekers/:id/education', ...viewer, seekerChildRead('education', 'id desc'));
-router.get('/admin/seekers/:id/experience', ...viewer, seekerChildRead('work_experience', 'id desc'));
-router.get('/admin/seekers/:id/employment', ...viewer, seekerChildRead('employment_history', 'created_at desc'));
+router.get('/admin/seekers/:id/education', ...applicantViewer, seekerChildRead('education', 'id desc'));
+router.get('/admin/seekers/:id/experience', ...applicantViewer, seekerChildRead('work_experience', 'id desc'));
+router.get('/admin/seekers/:id/employment', ...applicantViewer, seekerChildRead('employment_history', 'created_at desc'));
 
 // System broadcast: one 'system' row per ACTIVE user (fan-out, never a NULL
 // user_id — the column is NOT NULL). expires_at lives only in the audit
