@@ -77,3 +77,63 @@ describe('GET /employers/:id/jobs hides expired posts from the public profile', 
     expect(callsOf(EMPLOYER_LIST)[0].sql).not.toContain(EXPIRY);
   });
 });
+
+// BH-09/A5: the list filter above already hides expired posts; a direct link
+// must agree. The detail route reads one loadJob row and applies canViewJob.
+describe('GET /jobs/:id hides an expired published vacancy', () => {
+  const JOB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const SEEKER = '11111111-1111-1111-1111-111111111111';
+  // The loadJob select: job row plus the employer columns canViewJob reads.
+  const LOAD_JOB = /from job_vacancies j\s+left join employers/;
+  const jobRow = (deadline) => ({
+    id: JOB, title: 'Encoder', status: 'published', company_id: EMPLOYER,
+    employer_status: 'active', accreditation_status: 'approved',
+    deadline, company_name: 'Acme', logo_path: null, logo_updated_at: null,
+  });
+  const stubDetail = (row) => on(LOAD_JOB, () => ({ rows: [row] }));
+
+  it('404s an expired published job for an anonymous caller', async () => {
+    stubDetail(jobRow('2000-01-01'));
+
+    const res = await request(app).get(`/api/jobs/${JOB}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('404s an expired published job for a job-seeker', async () => {
+    stubDetail(jobRow('2000-01-01'));
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+
+    const res = await request(app).get(`/api/jobs/${JOB}`).set('Cookie', token);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('lets the owning employer read their expired job', async () => {
+    stubDetail(jobRow('2000-01-01'));
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+
+    const res = await request(app).get(`/api/jobs/${JOB}`).set('Cookie', token);
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(JOB);
+  });
+
+  it('lets a super-admin read an expired job', async () => {
+    stubDetail(jobRow('2000-01-01'));
+    const token = loginAs({ id: ADMIN, role: 'super-admin' });
+
+    const res = await request(app).get(`/api/jobs/${JOB}`).set('Cookie', token);
+
+    expect(res.status).toBe(200);
+  });
+
+  it('keeps a future-deadline job public', async () => {
+    stubDetail(jobRow('2999-01-01'));
+
+    const res = await request(app).get(`/api/jobs/${JOB}`);
+
+    expect(res.status).toBe(200);
+  });
+});

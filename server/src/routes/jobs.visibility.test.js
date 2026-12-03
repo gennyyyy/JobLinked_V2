@@ -37,6 +37,31 @@ describe('canViewJob', () => {
     }
   });
 
+  // BH-09/A5: a published vacancy past its deadline (Asia/Manila) is closed to
+  // public/seeker viewers; the owner and a super-admin keep access. A null or
+  // absent deadline never expires.
+  it('hides an expired published job from anonymous and seeker viewers', () => {
+    const expired = job('published', 'emp-1', { deadline: '2000-01-01' });
+    expect(canViewJob(expired, null)).toBe(false);
+    expect(canViewJob(expired, { id: 'sk-1', role: 'job-seeker' })).toBe(false);
+    expect(canViewJob(expired, { id: 'emp-1', role: 'employer' })).toBe(true);
+    expect(canViewJob(expired, { id: 'sa-1', role: 'super-admin' })).toBe(true);
+  });
+
+  it('keeps a future or absent deadline public', () => {
+    for (const deadline of ['2999-01-01', null, undefined]) {
+      const open = job('published', 'emp-1', { deadline });
+      expect(canViewJob(open, null)).toBe(true);
+      expect(canViewJob(open, { id: 'sk-1', role: 'job-seeker' })).toBe(true);
+    }
+  });
+
+  it('an expired job stays hidden when the employer gate also fails', () => {
+    const expiredSuspended = job('published', 'emp-1', { deadline: '2000-01-01', employer_status: 'suspended' });
+    expect(canViewJob(expiredSuspended, null)).toBe(false);
+    expect(canViewJob(expiredSuspended, { id: 'sk-1', role: 'job-seeker' })).toBe(false);
+  });
+
   // Deviation from the spec snippet: the provided predicate returns false
   // here (no status !== 'published'), and fail-closed is the safe reading —
   // job_vacancies.status is NOT NULL DEFAULT 'draft', so this is a

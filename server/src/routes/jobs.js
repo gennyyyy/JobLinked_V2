@@ -79,16 +79,22 @@ async function loadJob(id) {
   return rows[0] || null;
 }
 
-// Public job visibility (BH-06/D4): a published post is readable by everyone
-// only while its employer is active and PESO-accredited. A suspended or
-// de-accredited employer's posts stay visible to the owner and a super-admin
-// (read-time gate — nothing is auto-unpublished). Non-published posts are
-// unchanged: owner or super-admin only.
+// BH-09/A5: `deadline` is a DATE column and db.js keeps DATE values as
+// YYYY-MM-DD strings, so compare calendar days — today is Manila's, not the
+// server's, matching what seekers see. No deadline never expires.
+const manilaToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+const isPastDeadline = (deadline) => Boolean(deadline) && String(deadline).slice(0, 10) < manilaToday();
+
+// Public job visibility (BH-06/D4, BH-09/A5): a published post is readable by
+// everyone only while its employer is active + PESO-accredited and its
+// deadline has not passed. An expired, suspended or de-accredited post stays
+// visible to the owner and a super-admin (read-time gate — nothing is
+// auto-unpublished). Non-published posts are unchanged: owner or super-admin.
 export function canViewJob(job, user) {
   if (!job) return false;
   const ownerOrAdmin = Boolean(user && (user.role === 'super-admin' || job.company_id === user.id));
   if (job.status === 'published') {
-    return ownerOrAdmin || (job.employer_status === 'active' && job.accreditation_status === 'approved');
+    return ownerOrAdmin || (job.employer_status === 'active' && job.accreditation_status === 'approved' && !isPastDeadline(job.deadline));
   }
   return ownerOrAdmin;
 }
