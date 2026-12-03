@@ -513,13 +513,6 @@ export default function JobsBrowser({ saved = false, jobHref }) {
                       {matchBusy ? MATCH_BUTTON_BUSY : 'Match jobs'}
                     </Button>
                     <p className="text-xs leading-5 text-muted-foreground">{DIALOG_AI_NOTICE}</p>
-                    {matchingPrompt && (
-                      <div className="flex justify-end border-t pt-3">
-                        <Button type="button" variant="ghost" size="xs" onClick={() => applyMatching('')}>
-                          Turn off
-                        </Button>
-                      </div>
-                    )}
                   </form>
                 ) : (
                   <div className="flex flex-col gap-3">

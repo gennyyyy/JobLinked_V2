@@ -318,7 +318,7 @@ describe('OpportunityList AI matching', () => {
     await waitFor(() => expect(cardTitles()).toEqual(['Warehouse Helper']))
     expect(screen.getByText('1–1 of 1 jobs')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
 
     await waitFor(() => expect(cardTitles()).toEqual(STANDARD))
     expect(screen.getByText('1–3 of 3 jobs')).toBeInTheDocument()
@@ -333,7 +333,7 @@ describe('OpportunityList AI matching', () => {
     await screen.findByText('Administrative Assistant')
 
     await submitPrompt('night shift')
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(cardTitles()).toEqual(STANDARD))
 
     await act(async () => {
@@ -429,19 +429,6 @@ describe('OpportunityList AI matching', () => {
     expect(matchJobs).toHaveBeenCalledWith('night shift', ['j1', 'j2', 'j3'])
     // The picks-only view never flashes the full unfiltered pool.
     expect(screen.queryByText('Administrative Assistant')).toBeNull()
-  })
-
-  it('stores the active request and clears it when matching is turned off', async () => {
-    renderList()
-    await screen.findByText('Administrative Assistant')
-
-    await submitPrompt('night shift')
-
-    await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem('joblinked.jobsAi'))).toEqual({ open: true, prompt: 'night shift' }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
-
-    await waitFor(() => expect(window.sessionStorage.getItem('joblinked.jobsAi')).toBeNull())
   })
 
   it('clears the stored request on the Search tab', async () => {
