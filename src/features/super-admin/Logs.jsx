@@ -6,6 +6,7 @@ import { listAuditLogs, listUsers } from '@/shared/services/admin'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { EmptyState, PageHeading, Panel, SearchInput, SelectField, TextField } from '@/shared/components/design'
+import { toCSV } from '@/shared/utils/csv'
 
 const PAGE_SIZE = 8
 
@@ -87,7 +88,7 @@ export default function Logs() {
       ['DEMO timestamp', 'Actor', 'Action', 'Record'],
       ...records.map((log) => [log.created_at, log.actor_name || log.actor_email || '', log.action || '', [log.entity, log.entity_id].filter(Boolean).join(' / ')]),
     ]
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = toCSV(rows)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     const link = document.createElement('a')
     link.href = url

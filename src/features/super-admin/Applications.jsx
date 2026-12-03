@@ -10,6 +10,7 @@ import ApplicationTimeline from '@/shared/components/ApplicationTimeline'
 import { EmptyState, PageHeading, Panel, SearchInput, SelectField, StatCards, StatusBadge } from '@/shared/components/design'
 import { SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 import { titleCase } from '@/shared/utils/titleCase'
+import { toCSV } from '@/shared/utils/csv'
 
 const PAGE_SIZE = 8
 const STATUS_OPTIONS = ['Applied', 'Under Review', 'Interview', 'Accepted', 'Rejected', 'Placed', 'Terminated']
@@ -62,7 +63,7 @@ export default function Applications() {
         application.status === 'Placed' ? 'Yes' : 'No',
       ]),
     ]
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = toCSV(rows)
     // BOM keeps Excel from mangling accented text in the downloaded file.
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }))
     const link = document.createElement('a')

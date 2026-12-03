@@ -10,6 +10,7 @@ import { InlineError, Pager } from '@/shared/components/dashboard'
 import SeekerProfileCard from '@/shared/components/SeekerProfileCard'
 import { EmptyState, PageHeading, Panel, SearchInput, SelectField, StatusBadge } from '@/shared/components/design'
 import { titleCase } from '@/shared/utils/titleCase'
+import { toCSV } from '@/shared/utils/csv'
 
 const PAGE_SIZE = 8
 const EMPLOYEE_STATUSES = ['Accepted', 'Terminated']
@@ -80,7 +81,7 @@ export default function Employees() {
         String(employee.updated_at || '').slice(0, 10),
       ]),
     ]
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = toCSV(rows)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
     const link = document.createElement('a')
     link.href = url

@@ -133,4 +133,25 @@ describe('Applications CSV export', () => {
     expect(csv).toContain('"a1","Cook","Café Niña","Poblacion","2026-01-05","Placed","Yes"')
     expect(capturedName).toBe('joblinked-DEMO-applications.csv')
   })
+
+  it('neutralizes spreadsheet formulas in exported cells', async () => {
+    listAllApplications.mockResolvedValue({
+      data: [{
+        id: 'a2',
+        status: 'Applied',
+        applied_at: '2026-01-07T00:00:00.000Z',
+        seeker: { full_name: 'Ana', barangay_district: 'Poblacion' },
+        job: { title: '=HYPERLINK("x")', employers: { company_name: 'Café Niña' } },
+      }],
+      total: 1,
+      page: 1,
+      pageSize: 500,
+    })
+    render(<Applications />)
+    fireEvent.click(await screen.findByRole('button', { name: /export csv/i }))
+    await waitFor(() => expect(capturedBlob).toBeTruthy())
+
+    const csv = await readBlob(capturedBlob)
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
+  })
 })

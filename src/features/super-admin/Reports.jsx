@@ -7,6 +7,7 @@ import LoadingScreen from '@/shared/components/LoadingScreen'
 import { Notice, PageHeading, Panel, StatCards, TextField } from '@/shared/components/design'
 import { BarangayVacancyChart, EmploymentActivityChart, EmploymentTypeChart } from '@/shared/components/EmploymentCharts'
 import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
+import { toCSV } from '@/shared/utils/csv'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
 const quarterStart = () => {
@@ -89,7 +90,7 @@ export default function Reports() {
       ['DEMO DATA — Barangay', 'Registered residents (all time)', 'Currently published vacancies posted in period', 'Applications submitted in period', 'Current hired outcomes from those applications', 'Period start', 'Period end'],
       ...report.barangays.map((row) => [row.name, row.seekers, row.vacancies, row.applications, row.placements, from, to]),
     ]
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = toCSV(rows)
     // BOM keeps Excel from mangling accented text in the downloaded file.
     const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }))
     const link = document.createElement('a')
