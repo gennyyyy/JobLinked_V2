@@ -85,6 +85,20 @@ async function roleNameTaken(name, excludeId = null) {
   return rows.length > 0;
 }
 
+// Every place a custom role can be granted: the three role tables and a pending
+// admin invite. Deleting the reference_data row nulls each of them by FK
+// (`on delete set null`), which resolveRole reads as break-glass full admin —
+// so both delete paths refuse while this is non-zero.
+async function roleReferenceCount(id) {
+  const { rows } = await pool.query(
+    `select count(*)::int c from (
+       select 1 from super_admins where custom_role_id = $1
+       union all select 1 from employers where custom_role_id = $1
+       union all select 1 from job_seekers where custom_role_id = $1
+       union all select 1 from admin_invites where custom_role_id = $1) t`, [id]);
+  return rows[0].c;
+}
+
 router.get('/admin/permissions', ...rolesRead, ah(async (_req, res) => {
   res.json(ROLE_PERMISSIONS);
 }));
@@ -145,14 +159,11 @@ router.delete('/admin/roles/:id', ...rolesWrite, ah(async (req, res) => {
     `select * from reference_data where id = $1 and category = 'custom_role'`, [req.params.id]);
   if (!existing[0]) return err(res, 404, 'NOT_FOUND', 'Custom role not found');
   // The FK is `on delete set null`, so deleting an assigned role would promote
-  // every holder to break-glass. Refuse until the role is unassigned.
-  const { rows: refs } = await pool.query(
-    `select count(*)::int c from (
-       select 1 from super_admins where custom_role_id = $1
-       union all select 1 from employers where custom_role_id = $1
-       union all select 1 from job_seekers where custom_role_id = $1) t`, [req.params.id]);
-  if (refs[0].c > 0) {
-    return err(res, 409, 'CONFLICT', `Role is still assigned to ${refs[0].c} account(s); unassign it first`);
+  // every holder (and every pending invitee) to break-glass. Refuse until the
+  // role is unassigned.
+  const refs = await roleReferenceCount(req.params.id);
+  if (refs > 0) {
+    return err(res, 409, 'CONFLICT', `Role is still assigned to ${refs} account(s) or invite(s); unassign it first`);
   }
   await pool.query(`delete from reference_data where id = $1 and category = 'custom_role'`, [req.params.id]);
   void audit(req.user.id, 'role.delete', 'reference_data', req.params.id, { name: existing[0].value });
@@ -169,6 +180,15 @@ router.delete('/admin/reference/:id', ...settingsAdmin, ah(async (req, res) => {
   if (rows[0].category === 'custom_role' && req.user?.customRoleId &&
       !(Array.isArray(req.user?.permissions) && req.user.permissions.includes('roles.manage'))) {
     return err(res, 404, 'NOT_FOUND', 'Reference not found');
+  }
+  // BH-04: this path had no assignment check, so it could delete an assigned
+  // custom role and null every holder's tag — the dedicated endpoint's guard,
+  // bypassed. Same count, same refusal.
+  if (rows[0].category === 'custom_role') {
+    const refs = await roleReferenceCount(req.params.id);
+    if (refs > 0) {
+      return err(res, 409, 'CONFLICT', `Role is still assigned to ${refs} account(s) or invite(s); unassign it first`);
+    }
   }
   const { rowCount } = await pool.query('delete from reference_data where id = $1', [req.params.id]);
   if (!rowCount) return err(res, 404, 'NOT_FOUND', 'Reference not found');

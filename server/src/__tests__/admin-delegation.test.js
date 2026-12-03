@@ -357,6 +357,9 @@ describe('G-05: DELETE /admin/reference/:id is not a category oracle', () => {
     expect(hidden.status).toBe(404);
     const hiddenBody = await hidden.json();
     expect(hiddenBody.error.code).toBe('NOT_FOUND');
+    // BH-04: the oracle guard answers before the assignment count, so a hidden
+    // custom_role leaks neither its holder count nor a 409/404 distinction.
+    expect(mocks.query.mock.calls.some(([t]) => /custom_role_id = \$1/.test(t))).toBe(false);
 
     sqlDb();
     const missing = await deleteRef(999);
