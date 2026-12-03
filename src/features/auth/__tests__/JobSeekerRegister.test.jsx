@@ -39,25 +39,31 @@ const sentCaptcha = (i = 0) =>
 
 // Mutable site key: '' (the default) keeps every non-captcha test on today's
 // behavior; 'site-key' makes useCaptcha().required true. The widget itself is
-// replaced by a button that hands the form a token.
-const captcha = vi.hoisted(() => ({ siteKey: '' }))
+// replaced by a button that hands the form a token. `loadFails` mounts the real
+// widget with a rejecting loader, so the fail-open wiring is exercised end to end.
+const captcha = vi.hoisted(() => ({ siteKey: '', loadFails: false }))
 
 vi.mock('../../../shared/lib/turnstile', () => ({
   get TURNSTILE_SITE_KEY() { return captcha.siteKey },
-  loadTurnstile: vi.fn(),
+  loadTurnstile: vi.fn(() => (captcha.loadFails
+    ? Promise.reject(new Error('Turnstile failed to load.'))
+    : Promise.resolve({}))),
   renderTurnstile: vi.fn(),
   resetTurnstile: vi.fn(),
   removeTurnstile: vi.fn(),
 }))
 
-vi.mock('../../../shared/components/Turnstile', async () => {
+vi.mock('../../../shared/components/Turnstile', async (importOriginal) => {
+  const actual = await importOriginal()
   const { createElement } = await import('react')
   return {
-    default: ({ onToken }) => createElement(
-      'button',
-      { type: 'button', onClick: () => onToken('captcha-token') },
-      'solve captcha',
-    ),
+    default: (props) => (captcha.loadFails
+      ? createElement(actual.default, props)
+      : createElement(
+        'button',
+        { type: 'button', onClick: () => props.onToken('captcha-token') },
+        'solve captcha',
+      )),
   }
 })
 
@@ -67,6 +73,7 @@ beforeEach(() => {
   api.get.mockResolvedValue(null)
   api.post.mockResolvedValue({ saved: true })
   captcha.siteKey = ''
+  captcha.loadFails = false
   getReferenceValues.mockImplementation(async (category) => (
     category === 'job_field' ? ['Construction', 'Information Technology'] : ['Communication', 'Data Entry', 'Welding']
   ))
@@ -450,6 +457,22 @@ describe('JobSeekerRegister captcha', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }))
     expect(await screen.findByText('Please complete the verification challenge.')).toBeInTheDocument()
     expect(authClientMock.signUp.email).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates the account without a token when the script cannot load', async () => {
+    captcha.loadFails = true
+    signedUp({ id: 'seeker-1', email: 'juan@example.com' })
+    renderPage()
+    fillRequired()
+
+    expect(await screen.findByText(/verification could not load/i)).toBeInTheDocument()
+
+    await confirmCreateAccount()
+
+    await waitFor(() => expect(authClientMock.signUp.email).toHaveBeenCalled())
+    expect(sentCaptcha()).toBeUndefined()
+    expect(screen.queryByText('Please complete the verification challenge.')).not.toBeInTheDocument()
+    expect(await screen.findByText(/check your email/i)).toBeInTheDocument()
   })
 })
 

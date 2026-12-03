@@ -26,25 +26,31 @@ vi.mock('../../../shared/lib/supabase', () => ({
 
 // Mutable site key: '' (the default) keeps every non-captcha test on today's
 // behavior; 'site-key' makes useCaptcha().required true. The widget itself is
-// replaced by a button that hands the form a token.
-const captcha = vi.hoisted(() => ({ siteKey: '' }))
+// replaced by a button that hands the form a token. `loadFails` mounts the real
+// widget with a rejecting loader, so the fail-open wiring is exercised end to end.
+const captcha = vi.hoisted(() => ({ siteKey: '', loadFails: false }))
 
 vi.mock('../../../shared/lib/turnstile', () => ({
   get TURNSTILE_SITE_KEY() { return captcha.siteKey },
-  loadTurnstile: vi.fn(),
+  loadTurnstile: vi.fn(() => (captcha.loadFails
+    ? Promise.reject(new Error('Turnstile failed to load.'))
+    : Promise.resolve({}))),
   renderTurnstile: vi.fn(),
   resetTurnstile: vi.fn(),
   removeTurnstile: vi.fn(),
 }))
 
-vi.mock('../../../shared/components/Turnstile', async () => {
+vi.mock('../../../shared/components/Turnstile', async (importOriginal) => {
+  const actual = await importOriginal()
   const { createElement } = await import('react')
   return {
-    default: ({ onToken }) => createElement(
-      'button',
-      { type: 'button', onClick: () => onToken('captcha-token') },
-      'solve captcha',
-    ),
+    default: (props) => (captcha.loadFails
+      ? createElement(actual.default, props)
+      : createElement(
+        'button',
+        { type: 'button', onClick: () => props.onToken('captcha-token') },
+        'solve captcha',
+      )),
   }
 })
 
@@ -54,6 +60,7 @@ import { authClientMock, resetAuthClient } from '../../../test/authClientMock'
 
 beforeEach(() => {
   captcha.siteKey = ''
+  captcha.loadFails = false
   vi.clearAllMocks()
   resetAuthClient()
 })
@@ -259,5 +266,25 @@ describe('Login captcha', () => {
     await userEvent.click(screen.getByRole('button', { name: /sign in/i }))
     expect(await screen.findByText('Please complete the verification challenge.')).toBeInTheDocument()
     expect(authClientMock.signIn.email).toHaveBeenCalledTimes(1)
+  })
+
+  it('submits without a captcha token when the script cannot load', async () => {
+    captcha.siteKey = 'site-key'
+    captcha.loadFails = true
+    useAuth.mockReturnValue({ user: null, authenticate: vi.fn() })
+    signsIn()
+    renderLogin()
+
+    expect(await screen.findByText(/verification could not load/i)).toBeInTheDocument()
+
+    await userEvent.type(screen.getByLabelText(/email/i), 'good@test.com')
+    await userEvent.type(screen.getByLabelText(/password/i), 'secret123')
+    await userEvent.click(screen.getByRole('button', { name: /sign in/i }))
+
+    await waitFor(() => expect(authClientMock.signIn.email).toHaveBeenCalledWith({
+      email: 'good@test.com',
+      password: 'secret123',
+    }))
+    expect(screen.queryByText('Please complete the verification challenge.')).not.toBeInTheDocument()
   })
 })

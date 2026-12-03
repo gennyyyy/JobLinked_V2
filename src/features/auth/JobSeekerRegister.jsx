@@ -92,7 +92,7 @@ function JobSeekerRegister() {
     }
     setErrors({});
     setEduError("");
-    if (captcha.required && !captcha.token) {
+    if (captcha.required && !captcha.token && !captcha.unavailable) {
       setError("Please complete the verification challenge.");
       return;
     }
@@ -217,7 +217,7 @@ function JobSeekerRegister() {
                   termsRead={termsRead}
                   reqMark={reqMark}
                 />
-                {captcha.required && <Turnstile onToken={captcha.setToken} resetKey={captcha.round} />}
+                {captcha.required && <Turnstile onToken={captcha.setToken} onFail={captcha.fail} resetKey={captcha.round} />}
               </>
             )}
 

@@ -11,10 +11,12 @@ export default function useCaptcha() {
   // then fall through to Supabase instead of locking the form forever.
   const [unavailable, setUnavailable] = useState(false);
 
+  // `unavailable` is sticky for the page session: reset() only clears the
+  // single-use token, so a failed submit cannot re-lock a form whose script is
+  // still blocked. Only a fresh load failure sets it.
   const reset = useCallback(() => {
     setToken('');
     setRound((value) => value + 1);
-    setUnavailable(false);
   }, []);
 
   const fail = useCallback(() => {

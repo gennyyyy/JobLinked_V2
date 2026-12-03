@@ -72,7 +72,7 @@ export default function ForgotPassword() {
       setError('Please enter your email address')
       return
     }
-    if (captcha.required && !captcha.token) {
+    if (captcha.required && !captcha.token && !captcha.unavailable) {
       setError('Please complete the verification challenge.')
       return
     }
@@ -127,7 +127,7 @@ export default function ForgotPassword() {
           {success && (
             <Flash>Check your email for reset instructions</Flash>
           )}
-          {captcha.required && <Turnstile onToken={captcha.setToken} resetKey={captcha.round} />}
+          {captcha.required && <Turnstile onToken={captcha.setToken} onFail={captcha.fail} resetKey={captcha.round} />}
           <Button type="submit" disabled={busy || cooldown.cooling}>
             {busy ? <Loader2 data-icon="inline-start" className="animate-spin" /> : null}
             {label}

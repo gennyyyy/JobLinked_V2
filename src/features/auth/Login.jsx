@@ -50,7 +50,7 @@ function Login() {
     event.preventDefault()
     setError('')
     setUnverifiedEmail('')
-    if (captcha.required && !captcha.token) {
+    if (captcha.required && !captcha.token && !captcha.unavailable) {
       setError('Please complete the verification challenge.')
       return
     }
@@ -207,7 +207,7 @@ function Login() {
               </InputGroup>
             </Field>
           </FieldGroup>
-          {captcha.required && <Turnstile onToken={captcha.setToken} resetKey={captcha.round} />}
+          {captcha.required && <Turnstile onToken={captcha.setToken} onFail={captcha.fail} resetKey={captcha.round} />}
           {error && <p role="alert" className="text-xs leading-6 text-destructive">{error}</p>}
           {unverifiedEmail && <VerificationResend email={unverifiedEmail} />}
           <Button type="submit" disabled={busy}>

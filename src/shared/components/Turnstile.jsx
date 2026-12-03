@@ -10,16 +10,21 @@ import {
 // The visible bot check. Without a site key nothing renders and no script is
 // loaded. A blocked script explains itself but never blocks submit: Supabase's
 // verdict is the authority.
-export default function Turnstile({ onToken, resetKey = 0 }) {
+export default function Turnstile({ onToken, onFail, resetKey = 0 }) {
   const required = Boolean(TURNSTILE_SITE_KEY);
   const container = useRef(null);
   const widget = useRef(null);
   const handler = useRef(onToken);
+  const failHandler = useRef(onFail);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     handler.current = onToken;
   }, [onToken]);
+
+  useEffect(() => {
+    failHandler.current = onFail;
+  }, [onFail]);
 
   useEffect(() => {
     if (!required) return undefined;
@@ -36,7 +41,9 @@ export default function Turnstile({ onToken, resetKey = 0 }) {
         });
       })
       .catch(() => {
-        if (live) setFailed(true);
+        if (!live) return;
+        setFailed(true);
+        failHandler.current?.();
       });
 
     return () => {

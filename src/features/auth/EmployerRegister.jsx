@@ -98,7 +98,7 @@ function EmployerRegister() {
       return;
     }
     setErrors({});
-    if (captcha.required && !captcha.token) {
+    if (captcha.required && !captcha.token && !captcha.unavailable) {
       setError("Please complete the verification challenge.");
       return;
     }
@@ -247,7 +247,7 @@ function EmployerRegister() {
                   {errors.confirmAccurate && <p id="confirmAccurate-error" role="alert" className="mt-1 text-xs text-danger">{errors.confirmAccurate}</p>}
                 </div>
 
-                {captcha.required && <Turnstile onToken={captcha.setToken} resetKey={captcha.round} />}
+                {captcha.required && <Turnstile onToken={captcha.setToken} onFail={captcha.fail} resetKey={captcha.round} />}
 
                 <div className="flex gap-3">
                   <Button type="button" onClick={handleBack} className="flex-1 min-h-[44px] px-6 rounded-xl border border-border text-sm font-semibold hover:bg-muted transition-all">
