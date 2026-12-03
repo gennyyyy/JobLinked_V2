@@ -32,3 +32,11 @@ The ask: the **normal** Browse Jobs page should order results by how well each j
 - Ranked views pay one pool-sized read (bounded 3,000 rows, card columns plus `requirements`) instead of a page-sized read; `requirements` is stripped before the response, so ADR-065's no-text-blob payload rule still holds.
 - A seeker with an empty profile gets recency ordering — the same list as everyone else, not an error or an empty screen.
 - The ranking signal set stays explainable and testable: pure function, no clock read, deterministic tie-break by id, unit-tested ladders.
+
+## Amendment 2026-12-04: skills match job text, not just the structured list
+
+**Context.** Real data exposed a gap: employers leave structured `skills` generic (`Communication`, `Teamwork`, `Computer Literacy`) and name the actual stack in the title/description/requirements (`JavaScript and SQL`, `HTML, CSS, and JavaScript`). A seeker whose profile lists `c# / python / javascript` therefore scored zero skill overlap on every posting; ranking collapsed to education field/barangay/recency and sales-retail postings surfaced first — visibly "unaligned" to the seeker.
+
+**Decision.** The skills signal counts a profile skill as matched when the normalized, lowercased skill appears in the job's structured `skills` (exact, unchanged) **or** in its `title` + `description` + `requirements` text using a per-skill escaped, word-boundary regex (`java` must not match `javascript`; `c#` matches `C# .NET`). Matching stays case-insensitive and deduped. The ranked pool additionally selects `j.description` for scoring and strips it from rows, exactly like `requirements`. Posting `tags` remain excluded — still "highlights, not skills."
+
+**Consequences.** Programming and other stack-specific profiles now get real skill credit; generic skills (`Communication`) match broadly, which is directionally correct and, for profiles made only of generic skills, matches every job uniformly so recency still decides. The shared AI-match fallback inherits richer deterministic ordering (its tests stay green). The ranked view reads one extra text column for at most 3,000 rows; the payload contract is unchanged. Ceiling: substring-boundary matching, no synonyms/stemming (`developer` ≠ `development`) — add a skill alias map if the vocabulary demands it.
