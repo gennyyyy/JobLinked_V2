@@ -137,16 +137,30 @@ export function createApp() {
   app.use('/api', (_req, res) => err(res, 404, 'NOT_FOUND', 'Route not found'));
   // eslint-disable-next-line no-unused-vars
   app.use((e, _req, res, _next) => {
-    if (e.status === 400 || e.status === 413) {
+    if (e.status === 400 || e.status === 413 || e.status === 415) {
       // body-parser client faults. Never log e.message: V8's parse error
       // quotes the offending body snippet. The request line (requestLog)
       // already records the 400 with its correlation id; e.type is all the
       // detail worth keeping ('entity.parse.failed' / 'entity.too.large').
       logger.error('bad_request', { id: _req.id, method: _req.method, path: _req.path, type: e.type });
       // Honor the parser status: an oversized body is HTTP 413 (`PAYLOAD_TOO_LARGE`),
-      // a malformed one plain 400. Same shape either way; the client keys on `error.code`.
-      return err(res, e.status, e.status === 413 ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST',
-        e.status === 413 ? 'Payload too large' : 'Invalid request body');
+      // a malformed one plain 400. 415 (unsupported charset) is the same client
+      // fault class but not part of our contract — answer 400, not 500.
+      // Same shape either way; the client keys on `error.code`.
+      if (e.status === 413) return err(res, 413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
+      return err(res, 400, 'BAD_REQUEST', 'Invalid request body');
+    }
+    // pg client faults the routes did not pre-validate: malformed uuid/numeric
+    // (22P02), bad date (22007), out-of-range (22003), violated CHECK (23514).
+    // Backstop for the same class the handlers now validate; never a 500.
+    // Logging stays diagnostics-only (code/sqlState/message, never the query
+    // or parameters, which carry the citizen record).
+    if (['22P02', '22007', '22003', '23514'].includes(e?.code)) {
+      logger.error('invalid_request', {
+        id: _req.id, method: _req.method, path: _req.path,
+        code: e?.code, sqlState: e?.sqlState, message: e?.message,
+      });
+      return err(res, 400, 'BAD_REQUEST', 'Invalid request');
     }
     // Pool saturation / Postgres going away is BACKPRESSURE, not an application
     // fault. A 2,000-concurrent burst produced 1,991 `timeout exceeded when

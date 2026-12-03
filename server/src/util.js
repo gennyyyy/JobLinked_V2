@@ -17,6 +17,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isUuid = (v) => UUID_RE.test(v);
 export const isNumericId = (v) => /^\d+$/.test(v);
 
+// One date rule for every write boundary (birthdate, experience start/end):
+// the same Date.parse check profiles.js hand-wrote. null/'' stay "no value".
+export const validDate = (v) => v != null && v !== '' && Number.isFinite(Date.parse(String(v)));
+
 // B15: LIKE metacharacters in user input must match literally (a search of
 // `%%` must not match everything). Same escape the skills filter already used.
 export const likeEscape = (s) => String(s).replace(/[\\%_]/g, '\\$&');

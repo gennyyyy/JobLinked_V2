@@ -98,6 +98,13 @@ router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
     return err(res, 400, 'BAD_REQUEST', 'vacancies must be a positive integer');
   }
   if ((patch.salary_min !== undefined || patch.salary_max !== undefined)) {
+    // BH-22: the employer PATCH's numeric guard (jobs.js). Without it "abc"
+    // reached the numeric column and raised 22P02 -> 500.
+    for (const k of ['salary_min', 'salary_max']) {
+      if (patch[k] != null && !Number.isFinite(Number(patch[k]))) {
+        return err(res, 400, 'BAD_REQUEST', `${k} must be a number`);
+      }
+    }
     const mn = patch.salary_min !== undefined ? patch.salary_min : job.salary_min;
     const mx = patch.salary_max !== undefined ? patch.salary_max : job.salary_max;
     if (mn != null && mn !== '' && mx != null && mx !== '' && Number(mn) > Number(mx)) {

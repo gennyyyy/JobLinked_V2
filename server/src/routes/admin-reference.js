@@ -21,12 +21,20 @@ router.get('/admin/reference/:category', ...settingsAdmin, ah(async (req, res) =
 router.post('/admin/reference/:category', ...settingsAdmin, ah(async (req, res) => {
   const { value, sort_order = 0 } = req.body || {};
   if (req.params.category === 'custom_role') return err(res, 400, 'BAD_REQUEST', 'custom_role is managed via /admin/roles');
-  if (!value) return err(res, 400, 'BAD_REQUEST', 'value is required');
+  // BH-36: same rules as PATCH — an object/number value or a junk sort_order
+  // reached the pg columns and raised 22P02/22001 as a 500.
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) {
+    return err(res, 400, 'BAD_REQUEST', 'value must be 1-80 characters');
+  }
+  if (typeof sort_order !== 'number' || !Number.isInteger(sort_order) || sort_order < 0 || sort_order > 9999) {
+    return err(res, 400, 'BAD_REQUEST', 'sort_order must be an integer 0-9999');
+  }
+  const trimmedValue = value.trim();
   try {
     const { rows } = await pool.query(
       'insert into reference_data (category, value, sort_order) values ($1,$2,$3) returning *',
-      [req.params.category, value, sort_order]);
-    void audit(req.user.id, 'settings.reference.add', 'reference_data', null, { category: req.params.category, value });
+      [req.params.category, trimmedValue, sort_order]);
+    void audit(req.user.id, 'settings.reference.add', 'reference_data', null, { category: req.params.category, value: trimmedValue });
     res.status(201).json(rows[0]);
   } catch (e) {
     if (e.code === '23505') return err(res, 409, 'CONFLICT', 'Reference value already exists');

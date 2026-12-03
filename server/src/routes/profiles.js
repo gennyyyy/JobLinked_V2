@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
-import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId, withTransaction } from '../util.js';
+import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId, validDate, withTransaction } from '../util.js';
 import { uploadSingle, uploadImage, uploadDir, relPath, mimeForExt } from '../upload.js';
 import { putImage, getImage, deleteImage } from '../profileImages.js';
 import { MAX_SKILLS, canonicalizeField, canonicalizeSkills } from '../vocabulary.js';
@@ -47,7 +47,7 @@ const meRoutes = (path, table, role, allow) => {
       return err(res, 400, 'BAD_REQUEST', 'skills must be an array');
     }
     if (req.body?.birthdate !== undefined && req.body.birthdate !== null && req.body.birthdate !== '' &&
-        isNaN(Date.parse(req.body.birthdate))) {
+        !validDate(req.body.birthdate)) {
       return err(res, 400, 'BAD_REQUEST', 'birthdate must be a valid date');
     }
     const patch = {};
@@ -419,6 +419,13 @@ router.delete('/files/resumes/:id', auth, requireRole('job-seeker'), ah(async (r
 // Addendum A: seeker profile children. Education/experience are seeker-owned
 // CRUD; employment_history is trigger-written, read-only.
 const seekerChild = (path, table, order, allow = null, required = []) => {
+  // BH-23: work_experience.start_date/end_date are `date` columns with CHECK
+  // (end >= start). An unparsable value raised 22007 and a reversed range
+  // 23514, both 500s. POST checks format AND order (the form wants a field
+  // message); PATCH checks format only — the CHECK is the backstop there.
+  const badDateKey = (values) =>
+    ['start_date', 'end_date'].find((k) => values?.[k] != null && values[k] !== '' && !validDate(values[k]));
+  const filled = (v) => v != null && v !== '';
   router.get(path, auth, requireRole('job-seeker'), ah(async (req, res) => {
     const { rows } = await pool.query(`select * from ${table} where seeker_id = $1 order by ${order}`, [req.user.id]);
     res.json(rows);
@@ -435,6 +442,16 @@ const seekerChild = (path, table, order, allow = null, required = []) => {
           !Number.isInteger(Number(req.body[k]))) {
         return err(res, 400, 'BAD_REQUEST', `${k} must be an integer`);
       }
+    }
+    const badDate = badDateKey(req.body);
+    if (badDate) return err(res, 400, 'BAD_REQUEST', `${badDate} must be a valid date`);
+    if (table === 'work_experience' && filled(req.body?.start_date) && filled(req.body?.end_date) &&
+        Date.parse(String(req.body.start_date)) > Date.parse(String(req.body.end_date))) {
+      return err(res, 400, 'BAD_REQUEST', 'end_date must be on or after start_date');
+    }
+    if (table === 'education' && filled(req.body?.start_year) && filled(req.body?.end_year) &&
+        Number(req.body.start_year) > Number(req.body.end_year)) {
+      return err(res, 400, 'BAD_REQUEST', 'end_year must be >= start_year');
     }
     const keys = allow.filter((c) => req.body?.[c] !== undefined);
     if (!keys.length) return err(res, 400, 'BAD_REQUEST', 'Nothing to add');
@@ -469,6 +486,8 @@ const seekerChild = (path, table, order, allow = null, required = []) => {
           return err(res, 400, 'BAD_REQUEST', `${k} must be an integer`);
         }
       }
+      const badDate = badDateKey(patch);
+      if (badDate) return err(res, 400, 'BAD_REQUEST', `${badDate} must be a valid date`);
       if (!Object.keys(patch).length) return err(res, 400, 'BAD_REQUEST', 'Nothing to update');
       const keys = Object.keys(patch);
       const { rows } = await pool.query(

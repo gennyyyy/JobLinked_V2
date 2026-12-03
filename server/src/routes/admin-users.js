@@ -31,7 +31,9 @@ const SEEKER_FILTERS = [
 
 router.get('/admin/users', ...admin, ah(async (req, res) => {
   const { role = null, search = '', status = null } = req.query;
-  const tables = role ? [USER_TABLES[role] || null] : Object.values(USER_TABLES);
+  // BH-36: a plain lookup resolved inherited keys (`?role=constructor` answered
+  // the Object constructor, then interpolated it into SQL). Own keys only.
+  const tables = role ? [Object.hasOwn(USER_TABLES, role) ? USER_TABLES[role] : null] : Object.values(USER_TABLES);
   if (role && !tables[0]) return err(res, 400, 'BAD_REQUEST', 'Invalid role filter');
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
@@ -169,6 +171,12 @@ router.patch('/admin/users/:id', ...admin, ah(async (req, res) => {
   }
   const { table, profile } = await findUserTable(req.params.id);
   if (!profile) return err(res, 404, 'NOT_FOUND', 'User account not found');
+  // BH-24: accreditation_status/remarks live on employers only. The old
+  // allowlist accepted them for every role, so a seeker-targeted PATCH wrote a
+  // missing column (42703 -> 500).
+  if ((body.accreditation_status !== undefined || body.accreditation_remarks !== undefined) && table !== 'employers') {
+    return err(res, 400, 'BAD_REQUEST', 'accreditation fields are employer-only');
+  }
   delete body.id;
   // Email lives in the role table AND in Supabase auth (the login identity).
   // No admin flow rewrites it — every caller PATCHes { status } only — and a
@@ -458,7 +466,9 @@ router.post('/admin/users/:id/custom-role', ...admin, ah(async (req, res) => {
 router.post('/admin/users/:id/role', ...admin, ah(async (req, res) => {
   if (req.params.id === req.user.id) return err(res, 403, 'FORBIDDEN', 'You cannot change your own role');
   const { role, reason: rawReason, change_id: changeId } = req.body || {};
-  if (!USER_TABLES[role]) return err(res, 400, 'BAD_REQUEST', 'Invalid role');
+  // BH-36: Object.hasOwn, not a plain lookup — 'constructor'/'__proto__'/'toString'
+  // resolved inherited values and were interpolated into the INSERT as SQL.
+  if (!Object.hasOwn(USER_TABLES, role)) return err(res, 400, 'BAD_REQUEST', 'Invalid role');
   if (changeId != null && !isUuid(changeId)) return err(res, 400, 'BAD_REQUEST', 'change_id must be a UUID');
   const { table, profile } = await findUserTable(req.params.id);
   if (!profile) return err(res, 404, 'NOT_FOUND', 'User account not found');
