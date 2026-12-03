@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import logger from '../logger.js';
 import { pool } from '../db.js';
 import { auth, optionalAuth, requireRole } from '../auth.js';
 import { ah, err, audit, notifyAdmins, notifyUser, isUuid, likeEscape, normalizeTags, pageParams, withTransaction } from '../util.js';
@@ -378,7 +379,7 @@ export async function notifyMatchingSeekers(job) {
     // drown in job alerts on a burst publish.
     await pool.query(
       `insert into notifications (user_id, type, title, message, link)
-       select id, 'job', $${vals.length + 2}, $${vals.length + 3}, ${linkParam}
+       select id, 'job', $${vals.length + 1}, $${vals.length + 2}, ${linkParam}
        from (select id from job_seekers
              where status = 'active' and (${conds.join(' or ')})
                and not exists (select 1 from notifications n
@@ -388,7 +389,11 @@ export async function notifyMatchingSeekers(job) {
                       and n2.created_at >= date_trunc('day', now())) < ${DAILY_JOB_NOTIFICATION_CAP}
              limit 100) m`,
       [...vals, title, message]);
-  } catch { /* ponytail: publish succeeds even when matching/notify fails */ }
+  } catch (e) {
+    // ponytail: publish succeeds even when matching/notify fails. Log it (never
+    // the query/params) so the failure is visible instead of silent.
+    logger.error('job_notify_failed', { jobId: job?.id, message: e?.message });
+  }
 }
 
 // Single-transaction job + history write shared by PATCH and POST /:id/status.

@@ -16,6 +16,11 @@ const capture = () => {
   on(/insert into notifications/, (params, sql) => { seen = { params, sql }; return { rows: [], rowCount: 0 }; });
   return () => {
     expect(seen).not.toBeNull();
+    // BH-01: every $n in the SQL must have a supplied param, or Postgres
+    // rejects the insert ("bind message supplies N parameters…") and the
+    // catch hides it — zero notifications ever reach a seeker.
+    const ns = [...seen.sql.matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
+    expect(Math.max(...ns)).toBe(seen.params.length);
     return seen;
   };
 };
