@@ -10,6 +10,8 @@ const job = (overrides = {}) => ({
   tags: [],
   skills: [],
   location: 'Poblacion',
+  field: '',
+  requirements: '',
   created_at: '2026-01-01T00:00:00.000Z',
   ...overrides,
 });
@@ -156,5 +158,67 @@ describe('rankPool', () => {
       expect(reason.length).toBeGreaterThan(0);
       expect(reason.length).toBeLessThanOrEqual(200);
     }
+  });
+});
+
+describe('rankPool education signal', () => {
+  const eduProfile = (over = {}) => ({
+    field: 'Information Technology',
+    education: [{ level: 'College', field: 'BSIT' }],
+    barangay_district: '',
+    ...over,
+  });
+
+  it('education field match ranks a matching job above a non-matching one', () => {
+    const jobs = [
+      job({ id: 'other', field: 'Agriculture', created_at: '2026-02-01T00:00:00.000Z' }),
+      job({ id: 'it', field: 'Information Technology', created_at: '2026-01-01T00:00:00.000Z' }),
+    ];
+    expect(rankPool(jobs, eduProfile()).order).toEqual(['it', 'other']);
+  });
+
+  it('level meets requirement: College seeker beats the Post-Graduate-only job', () => {
+    const jobs = [
+      job({ id: 'pg', requirements: 'Education: Post-Graduate', created_at: '2026-02-01T00:00:00.000Z' }),
+      job({ id: 'college', requirements: 'Education: College Level', created_at: '2026-01-01T00:00:00.000Z' }),
+    ];
+    expect(rankPool(jobs, eduProfile({ field: '' })).order).toEqual(['college', 'pg']);
+  });
+
+  it("'No Formal Education Required' behaves like no line (clause inactive)", () => {
+    const profile = eduProfile({ field: '' });
+    const jobs = [
+      job({ id: 'none', requirements: 'Education: No Formal Education Required', created_at: '2026-01-01T00:00:00.000Z' }),
+      job({ id: 'bare', requirements: '', created_at: '2026-01-01T00:00:00.000Z' }),
+    ];
+    // Identical everything else → stable id order proves no uniform boost.
+    expect(rankPool(jobs, profile).order).toEqual(['bare', 'none']);
+  });
+
+  it('legacy job without skills/field/education line still appears, scored zero', () => {
+    const profile = eduProfile();
+    const jobs = [job({ id: 'legacy', skills: undefined, field: null, requirements: null })];
+    const result = rankPool(jobs, profile);
+    expect(result.order).toEqual(['legacy']);
+    expect(reasonFor(result, 'legacy')).toBe('No profile signals matched');
+  });
+
+  it('profile without education keys ignores job education signals (AI fallback unchanged)', () => {
+    const profile = { skills: ['welding'], barangay_district: 'Poblacion', preferred_position: '' };
+    const jobs = [
+      job({ id: 'edu', field: 'Information Technology', requirements: 'Education: College Graduate' }),
+      job({ id: 'weld', title: 'Welder', skills: ['Welding'], created_at: '2026-02-01T00:00:00.000Z' }),
+    ];
+    expect(rankPool(jobs, profile).order).toEqual(['weld', 'edu']);
+    // Skills + same barangay (job factory default location) — no education clause text.
+    expect(reasonFor(rankPool(jobs, profile), 'weld')).toBe('Skills match 1 of 1 · Same barangay');
+  });
+
+  it('empty profile with education signal present still orders by recency', () => {
+    const jobs = [
+      job({ id: 'old', created_at: '2026-01-01T00:00:00.000Z' }),
+      job({ id: 'new', created_at: '2026-03-01T00:00:00.000Z' }),
+    ];
+    expect(rankPool(jobs, {}).order).toEqual(['new', 'old']);
   });
 });

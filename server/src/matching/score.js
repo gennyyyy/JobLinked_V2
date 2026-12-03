@@ -3,7 +3,34 @@ import { normalize } from '../aiProvider.js';
 // Spec v1.1 §4 step 2. A profile signal the seeker lacks is dropped and the
 // remaining weights renormalize, so a sparse profile still produces a total
 // order (recency alone when the profile is empty).
-const WEIGHTS = { skills: 0.55, barangay: 0.2, position: 0.1, recency: 0.15 };
+const WEIGHTS = { skills: 0.55, education: 0.3, barangay: 0.2, position: 0.1, recency: 0.15 };
+
+// Ranked-pool rows carry the raw requirements text; only the Education line
+// constrains the education signal.
+const EDUCATION_LINE = /^\s*Education:\s*(.*)$/im;
+
+// Job requirement option → required rank. ponytail: 'College Graduate' and
+// 'College Level' both map to 5 (education rows carry no graduate flag);
+// split them if attainment status is ever recorded. Read reference_data
+// sort_order instead if admins gain the ability to add levels.
+const REQUIRED_RANKS = {
+  'elementary graduate': 1,
+  'high school graduate': 2,
+  'senior high school graduate': 3,
+  'vocational / tesda graduate': 4,
+  'college level': 5,
+  'college graduate': 5,
+  'post-graduate': 6,
+};
+// Seeker education row level → attained rank. Unknown level → no contribution.
+const ATTAINED_RANKS = {
+  'elementary': 1,
+  'high school': 2,
+  'senior high school': 3,
+  'vocational': 4,
+  'college': 5,
+  'post-graduate': 6,
+};
 
 // Only the leading candidates need an explanation; the full pool is ordered.
 const REASON_POOL = 30;
@@ -48,7 +75,16 @@ export function rankPool(jobs = [], profile = {}) {
   const skills = uniqueSkills(seeker.skills);
   const barangay = normalize(seeker.barangay_district);
   const positionWords = uniqueWords(seeker.preferred_position);
-  const hasProfileSignal = skills.length > 0 || barangay !== '' || positionWords.length > 0;
+  const profileField = normalize(seeker.field).toLowerCase();
+  // Highest mapped level across the seeker's education rows; 0 when none map.
+  const attained = Math.max(
+    0,
+    ...(Array.isArray(seeker.education)
+      ? seeker.education.map((entry) => ATTAINED_RANKS[normalize(entry?.level).toLowerCase()] ?? 0)
+      : []),
+  );
+  const hasProfileSignal =
+    skills.length > 0 || barangay !== '' || positionWords.length > 0 || profileField !== '' || attained > 0;
 
   // ponytail: recency is relative to the pool (no clock read, stays pure). A
   // time-decay score is only needed if absolute freshness starts to matter.
@@ -69,6 +105,24 @@ export function rankPool(jobs = [], profile = {}) {
       const matched = skills.filter((skill) => listed.has(skill)).length;
       points += WEIGHTS.skills * (matched / skills.length);
       if (matched) clauses.push(`Skills match ${matched} of ${skills.length}`);
+    }
+
+    // ponytail: free-text education.field ("BS Information Technology") and
+    // education_summary are ignored as unreliable — only profile field (the
+    // controlled vocabulary) participates. Upgrade: token overlap when
+    // profiles are rich enough to matter.
+    const fieldUsable = profileField !== '';
+    const fieldMet = fieldUsable && normalize(job.field).toLowerCase() === profileField;
+    const reqLine = job.requirements == null ? '' : (String(job.requirements).match(EDUCATION_LINE)?.[1] ?? '');
+    const required = REQUIRED_RANKS[normalize(reqLine).toLowerCase()] ?? 0;
+    const levelUsable = required > 0 && attained > 0;
+    const levelMet = levelUsable && attained >= required;
+    const educationUsable = (fieldUsable ? 1 : 0) + (levelUsable ? 1 : 0);
+    if (educationUsable > 0) {
+      active += WEIGHTS.education;
+      points += WEIGHTS.education * ((fieldMet + levelMet) / educationUsable);
+      if (fieldMet) clauses.push('Education field matches');
+      if (levelMet) clauses.push('Meets education requirement');
     }
 
     if (barangay) {
