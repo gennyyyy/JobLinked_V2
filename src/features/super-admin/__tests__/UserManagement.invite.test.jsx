@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', () => ({
   listUsers: async () => ({ data: [], total: 0, page: 1, pageSize: 25 }),
+  getUserStats: async () => ({ total: 0, seekers: 0, employers: 0, admins: 0, active: 0, suspended: 0 }),
   listAllAccreditations: async () => ({ data: [], total: 0, page: 1, pageSize: 100 }),
   listRoles: async () => [{ id: 7, name: 'HR Officer', base_role: 'employer' }],
   inviteUser: vi.fn(),

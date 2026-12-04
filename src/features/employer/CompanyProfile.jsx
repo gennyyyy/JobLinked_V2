@@ -7,6 +7,7 @@ import { updateProfile, getEmployer } from "../../shared/services/auth";
 import { uploadLogo, removeLogo, logoUrl, validateImageFile } from "../../shared/services/images";
 import { PageSkeleton } from '../../shared/components/Skeletons';
 import ChangePassword from "../../shared/components/ChangePassword";
+import EmailChangePanel from "../../shared/components/EmailChangePanel";
 import ImageCropModal from "../../shared/components/ImageCropModal";
 import TabbedProfileLayout from "../../shared/components/TabbedProfileLayout";
 import AccountSettings, { PrivacyPanel } from "../../shared/components/AccountSettings";
@@ -562,6 +563,7 @@ function CompanyProfile() {
         <TabsContent value="account">
           <AccountSettings embedded showPrivacy={false} aside={<SessionsPanel />}>
             <ChangePassword embedded />
+            <EmailChangePanel />
             <MfaPanel />
           </AccountSettings>
         </TabsContent>

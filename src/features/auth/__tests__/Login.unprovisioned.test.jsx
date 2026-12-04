@@ -17,10 +17,6 @@ vi.mock('../../../shared/lib/auth-client', async () => {
   const { authClientMock } = await import('../../../test/authClientMock')
   return { authClient: authClientMock }
 });
-vi.mock('../../../shared/lib/supabase', () => ({
-  supabase: { auth: { getUser: vi.fn(), updateUser: vi.fn() } },
-}));
-
 // No captcha here: a local .env.local carries a real site key, which would gate
 // the submit before signIn is ever called. Same empty-key mock Login.test.jsx uses.
 vi.mock('../../../shared/lib/turnstile', () => ({

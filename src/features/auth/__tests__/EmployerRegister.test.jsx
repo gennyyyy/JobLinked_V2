@@ -24,10 +24,6 @@ vi.mock('../../../shared/lib/auth-client', async () => {
   const { authClientMock } = await import('../../../test/authClientMock')
   return { authClient: authClientMock }
 })
-vi.mock('../../../shared/lib/supabase', () => ({
-  supabase: { auth: { getUser: vi.fn(), updateUser: vi.fn() } },
-}))
-
 // Mutable site key: '' (the default) keeps every non-captcha test on today's
 // behavior; 'site-key' makes useCaptcha().required true. The widget itself is
 // replaced by a button that hands the form a token.

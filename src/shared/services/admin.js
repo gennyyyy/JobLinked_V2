@@ -16,12 +16,14 @@ export async function listUsers({
   return api.get('admin/users', { role, search, status, skills, education, experience, page, pageSize });
 }
 
-export async function updateUser(userId, patch) {
-  return api.patch(`admin/users/${userId}`, patch);
+// BH-47: one aggregate over the same deduplicated union as the Users list —
+// the stat tiles never walk every user page.
+export async function getUserStats() {
+  return api.get('admin/users/stats');
 }
 
-export async function listCompanies({ status = null, page = 1, pageSize = 25 } = {}) {
-  return api.get('admin/companies', { status, page, pageSize });
+export async function updateUser(userId, patch) {
+  return api.patch(`admin/users/${userId}`, patch);
 }
 
 // BH-18: the audit log is a server-paged envelope ({ data, total, page,

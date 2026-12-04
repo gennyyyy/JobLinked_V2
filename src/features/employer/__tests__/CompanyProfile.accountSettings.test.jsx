@@ -62,4 +62,15 @@ describe('CompanyProfile account settings', () => {
     expect(screen.getByRole('button', { name: /sign out all devices/i })).toBeInTheDocument()
     expect(screen.getByText('Two-factor authentication')).toBeInTheDocument()
   })
+
+  it('makes the change-email form reachable from the account settings tab', async () => {
+    render(<MemoryRouter><CompanyProfile /></MemoryRouter>)
+    await screen.findByLabelText(/^company name/i)
+
+    fireEvent.click(screen.getByRole('tab', { name: /account settings/i }))
+
+    expect(await screen.findByText('Change email')).toBeInTheDocument()
+    expect(screen.getByLabelText(/new email/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /update email/i })).toBeInTheDocument()
+  })
 })

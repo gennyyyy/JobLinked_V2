@@ -357,9 +357,9 @@ describe('CompanyProfile address fields', () => {
 
     expect(await screen.findByText('Account overview')).toBeInTheDocument()
     expect(screen.getByText('hr@company.ph')).toBeInTheDocument()
-    expect(screen.getByLabelText(/current password/i)).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/current password/i)[0]).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument()
-    expect(document.querySelectorAll('form')).toHaveLength(1)
+    expect(document.querySelectorAll('form')).toHaveLength(2)
   })
 
   it('hides the save button again when an edit is reverted', async () => {

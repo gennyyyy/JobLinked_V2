@@ -4,6 +4,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
 import ChangePassword from '@/shared/components/ChangePassword'
+import EmailChangePanel from '@/shared/components/EmailChangePanel'
 import AccountSettings, { PrivacyPanel } from '@/shared/components/AccountSettings'
 import MfaPanel from '@/shared/components/MfaPanel'
 import SessionsPanel from '@/shared/components/SessionsPanel'
@@ -181,6 +182,7 @@ export default function Profile() {
           aside={<SessionsPanel />}
         >
           <ChangePassword embedded />
+          <EmailChangePanel />
           <MfaPanel />
         </AccountSettings>
       </TabsContent>

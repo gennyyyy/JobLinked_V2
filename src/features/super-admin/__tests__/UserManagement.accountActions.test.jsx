@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', () => ({
   listUsers: vi.fn(),
+  getUserStats: vi.fn().mockResolvedValue({ total: 0, seekers: 0, employers: 0, admins: 0, active: 0, suspended: 0 }),
   updateUser: vi.fn(),
   listRoles: vi.fn(),
   inviteUser: vi.fn(),

@@ -21,6 +21,7 @@ import AccountSettings, { PrivacyPanel } from '@/shared/components/AccountSettin
 import MfaPanel from '@/shared/components/MfaPanel'
 import SessionsPanel from '@/shared/components/SessionsPanel'
 import ChangePassword from '@/shared/components/ChangePassword'
+import EmailChangePanel from '@/shared/components/EmailChangePanel'
 import { TabsContent } from '@/components/ui/tabs'
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE, NATIONALITIES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 import { EDUCATION_LEVELS } from '../auth/jobSeekerRegistration'
@@ -817,6 +818,7 @@ function Profile() {
             <TabsContent value="account">
               <AccountSettings embedded showPrivacy={false} aside={<SessionsPanel />}>
                 <ChangePassword embedded />
+                <EmailChangePanel />
                 <MfaPanel />
               </AccountSettings>
             </TabsContent>

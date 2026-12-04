@@ -72,10 +72,13 @@ describe('super-admin Profile', () => {
     expect(updateProfile).not.toHaveBeenCalled()
   })
 
-  it('renders the security tab with the sign-out-all button', () => {
+  it('renders the security tab with the sign-out-all button and change-email form', () => {
     render(<MemoryRouter><Profile /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: /account settings/i }))
     expect(screen.getByRole('button', { name: /sign out all devices/i })).toBeInTheDocument()
+    expect(screen.getByText('Change email')).toBeInTheDocument()
+    expect(screen.getByLabelText(/new email/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /update email/i })).toBeInTheDocument()
   })
 
   it('renders the account tab with the ChangePassword component', () => {

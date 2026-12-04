@@ -293,9 +293,9 @@ describe('Profile fields and save', () => {
     expect(await screen.findByText('Account overview')).toBeInTheDocument()
     expect(screen.getByText('Privacy comes first').closest('aside')).toBeInTheDocument()
     expect(screen.getByText('juana@example.com')).toBeInTheDocument()
-    expect(screen.getByLabelText(/current password/i)).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/current password/i)[0]).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument()
-    expect(document.querySelectorAll('form')).toHaveLength(1)
+    expect(document.querySelectorAll('form')).toHaveLength(2)
 
     fireEvent.click(screen.getByRole('switch', { name: /community announcements/i }))
     fireEvent.click(screen.getByRole('button', { name: /save preferences/i }))
@@ -307,7 +307,7 @@ describe('Profile fields and save', () => {
     await openProfile('/job-seeker/profile#account-overview')
 
     expect(await screen.findByText('Account overview')).toBeInTheDocument()
-    expect(screen.getByLabelText(/current password/i)).toBeInTheDocument()
+    expect(screen.getAllByLabelText(/current password/i)[0]).toBeInTheDocument()
   })
 
   it('blocks the save and explains what is missing', async () => {

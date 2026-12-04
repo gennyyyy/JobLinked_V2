@@ -6,6 +6,16 @@ vi.mock('../../../shared/lib/api', () => ({ api: mockApi(), clearApiCache: vi.fn
 
 import { api } from '../../../shared/lib/api'
 import { updateAccreditation, updateDocumentStatus, createAccreditation } from '../documents'
+import { getUserStats } from '../admin'
+
+describe('getUserStats', () => {
+  it('reads the single aggregate endpoint behind the Users page tiles', async () => {
+    api.get.mockResolvedValue({ total: 3, seekers: 1, employers: 1, admins: 1, active: 3, suspended: 0 })
+    const stats = await getUserStats()
+    expect(stats.total).toBe(3)
+    expect(api.get).toHaveBeenCalledWith('admin/users/stats')
+  })
+})
 
 describe('updateAccreditation', () => {
   it('patches accreditation via api', async () => {

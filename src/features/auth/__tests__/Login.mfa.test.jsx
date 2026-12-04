@@ -15,10 +15,6 @@ vi.mock('../../../shared/lib/auth-client', async () => {
   const { authClientMock } = await import('../../../test/authClientMock')
   return { authClient: authClientMock }
 })
-vi.mock('../../../shared/lib/supabase', () => ({
-  supabase: { auth: { getUser: vi.fn(), updateUser: vi.fn() } },
-}))
-
 const captcha = vi.hoisted(() => ({ siteKey: '' }))
 vi.mock('../../../shared/lib/turnstile', () => ({
   get TURNSTILE_SITE_KEY() { return captcha.siteKey },

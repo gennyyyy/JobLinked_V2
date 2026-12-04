@@ -17,7 +17,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { X } from 'lucide-react'
-import { listUsers, updateUser, listRoles, assignRole, assignCustomRole, inviteUser, resetUserPassword, forceSignOut, listAuditLogs, listSeekerEducation, listSeekerExperience, listSeekerEmployment } from '@/shared/services/admin'
+import { listUsers, getUserStats, updateUser, listRoles, assignRole, assignCustomRole, inviteUser, resetUserPassword, forceSignOut, listAuditLogs, listSeekerEducation, listSeekerExperience, listSeekerEmployment } from '@/shared/services/admin'
 import useAuth from '@/shared/hooks/useAuth'
 import { hasPermission } from '@/shared/lib/permissions'
 import { PageSkeleton } from '@/shared/components/Skeletons'
@@ -148,7 +148,7 @@ function UserManagement() {
   const [actionError, setActionError] = useState('')
   const [filterRole, setFilterRole] = useState('all')
   const [statusFilter, setStatusFilter] = useState('')
-  const [allUsers, setAllUsers] = useState([])
+  const [stats, setStats] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [seekerFilter, setSeekerFilter] = useState(EMPTY_SEEKER)
@@ -242,27 +242,16 @@ function UserManagement() {
 
   // ADR-042 gates the calls, not just the UI: a roles-only admin never touches
   // the user directory, and the access history is read only with logs.view.
+  // BH-47: the stat tiles are one aggregate read, never an all-pages walk.
   useEffect(() => {
-    const loadAll = async () => {
-      const first = await listUsers({ pageSize: 500, page: 1 })
-      const all = [...(first?.data || [])]
-      const total = first?.total || all.length
-      const size = first?.pageSize || 500
-      const pages = Math.ceil(total / size)
-      for (let p = 2; p <= pages; p += 1) {
-        const res = await listUsers({ pageSize: size, page: p })
-        all.push(...(res?.data || []))
-      }
-      return all
-    }
     Promise.all([
       canUsers || canRoles ? listRoles().catch(() => []) : Promise.resolve([]),
       loadHistory(),
-      canUsers ? loadAll().catch(() => []) : Promise.resolve([]),
+      canUsers ? getUserStats().catch(() => null) : Promise.resolve(null),
     ])
-      .then(([roles, , everyone]) => {
+      .then(([roles, , counts]) => {
         setCustomRoles(roles || [])
-        setAllUsers(Array.isArray(everyone) ? everyone : (everyone?.data || []))
+        setStats(counts)
       })
       .finally(() => setLoading(false))
   }, [canUsers, canRoles, loadHistory])
@@ -350,6 +339,9 @@ function UserManagement() {
       if (accessStatus !== accessTarget.status) await updateUser(accessTarget.id, { status: accessStatus })
       await loadUsers(page)
       await loadHistory()
+      // The tiles are aggregates of the whole directory, so refresh them with
+      // the page after a confirmed access change.
+      await getUserStats().then(setStats).catch(() => {})
       setSuccess(`Access updated for ${titleCase(accessTarget.full_name) || accessTarget.email}.`)
       setAccessTarget(null)
       setTimeout(() => setSuccess(''), 4000)
@@ -429,13 +421,14 @@ function UserManagement() {
     ...customRoles.map((role) => ({ value: `custom:${role.id}`, label: role.name })),
   ]
 
-  const statsUsers = allUsers.length ? allUsers : users
-  const jobSeekerCount = statsUsers.filter((row) => row.role === 'job-seeker').length
-  const employerCount = statsUsers.filter((row) => row.role === 'employer').length
-  const adminCount = statsUsers.filter((row) => row.role === 'super-admin').length
-  const activeCount = statsUsers.filter((row) => row.status === 'active').length
-  const suspendedCount = statsUsers.filter((row) => row.status !== 'active').length
-  const totalUsers = allUsers.length || total
+  const tiles = [
+    ['Total system users', stats?.total ?? 0],
+    ['Job seekers', stats?.seekers ?? 0],
+    ['Employers', stats?.employers ?? 0],
+    ['PESO administrators', stats?.admins ?? 0],
+    ['Active accounts', stats?.active ?? 0],
+    ['Suspended accounts', stats?.suspended ?? 0],
+  ]
 
   // Tab metadata drives both the tab list and the outer Panel's title, so the
   // card heading always matches the active tab (same treatment as My Profile).
@@ -515,14 +508,7 @@ function UserManagement() {
           {canUsers && (
             <TabsContent value="users" className="space-y-6">
               <div className="surface grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-                {[
-                  ['Total system users', totalUsers],
-                  ['Job seekers', jobSeekerCount],
-                  ['Employers', employerCount],
-                  ['PESO administrators', adminCount],
-                  ['Active accounts', activeCount],
-                  ['Suspended accounts', suspendedCount],
-                ].map(([label, value]) => (
+                {tiles.map(([label, value]) => (
                   <div key={label}>
                     <CountUp value={value} className="text-xl font-semibold text-navy" />
                     <p className="mt-1 text-xs text-muted-foreground">{label}</p>

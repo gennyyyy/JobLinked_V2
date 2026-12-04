@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
+const STATS = { total: 60, seekers: 41, employers: 12, admins: 7, active: 52, suspended: 8 }
+
 vi.mock('../../../shared/services/admin', () => ({
   listUsers: vi.fn(),
+  getUserStats: vi.fn(),
   listAllAccreditations: vi.fn(),
   listRoles: vi.fn(),
   inviteUser: vi.fn(),
@@ -16,7 +19,7 @@ vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'admin-1', role: 'super-admin' } }),
 }))
 
-import { listUsers, listAllAccreditations, listRoles } from '../../../shared/services/admin'
+import { listUsers, getUserStats, listAllAccreditations, listRoles } from '../../../shared/services/admin'
 import UserManagement from '../UserManagement'
 
 // The server's C2 envelope: { data, total, page, pageSize }.
@@ -37,9 +40,28 @@ const envelope = (page) => ({
 describe('UserManagement pagination (C2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getUserStats.mockResolvedValue(STATS)
     listAllAccreditations.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 100 })
     listRoles.mockResolvedValue([])
     listUsers.mockImplementation(({ page: p = 1 }) => Promise.resolve(envelope(p)))
+  })
+
+  it('fills the stat tiles from one aggregate call, never by walking every user page', async () => {
+    render(<UserManagement />)
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+
+    await waitFor(() => expect(getUserStats).toHaveBeenCalledTimes(1))
+    // One page request for the table; no all-pages stat fan-out.
+    expect(listUsers).toHaveBeenCalledTimes(1)
+    expect(listUsers.mock.calls.every(([params = {}]) => params.pageSize !== 500)).toBe(true)
+
+    const tile = (label) => screen.getByText(label).closest('div')
+    expect(tile('Total system users')).toHaveTextContent('60')
+    expect(tile('Job seekers')).toHaveTextContent('41')
+    expect(tile('Employers')).toHaveTextContent('12')
+    expect(tile('PESO administrators')).toHaveTextContent('7')
+    expect(tile('Active accounts')).toHaveTextContent('52')
+    expect(tile('Suspended accounts')).toHaveTextContent('8')
   })
 
   it('renders the envelope data and pages forward through the total', async () => {
@@ -69,6 +91,8 @@ describe('UserManagement pagination (C2)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /i confirm this role or permission change/i }))
     fireEvent.click(screen.getByRole('button', { name: /confirm access change/i }))
     await waitFor(() => expect(listUsers).toHaveBeenCalledWith({ page: 1 }))
+    // A confirmed access change refreshes the aggregate tiles too.
+    await waitFor(() => expect(getUserStats).toHaveBeenCalledTimes(2))
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
 

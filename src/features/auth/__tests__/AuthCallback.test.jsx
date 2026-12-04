@@ -13,10 +13,6 @@ vi.mock('../../../shared/lib/auth-client', async () => {
   const { authClientMock } = await import('../../../test/authClientMock')
   return { authClient: authClientMock }
 })
-vi.mock('../../../shared/lib/supabase', () => ({
-  supabase: { auth: { getUser: vi.fn(), updateUser: vi.fn() } },
-}))
-
 const refreshUser = vi.fn()
 vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ refreshUser }),

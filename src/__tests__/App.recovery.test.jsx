@@ -7,10 +7,6 @@ let auth
 
 vi.mock('../shared/hooks/useAuth', () => ({ default: () => auth }))
 
-vi.mock('../shared/lib/supabase', () => ({
-  supabase: { auth: { updateUser: vi.fn() } },
-}))
-
 // The HTTP layer now opens the Better Auth client; the app shell is not under
 // test here, so keep it on the shared session seam.
 vi.mock('../shared/lib/auth-client', async () => {
