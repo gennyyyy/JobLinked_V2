@@ -15,14 +15,13 @@ export async function revokeAllSessions() {
   clearApiCache()
 }
 
-// GET returns the contract envelope; the browser owns the file, so no server
-// Content-Disposition is needed here.
+// The server sets the attachment type + filename; the browser only needs the blob.
 export async function exportAccount() {
-  const data = await api.get('account/export')
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  const blob = await api.blob('account/export?format=pdf')
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'joblinked-export.json'
+  link.download = 'joblinked-export.pdf'
   document.body.appendChild(link)
   link.click()
   link.remove()

@@ -43,8 +43,9 @@ describe('revokeAllSessions', () => {
 })
 
 describe('exportAccount', () => {
-  it('downloads the JSON envelope as joblinked-export.json', async () => {
-    api.get.mockResolvedValueOnce({ role: 'job-seeker', profile: { first_name: 'Ana' } })
+  it('downloads the PDF blob as joblinked-export.pdf', async () => {
+    const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' })
+    api.blob.mockResolvedValueOnce(pdfBlob)
     const clicked = []
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
       clicked.push(this)
@@ -52,17 +53,11 @@ describe('exportAccount', () => {
 
     await exportAccount()
 
-    expect(api.get).toHaveBeenCalledWith('account/export')
-    const blob = URL.createObjectURL.mock.calls[0][0]
-    expect(blob.type).toBe('application/json')
-    const text = await new Promise((resolve) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(reader.result)
-      reader.readAsText(blob)
-    })
-    expect(JSON.parse(text)).toEqual({ role: 'job-seeker', profile: { first_name: 'Ana' } })
+    expect(api.blob).toHaveBeenCalledWith('account/export?format=pdf')
+    expect(URL.createObjectURL.mock.calls[0][0]).toBe(pdfBlob)
+    // The anchor is removed right after click(); the spy is what still sees it.
     expect(clicked).toHaveLength(1)
-    expect(clicked[0].download).toBe('joblinked-export.json')
+    expect(clicked[0].download).toBe('joblinked-export.pdf')
     expect(clicked[0].href).toBe('blob:joblinked-export')
     expect(document.body.contains(clicked[0])).toBe(false)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:joblinked-export')
