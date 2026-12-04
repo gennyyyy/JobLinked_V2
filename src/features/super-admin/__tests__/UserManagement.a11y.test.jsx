@@ -9,7 +9,7 @@ vi.mock('../../../shared/services/admin', () => ({
   updateUser: vi.fn(),
   assignRole: vi.fn(),
   assignCustomRole: vi.fn(),
-  listAuditLogs: vi.fn().mockResolvedValue([]),
+  listAuditLogs: vi.fn().mockResolvedValue({ data: [] }),
 }))
 
 vi.mock('../../../shared/hooks/useAuth', () => ({

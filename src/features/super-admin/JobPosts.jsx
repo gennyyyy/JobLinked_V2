@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Flag, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -141,33 +141,49 @@ function VacancyReview({ job, onClose, onDecided, detailFailed }) {
 
 export default function JobPosts() {
   const [jobs, setJobs] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
   const [reviewing, setReviewing] = useState(null)
   // Keyed by job id so a late failure for a job the admin already closed (or
   // replaced) can never post its notice into a different dialog.
   const [detailFailure, setDetailFailure] = useState(null)
+  const loadReqRef = useRef(0)
+  const committedSearchRef = useRef('')
 
+  // BH-18: one request per typing pause; a new search always starts at page 1.
   useEffect(() => {
-    listAllJobs({ pageSize: 500 })
-      .then((result) => setJobs(result.data || []))
-      .catch((err) => setError(err.message || 'Failed to load job postings'))
-      .finally(() => setLoading(false))
-  }, [])
+    const timer = setTimeout(() => {
+      const next = query.trim()
+      if (next === committedSearchRef.current) return
+      committedSearchRef.current = next
+      setSearch(next)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
-  const records = useMemo(() => {
-    const text = query.toLowerCase()
-    return jobs
-      .filter((job) => !statusFilter || job.status === statusFilter.toLowerCase())
-      .filter((job) => `${job.title || ''} ${job.employers?.company_name || ''}`.toLowerCase().includes(text))
-  }, [jobs, query, statusFilter])
-
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  // Search, status, and paging are server-side; the status enum is lowercase
+  // on the wire, the select shows title-cased labels.
+  useEffect(() => {
+    const req = ++loadReqRef.current
+    listAllJobs({ page, pageSize: PAGE_SIZE, status: statusFilter ? statusFilter.toLowerCase() : null, search })
+      .then((result) => {
+        if (req !== loadReqRef.current) return
+        setJobs(result?.data || [])
+        setTotal(result?.total || 0)
+        setError('')
+      })
+      .catch((err) => {
+        if (req !== loadReqRef.current) return
+        setError(err.message || 'Failed to load job postings')
+      })
+      .finally(() => { if (req === loadReqRef.current) setLoading(false) })
+  }, [page, statusFilter, search])
 
   function handleDecided(id, status, remarks) {
     setJobs((prev) => prev.map((job) => (job.id === id ? { ...job, status, remarks } : job)))
@@ -202,7 +218,7 @@ export default function JobPosts() {
         description="Moderation changes are recorded in the audit log."
       >
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end">
-          <SearchInput value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search vacancy or employer…" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Search vacancy or employer…" />
           <div className="sm:w-48">
             <SelectField
               id="vacancy-status"
@@ -215,7 +231,7 @@ export default function JobPosts() {
           </div>
         </div>
 
-        {records.length ? (
+        {jobs.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -227,7 +243,7 @@ export default function JobPosts() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((job) => (
+              {jobs.map((job) => (
                 <TableRow key={job.id}>
                   <TableCell>
                     <p className="font-medium text-navy">{titleCase(job.title)}</p>
@@ -254,7 +270,7 @@ export default function JobPosts() {
         ) : (
           <EmptyState title="No vacancies match these filters." description="Clear the filters to see all vacancies." />
         )}
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={records.length} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
 
       <Dialog open={!!reviewing} onOpenChange={(open) => { if (!open) setReviewing(null) }}>

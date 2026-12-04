@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
@@ -22,9 +22,11 @@ const formatStamp = (value) => (value
 
 export default function Logs() {
   const [logs, setLogs] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [actors, setActors] = useState([])
   const [userId, setUserId] = useState('')
@@ -33,6 +35,7 @@ export default function Logs() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const loadReqRef = useRef(0)
+  const committedSearchRef = useRef('')
 
   // Actor options are only a convenience: if this read fails the table still
   // works and the dropdown keeps just "All actors".
@@ -48,14 +51,28 @@ export default function Logs() {
     return () => clearTimeout(t)
   }, [action])
 
-  // Filters are server-side; the search box below still narrows loaded rows.
-  // A ref guards sequencing so an older fetch cannot overwrite newer rows.
+  // BH-18: the free-text search is server-side too; a new search starts at
+  // page 1. The committed ref keeps the mount timer a no-op.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = query.trim()
+      if (next === committedSearchRef.current) return
+      committedSearchRef.current = next
+      setSearch(next)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [query])
+
+  // Filters and paging are server-side; the pager shows the server total. A ref
+  // guards sequencing so an older fetch cannot overwrite newer rows.
   useEffect(() => {
     const req = ++loadReqRef.current
-    listAuditLogs({ userId, action: debouncedAction, from, to })
-      .then((rows) => {
+    listAuditLogs({ page, pageSize: PAGE_SIZE, userId, action: debouncedAction, from, to, search })
+      .then((result) => {
         if (req !== loadReqRef.current) return
-        setLogs(rows || [])
+        setLogs(result?.data || [])
+        setTotal(result?.total || 0)
         setError('')
       })
       .catch((err) => {
@@ -65,18 +82,7 @@ export default function Logs() {
       .finally(() => {
         if (req === loadReqRef.current) setLoading(false)
       })
-  }, [userId, debouncedAction, from, to])
-
-  const records = useMemo(() => {
-    const text = query.toLowerCase()
-    return logs
-      .filter((log) => `${log.actor_name || ''} ${log.actor_email || ''} ${log.action || ''} ${log.entity || ''} ${log.entity_id || ''}`.toLowerCase().includes(text))
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-  }, [logs, query])
-
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  }, [page, userId, debouncedAction, from, to, search])
 
   const actorOptions = actors.map((actor) => ({
     value: actor.id,
@@ -86,7 +92,7 @@ export default function Logs() {
   function exportLog() {
     const rows = [
       ['DEMO timestamp', 'Actor', 'Action', 'Record'],
-      ...records.map((log) => [log.created_at, log.actor_name || log.actor_email || '', log.action || '', [log.entity, log.entity_id].filter(Boolean).join(' / ')]),
+      ...logs.map((log) => [log.created_at, log.actor_name || log.actor_email || '', log.action || '', [log.entity, log.entity_id].filter(Boolean).join(' / ')]),
     ]
     const csv = toCSV(rows)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
@@ -106,7 +112,7 @@ export default function Logs() {
         title="Transparency is part of the work."
         description="Review approvals, posting changes, application updates, and system configuration activity."
         action={(
-          <Button variant="outline" disabled={!records.length} onClick={exportLog}>
+          <Button variant="outline" disabled={!logs.length} onClick={exportLog}>
             <Download data-icon="inline-start" />
             Export log
           </Button>
@@ -117,7 +123,7 @@ export default function Logs() {
         description="Read-only in the interface. This log is not a tamper-proof production audit system."
       >
         <div className="mb-5 max-w-xl">
-          <SearchInput value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search actor, action, or record…" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Search actor, action, or record…" />
         </div>
         <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <SelectField
@@ -150,7 +156,7 @@ export default function Logs() {
             onChange={(event) => { setTo(event.target.value); setPage(1) }}
           />
         </div>
-        {records.length ? (
+        {logs.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -161,7 +167,7 @@ export default function Logs() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((log) => (
+              {logs.map((log) => (
                 <TableRow key={log.id}>
                   <TableCell className="whitespace-nowrap">
                     <time dateTime={log.created_at}>{formatStamp(log.created_at)}</time>
@@ -186,7 +192,7 @@ export default function Logs() {
         ) : (
           <EmptyState title="No activity matches these filters." description="Clear the search and filters to see all activity." />
         )}
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={records.length} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
     </>
   )

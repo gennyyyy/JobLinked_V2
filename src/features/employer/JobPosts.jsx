@@ -1,6 +1,6 @@
 import { Button } from "../../components/ui/button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Plus,
@@ -29,6 +29,10 @@ import JobPostFormDialog from "./JobPostFormDialog";
 import JobPostDetailDialog from "./JobPostDetailDialog";
 import { titleCase } from "../../shared/utils/titleCase";
 
+// BH-40: one server page per screen. The pager drives `page`; the server total
+// comes from the envelope.
+const PAGE_SIZE = 50;
+
 export default function JobPosts() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
@@ -37,7 +41,6 @@ export default function JobPosts() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(0);
   const [total, setTotal] = useState(0);
   // null = Total (no status filter). Counts come from the API's company-wide
   // `counts` object so the tiles stay stable while paging/filtering.
@@ -69,7 +72,32 @@ export default function JobPosts() {
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortBy] = useState("newest");
+  const [search, setSearch] = useState("");
+  const loadReqRef = useRef(0);
+  const committedSearchRef = useRef("");
+
+  // BH-41: one request per typing pause; a new search starts at page 1.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = searchTerm.trim();
+      if (next === committedSearchRef.current) return;
+      committedSearchRef.current = next;
+      setSearch(next);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  // BH-40: paging, status, and search are server-side; a ref guards sequencing
+  // so an older page cannot overwrite a newer one.
+  const fetchPage = useCallback(async (companyId) => {
+    const req = ++loadReqRef.current;
+    const res = await listEmployerJobs(companyId, { page, pageSize: PAGE_SIZE, status: statusFilter, search, fields: "card" });
+    if (req !== loadReqRef.current) return null;
+    setJobs(res.data);
+    setTotal(res.total);
+    return res;
+  }, [page, statusFilter, search]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -91,10 +119,7 @@ export default function JobPosts() {
         // The { data, total, page, pageSize } envelope (M1) — one screen at a
         // time, paged with the footer below. ADR-065: card rows, so the list
         // stops shipping full-text columns only the dialogs read.
-        const res = await listEmployerJobs(companyData.id, { page: 1, pageSize: 500, status: statusFilter, fields: "card" });
-        setJobs(res.data);
-        setTotal(res.total);
-        setPageSize(res.pageSize);
+        await fetchPage(companyData.id);
       } else {
         setAccreditationStatus("none");
         setJobs([]);
@@ -105,7 +130,7 @@ export default function JobPosts() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [fetchPage]);
 
   useEffect(() => {
     if (!user) return;
@@ -123,10 +148,7 @@ export default function JobPosts() {
   async function refreshJobs() {
     if (!company) return;
     try {
-      const res = await listEmployerJobs(company.id, { page: 1, pageSize: 500, status: statusFilter, fields: "card" });
-      setJobs(res.data);
-      setTotal(res.total);
-      setPageSize(res.pageSize);
+      await fetchPage(company.id);
     } catch (err) {
       setActionError(err.message || "Failed to refresh jobs");
     }
@@ -329,49 +351,13 @@ export default function JobPosts() {
     try {
       await deleteJob(job.id);
       setJobs((prev) => prev.filter((j) => j.id !== job.id));
+      setTotal((prev) => Math.max(0, prev - 1));
       setViewingJob((prev) => (prev && prev.id === job.id ? null : prev));
       setActionSuccess(`"${job.title}" was deleted.`);
     } catch (err) {
       setActionError(err.message || "Failed to delete job post");
     }
   }
-
-  // Filtered & Sorted jobs
-  const filteredJobs = useMemo(() => {
-    return jobs
-      .filter((j) => {
-        if (searchTerm.trim()) {
-          const q = searchTerm.toLowerCase();
-          const matchTitle = j.title?.toLowerCase().includes(q);
-          const matchOffice = j.office?.toLowerCase().includes(q);
-          const matchLocation = j.location?.toLowerCase().includes(q);
-          // Card rows carry no description (ADR-065); full-text search over the
-          // list would need a server-side search param on the employer route.
-          return matchTitle || matchOffice || matchLocation;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === "newest") {
-          return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-        }
-        if (sortBy === "oldest") {
-          return new Date(a.created_at || 0) - new Date(b.created_at || 0);
-        }
-        if (sortBy === "title") {
-          return (a.title || "").localeCompare(b.title || "");
-        }
-        if (sortBy === "applicants") {
-          return (b.applicant_count || 0) - (a.applicant_count || 0);
-        }
-        if (sortBy === "deadline") {
-          if (!a.deadline) return 1;
-          if (!b.deadline) return -1;
-          return new Date(a.deadline) - new Date(b.deadline);
-        }
-        return 0;
-      });
-  }, [jobs, searchTerm, sortBy]);
 
   if (loading) return <PageSkeleton stats={0} panels={2} />;
 
@@ -426,7 +412,7 @@ export default function JobPosts() {
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end">
           <SearchInput
             value={searchTerm}
-            onChange={(value) => { setSearchTerm(value); setPage(1) }}
+            onChange={setSearchTerm}
             label="Search job postings"
             placeholder="Search your job postings…"
           />
@@ -441,7 +427,7 @@ export default function JobPosts() {
             />
           </div>
         </div>
-        {filteredJobs.length ? (
+        {jobs.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -453,7 +439,7 @@ export default function JobPosts() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredJobs.map((post) => (
+              {jobs.map((post) => (
                 <TableRow key={post.id}>
                   <TableCell>
                     <button type="button" onClick={() => handleOpenView(post)} className="text-left font-medium text-navy hover:text-primary">
@@ -519,7 +505,7 @@ export default function JobPosts() {
             action={<Button type="button" onClick={handleOpenCreate} disabled={!company}>Create a vacancy</Button>}
           />
         )}
-        <Pager page={page} pageSize={pageSize} total={total} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
 
       {/* ========================================================================= */}

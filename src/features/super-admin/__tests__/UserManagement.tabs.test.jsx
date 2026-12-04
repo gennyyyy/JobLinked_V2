@@ -44,7 +44,7 @@ beforeEach(() => {
   listUsers.mockResolvedValue({ data: [USER], total: 1, page: 1, pageSize: 25 })
   listRoles.mockResolvedValue(ROLES)
   listPermissions.mockResolvedValue(PERMISSIONS)
-  listAuditLogs.mockResolvedValue([])
+  listAuditLogs.mockResolvedValue({ data: [] })
   createRole.mockResolvedValue({})
 })
 

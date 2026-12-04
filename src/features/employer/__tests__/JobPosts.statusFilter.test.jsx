@@ -41,12 +41,12 @@ describe('JobPosts status filter', () => {
     )
 
     await screen.findByRole('button', { name: 'Welder' })
-    expect(listEmployerJobs).toHaveBeenLastCalledWith('emp-1', { page: 1, pageSize: 500, status: null, fields: 'card' })
+    expect(listEmployerJobs).toHaveBeenLastCalledWith('emp-1', { page: 1, pageSize: 50, status: null, search: '', fields: 'card' })
 
     fireEvent.change(screen.getByLabelText(/posting status/i), { target: { value: 'draft' } })
 
     await waitFor(() =>
-      expect(listEmployerJobs).toHaveBeenLastCalledWith('emp-1', { page: 1, pageSize: 500, status: 'draft', fields: 'card' }),
+      expect(listEmployerJobs).toHaveBeenLastCalledWith('emp-1', { page: 1, pageSize: 50, status: 'draft', search: '', fields: 'card' }),
     )
     expect(listEmployerJobs).toHaveBeenCalledWith('emp-1', expect.objectContaining({ fields: 'card' }))
   })

@@ -56,9 +56,10 @@ const tagLog = ({ id = 12, details = {}, ...rest } = {}) => ({
   ...rest,
 })
 
-const mockLogs = (roleLogs = [], tagLogs = []) => listAuditLogs.mockImplementation(({ action }) => Promise.resolve(
-  action === 'user.role.change' ? roleLogs : tagLogs,
-))
+const mockLogs = (roleLogs = [], tagLogs = []) => listAuditLogs.mockImplementation(({ action }) => {
+  const data = action === 'user.role.change' ? roleLogs : tagLogs
+  return Promise.resolve({ data, total: data.length })
+})
 
 async function renderHistory() {
   render(<UserManagement />)
@@ -90,8 +91,8 @@ describe('UserManagement access history', () => {
     expect(within(row).getByText('HR Officer')).toBeInTheDocument()
     // Administrator comes from the role log when the pair has both.
     expect(within(row).getByText('Admin One')).toBeInTheDocument()
-    expect(listAuditLogs).toHaveBeenCalledWith({ action: 'user.role.change', limit: 50 })
-    expect(listAuditLogs).toHaveBeenCalledWith({ action: 'user.custom-role.assign', limit: 50 })
+    expect(listAuditLogs).toHaveBeenCalledWith({ action: 'user.role.change', pageSize: 50 })
+    expect(listAuditLogs).toHaveBeenCalledWith({ action: 'user.custom-role.assign', pageSize: 50 })
   })
 
   it('pairs a legacy role + custom row written within 10 seconds into one row', async () => {

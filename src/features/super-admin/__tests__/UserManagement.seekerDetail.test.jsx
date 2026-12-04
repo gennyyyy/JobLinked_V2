@@ -57,7 +57,7 @@ async function openRowDetails(name) {
 beforeEach(() => {
   vi.clearAllMocks()
   listRoles.mockResolvedValue([])
-  listAuditLogs.mockResolvedValue([])
+  listAuditLogs.mockResolvedValue({ data: [] })
   listSeekerEducation.mockResolvedValue([])
   listSeekerExperience.mockResolvedValue([])
   listSeekerEmployment.mockResolvedValue([])

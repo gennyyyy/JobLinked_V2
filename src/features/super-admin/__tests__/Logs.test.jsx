@@ -22,7 +22,7 @@ const manyLogs = () => Array.from({ length: 9 }, (_, index) => ({
 describe('Audit log viewer', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listAuditLogs.mockResolvedValue(LOGS)
+    listAuditLogs.mockResolvedValue({ data: LOGS, total: LOGS.length, page: 1, pageSize: 8 })
     listUsers.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 500 })
   })
 
@@ -31,29 +31,29 @@ describe('Audit log viewer', () => {
     listAuditLogs.mockReturnValue(new Promise((res) => { resolveLogs = res }))
     render(<Logs />)
     expect(screen.getByRole('status')).toHaveTextContent(/loading page/i)
-    act(() => resolveLogs([]))
+    act(() => resolveLogs({ data: [], total: 0 }))
   })
 
-  it('renders the newest activity first and counts the records', async () => {
+  it('renders the rows in server order and shows the server total', async () => {
     render(<Logs />)
     const table = await screen.findByRole('table')
     const rows = within(table).getAllByRole('row').slice(1).map((row) => row.textContent)
-    expect(rows[0]).toContain('job.create')
-    expect(rows[1]).toContain('auth.login')
+    // Server sorts newest-first; the page must not re-sort or narrow.
+    expect(rows[0]).toContain('auth.login')
+    expect(rows[1]).toContain('job.create')
     expect(screen.getByText('1–2 of 2 records')).toBeInTheDocument()
   })
 
-  it('filters by actor, action, or record', async () => {
+  it('sends the search box to the server after the debounce', async () => {
     render(<Logs />)
     await screen.findByRole('table')
 
     fireEvent.change(screen.getByPlaceholderText(/search actor, action, or record/i), { target: { value: 'jane' } })
-    expect(within(screen.getByRole('table')).queryByText('job.create')).toBeNull()
-    expect(within(screen.getByRole('table')).getByText('auth.login')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByPlaceholderText(/search actor, action, or record/i), { target: { value: 'job_vacancies' } })
-    expect(within(screen.getByRole('table')).getByText('job.create')).toBeInTheDocument()
-    expect(within(screen.getByRole('table')).queryByText('auth.login')).toBeNull()
+    await waitFor(
+      () => expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'jane' })),
+      { timeout: 1500 },
+    )
   })
 
   it('exports the filtered log as CSV', async () => {
@@ -132,19 +132,19 @@ describe('Audit log viewer', () => {
   })
 
   it('resets the pager to page 1 when a filter changes', async () => {
-    listAuditLogs.mockResolvedValue(manyLogs())
+    listAuditLogs.mockResolvedValue({ data: manyLogs(), total: 9, page: 1, pageSize: 8 })
     listUsers.mockResolvedValue({ data: [{ id: 'u1', full_name: 'Jane' }], total: 1, page: 1, pageSize: 500 })
     render(<Logs />)
     await screen.findByRole('table')
     expect(screen.getByText('1–8 of 9 records')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
-    expect(screen.getByText('9–9 of 9 records')).toBeInTheDocument()
+    await waitFor(() => expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
 
     await screen.findByRole('option', { name: 'Jane' })
     fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'u1' } })
 
-    await waitFor(() => expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'u1' })))
+    await waitFor(() => expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ userId: 'u1', page: 1 })))
     expect(screen.getByText('1–8 of 9 records')).toBeInTheDocument()
   })
 })

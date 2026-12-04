@@ -42,11 +42,11 @@ const statValue = (label) => {
   return card.querySelector('p').textContent
 }
 
-async function renderDashboard(stats = STATS, accs = ACCS) {
+async function renderDashboard(stats = STATS, accs = ACCS, audit = { data: [] }) {
   getStats.mockResolvedValue(stats)
   listAllAccreditations.mockResolvedValue(accs)
   listAllApplications.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 500 })
-  listAuditLogs.mockResolvedValue([])
+  listAuditLogs.mockResolvedValue(audit)
   render(<MemoryRouter><Dashboard /></MemoryRouter>)
   return waitFor(() => expect(screen.getByText('Registered job seekers')).toBeInTheDocument())
 }
@@ -78,9 +78,21 @@ describe('Super-admin Dashboard', () => {
     getStats.mockRejectedValue(new Error('boom'))
     listAllAccreditations.mockResolvedValue(ACCS)
     listAllApplications.mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 500 })
-    listAuditLogs.mockResolvedValue([])
+    listAuditLogs.mockResolvedValue({ data: [] })
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
     expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('reads recent activity from the audit-log envelope', async () => {
+    await renderDashboard(STATS, ACCS, {
+      data: [{ id: 'l1', action: 'job.update', created_at: '2026-02-02T00:00:00.000Z' }],
+      total: 1,
+      page: 1,
+      pageSize: 5,
+    })
+
+    expect(listAuditLogs).toHaveBeenCalledWith({ pageSize: 5 })
+    expect(screen.getByText('job.update')).toBeInTheDocument()
   })
 
   it('omits the Placements card when placedApplicants is missing', async () => {

@@ -39,7 +39,7 @@ async function openActions() {
 beforeEach(() => {
   vi.clearAllMocks()
   listRoles.mockResolvedValue([])
-  listAuditLogs.mockResolvedValue([])
+  listAuditLogs.mockResolvedValue({ data: [] })
   resetUserPassword.mockResolvedValue({ sent: true })
   forceSignOut.mockResolvedValue({ signedOut: true })
 })

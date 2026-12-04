@@ -18,8 +18,12 @@ export async function listCompanies({ status = null, page = 1, pageSize = 25 } =
   return api.get('admin/companies', { status, page, pageSize });
 }
 
-export async function listAuditLogs({ limit = 500, userId = '', action = '', from = '', to = '' } = {}) {
-  return api.get('admin/audit-logs', { limit, userId, action, from, to });
+// BH-18: the audit log is a server-paged envelope ({ data, total, page,
+// pageSize }); callers read `.data` and pass page/pageSize.
+export async function listAuditLogs({
+  page = 1, pageSize = 500, userId = '', action = '', from = '', to = '', search = '',
+} = {}) {
+  return api.get('admin/audit-logs', { page, pageSize, userId, action, from, to, search });
 }
 
 export async function listReferenceData(category) {
@@ -34,8 +38,11 @@ export async function removeReferenceData(id) {
   return api.del(`admin/reference/${id}`);
 }
 
-export async function listAllApplications({ status = null, search = '', page = 1, pageSize = 25 } = {}) {
-  return api.get('admin/applications', { status, search, page, pageSize });
+// BH-18: server-side search over candidate/job/company + barangay filter.
+export async function listAllApplications({
+  status = null, search = '', barangay = '', page = 1, pageSize = 25,
+} = {}) {
+  return api.get('admin/applications', { status, search, barangay, page, pageSize });
 }
 
 // BH-17: employment oversight pages in SQL and its tiles are global
@@ -50,15 +57,21 @@ export async function getEmployeeStats() {
   return api.get('admin/employees/stats');
 }
 
-export async function listAllJobs({ companyId = null, status = null, page = 1, pageSize = 25 } = {}) {
-  return api.get('admin/jobs', { status, company_id: companyId, page, pageSize });
+// BH-40/BH-41: the admin ledger searches title/company on the server.
+export async function listAllJobs({
+  companyId = null, status = null, page = 1, pageSize = 25, search = '',
+} = {}) {
+  return api.get('admin/jobs', { status, company_id: companyId, page, pageSize, search });
 }
 
 // Default pageSize 100: the newest-first accreditation list doubles as the
 // per-company "latest accreditation" lookup (badges, revoke/reinstate), so it
-// needs a fuller page than the row-per-record tables.
-export async function listAllAccreditations({ page = 1, pageSize = 100 } = {}) {
-  return api.get('admin/accreditations', { page, pageSize });
+// needs a fuller page than the row-per-record tables. BH-18: status + company
+// search run server-side; pending-first order is part of the route contract.
+export async function listAllAccreditations({
+  page = 1, pageSize = 100, status = null, search = '',
+} = {}) {
+  return api.get('admin/accreditations', { page, pageSize, status, search });
 }
 
 // Admin job edit (PATCH admin/jobs/:id) + publish/unpublish toggles.

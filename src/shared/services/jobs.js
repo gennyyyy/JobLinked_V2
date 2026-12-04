@@ -21,8 +21,10 @@ export async function getEmployer(id) {
   return api.get(`employers/${id}`);
 }
 
-export async function listEmployerJobs(companyId, { status = null, page = 1, pageSize = 25, fields = '' } = {}) {
-  return api.get(`employers/${companyId}/jobs`, { status, page, pageSize, fields });
+// BH-41: owner/admin search runs server-side over title/description/
+// requirements/office/location.
+export async function listEmployerJobs(companyId, { status = null, page = 1, pageSize = 25, fields = '', search = '' } = {}) {
+  return api.get(`employers/${companyId}/jobs`, { status, page, pageSize, fields, search });
 }
 
 // company_id is taken from the session token server-side, never the body.

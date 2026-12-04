@@ -2,7 +2,7 @@
 // fetches the full text from GET /jobs/:id when it opens and falls back to the
 // list row without blocking review.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import JobPosts from '../JobPosts'
 import { listAllJobs } from '../../../shared/services/admin'
 import { getJob } from '../../../shared/services/jobs'
@@ -43,7 +43,7 @@ const FULL_ROW = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listAllJobs.mockResolvedValue({ data: [CARD_ROW], total: 1, page: 1, pageSize: 500 })
+  listAllJobs.mockResolvedValue({ data: [CARD_ROW], total: 1, page: 1, pageSize: 8 })
   getJob.mockResolvedValue(FULL_ROW)
 })
 
@@ -74,5 +74,34 @@ describe('JobPosts review dialog', () => {
     expect(screen.queryByText('Maintain the municipal records system.')).toBeNull()
     expect(screen.getByText(/couldn't load the full posting/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /flag posting/i })).toBeInTheDocument()
+  })
+})
+
+describe('JobPosts server paging and search', () => {
+  it('requests the clicked server page and shows the server total', async () => {
+    listAllJobs.mockResolvedValue({ data: [CARD_ROW], total: 17, page: 1, pageSize: 8 })
+    render(<JobPosts />)
+
+    expect(await screen.findByText('1–8 of 17 records')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    await waitFor(() => expect(listAllJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, pageSize: 8 })))
+  })
+
+  it('sends the lowercase status and the debounced search to the server', async () => {
+    render(<JobPosts />)
+    await screen.findByRole('table')
+    expect(listAllJobs).toHaveBeenCalledWith({ page: 1, pageSize: 8, status: null, search: '' })
+
+    fireEvent.change(screen.getByLabelText(/vacancy status/i), { target: { value: 'Pending' } })
+    await waitFor(() =>
+      expect(listAllJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, status: 'pending' }))
+    )
+
+    fireEvent.change(screen.getByPlaceholderText(/search vacancy or employer/i), { target: { value: 'acme' } })
+    await waitFor(
+      () => expect(listAllJobs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'acme' })),
+      { timeout: 1500 }
+    )
   })
 })

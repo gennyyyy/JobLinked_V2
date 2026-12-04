@@ -19,12 +19,12 @@ export default function Dashboard() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    Promise.all([getStats(), listAllAccreditations(), listAllApplications({ pageSize: 500 }), listAuditLogs({ limit: 5 })])
+    Promise.all([getStats(), listAllAccreditations(), listAllApplications({ pageSize: 500 }), listAuditLogs({ pageSize: 5 })])
       .then(([statsData, accs, applicationRows, audit]) => {
         setStats(statsData)
         setAccreditations((accs.data || []).filter((item) => item.status === 'pending').slice(0, 5))
         setApplications(applicationRows.data || [])
-        setLogs(Array.isArray(audit) ? audit.slice(0, 5) : (audit?.data || []).slice(0, 5))
+        setLogs(audit?.data || [])
       })
       .catch((err) => setError(err.message || 'Failed to load dashboard'))
       .finally(() => setLoading(false))

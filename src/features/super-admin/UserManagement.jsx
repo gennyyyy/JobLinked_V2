@@ -226,14 +226,15 @@ function UserManagement() {
 
   // Both access-change actions feed the one history table; each is capped at
   // 50 and the render view merges them. Kept as its own callback so a confirmed
-  // change can refresh the table without a page reload.
+  // change can refresh the table without a page reload. The audit log is an
+  // envelope, so each call reads `.data` (BH-18).
   const loadHistory = useCallback(() => {
     if (!(canRoles && canHistory)) return Promise.resolve([])
     return Promise.all([
-      listAuditLogs({ action: 'user.role.change', limit: 50 }).catch(() => []),
-      listAuditLogs({ action: 'user.custom-role.assign', limit: 50 }).catch(() => []),
+      listAuditLogs({ action: 'user.role.change', pageSize: 50 }).catch(() => ({ data: [] })),
+      listAuditLogs({ action: 'user.custom-role.assign', pageSize: 50 }).catch(() => ({ data: [] })),
     ]).then(([roleLogs, tagLogs]) => {
-      const merged = [...(roleLogs || []), ...(tagLogs || [])]
+      const merged = [...(roleLogs?.data || []), ...(tagLogs?.data || [])]
       setHistory(merged)
       return merged
     })

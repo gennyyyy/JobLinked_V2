@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -290,34 +290,46 @@ function ReviewModal({ accreditation, onClose, onDecided }) {
 
 export default function Accreditation() {
   const [accs, setAccs] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [viewing, setViewing] = useState(null)
+  const loadReqRef = useRef(0)
+  const committedSearchRef = useRef('')
 
+  // BH-18: one request per typing pause; a new search always starts at page 1.
   useEffect(() => {
-    listAllAccreditations({ pageSize: 500 })
-      .then((result) => setAccs(result.data || []))
-      .catch((err) => setError(err.message || 'Failed to load accreditations'))
-      .finally(() => setLoading(false))
-  }, [])
+    const timer = setTimeout(() => {
+      const next = query.trim()
+      if (next === committedSearchRef.current) return
+      committedSearchRef.current = next
+      setSearch(next)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
-  const records = useMemo(() => {
-    const text = query.toLowerCase()
-    return accs
-      .filter((item) => statusFilter === 'all' || item.status === statusFilter)
-      .filter((item) => {
-        const haystack = `${item.employers?.company_name || ''} ${item.employers?.barangay_district || ''} ${item.employers?.industry || ''}`.toLowerCase()
-        return haystack.includes(text)
+  // Filters, paging, and the pending-first order are server-side (BH-18); the
+  // pager renders the server total. A ref guards fetch sequencing.
+  useEffect(() => {
+    const req = ++loadReqRef.current
+    listAllAccreditations({ page, pageSize: PAGE_SIZE, status: statusFilter === 'all' ? null : statusFilter, search })
+      .then((result) => {
+        if (req !== loadReqRef.current) return
+        setAccs(result?.data || [])
+        setTotal(result?.total || 0)
+        setError('')
       })
-      .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending') || String(b.submitted_at).localeCompare(String(a.submitted_at)))
-  }, [accs, query, statusFilter])
-
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+      .catch((err) => {
+        if (req !== loadReqRef.current) return
+        setError(err.message || 'Failed to load accreditations')
+      })
+      .finally(() => { if (req === loadReqRef.current) setLoading(false) })
+  }, [page, statusFilter, search])
 
   function handleDecided(id, status, remarks) {
     setAccs((prev) => prev.map((item) => (item.id === id ? { ...item, status, remarks } : item)))
@@ -342,7 +354,7 @@ export default function Accreditation() {
             <Input
               id="accreditation-search"
               value={query}
-              onChange={(event) => { setQuery(event.target.value); setPage(1) }}
+              onChange={(event) => setQuery(event.target.value)}
               placeholder="Search local employers…"
             />
           </div>
@@ -357,7 +369,7 @@ export default function Accreditation() {
           </div>
         </div>
 
-        {records.length === 0 ? (
+        {accs.length === 0 ? (
           <EmptyState title="No employers match these filters." description="Clear the filters to see all employers." />
         ) : (
           <Table>
@@ -371,7 +383,7 @@ export default function Accreditation() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((item) => (
+              {accs.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">
@@ -399,7 +411,7 @@ export default function Accreditation() {
             </TableBody>
           </Table>
         )}
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={records.length} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
 
       {viewing && <ReviewModal accreditation={viewing} onClose={() => setViewing(null)} onDecided={handleDecided} />}

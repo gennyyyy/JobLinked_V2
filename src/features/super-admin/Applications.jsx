@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Clock3, Download, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -21,39 +21,52 @@ const formatDate = (value) => (value
 
 export default function Applications() {
   const [applications, setApplications] = useState([])
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [barangay, setBarangay] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
+  const loadReqRef = useRef(0)
+  const committedSearchRef = useRef('')
 
+  // BH-18: one request per typing pause; a new search always starts at page 1.
   useEffect(() => {
-    listAllApplications({ pageSize: 500 })
-      .then((result) => setApplications(result.data || []))
-      .catch((err) => setError(err.message || 'Failed to load applications'))
-      .finally(() => setLoading(false))
-  }, [])
+    const timer = setTimeout(() => {
+      const next = query.trim()
+      if (next === committedSearchRef.current) return
+      committedSearchRef.current = next
+      setSearch(next)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
-  const records = useMemo(() => {
-    const text = query.toLowerCase()
-    return applications.filter((application) => {
-      const haystack = `${application.seeker?.full_name || ''} ${application.job?.title || ''} ${application.job?.employers?.company_name || ''}`.toLowerCase()
-      return (!status || application.status === status)
-        && (!barangay || application.seeker?.barangay_district === barangay)
-        && haystack.includes(text)
-    })
-  }, [applications, query, status, barangay])
-
-  const pages = Math.max(1, Math.ceil(records.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = records.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  // Search, status, barangay, and paging are server-side; the stat cards below
+  // stay page-scoped by design (they describe the visible rows).
+  useEffect(() => {
+    const req = ++loadReqRef.current
+    listAllApplications({ page, pageSize: PAGE_SIZE, status: status || null, barangay, search })
+      .then((result) => {
+        if (req !== loadReqRef.current) return
+        setApplications(result?.data || [])
+        setTotal(result?.total || 0)
+        setError('')
+      })
+      .catch((err) => {
+        if (req !== loadReqRef.current) return
+        setError(err.message || 'Failed to load applications')
+      })
+      .finally(() => { if (req === loadReqRef.current) setLoading(false) })
+  }, [page, status, barangay, search])
 
   function exportCsv() {
     const rows = [
       ['Application ID', 'Job title', 'Employer', 'Barangay', 'Submitted', 'Current status', 'Placement'],
-      ...records.map((application) => [
+      ...applications.map((application) => [
         application.id,
         application.job?.title || '',
         application.job?.employers?.company_name || '',
@@ -82,7 +95,7 @@ export default function Applications() {
         title="From opportunity to a new beginning."
         description="Monitor recruitment outcomes across every posted vacancy."
         action={(
-          <Button variant="outline" disabled={!records.length} onClick={exportCsv}>
+          <Button variant="outline" disabled={!applications.length} onClick={exportCsv}>
             <Download data-icon="inline-start" />
             Export CSV
           </Button>
@@ -91,14 +104,14 @@ export default function Applications() {
       <StatCards
         countUp
         stats={[
-          { label: 'Applications in view', value: records.length, icon: Clock3 },
-          { label: 'placements', value: records.filter((application) => application.status === 'Placed').length, icon: Users, tone: 'teal' },
-          { label: 'Interview stage', value: records.filter((application) => application.status === 'Interview').length, icon: Users, tone: 'teal' },
+          { label: 'Applications in view', value: applications.length, icon: Clock3 },
+          { label: 'placements', value: applications.filter((application) => application.status === 'Placed').length, icon: Users, tone: 'teal' },
+          { label: 'Interview stage', value: applications.filter((application) => application.status === 'Interview').length, icon: Users, tone: 'teal' },
         ]}
       />
       <Panel title="Applications & placements" description="Placement means an application currently marked Placed. These are provided outcomes.">
         <div className="mb-5 flex flex-col gap-3">
-          <SearchInput value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search candidate, vacancy, or employer…" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Search candidate, vacancy, or employer…" />
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectField
               id="applications-status"
@@ -118,7 +131,7 @@ export default function Applications() {
             />
           </div>
         </div>
-        {records.length ? (
+        {applications.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -129,7 +142,7 @@ export default function Applications() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((application) => (
+              {applications.map((application) => (
                 <TableRow key={application.id}>
                   <TableCell>
                     <p className="font-medium text-navy">{titleCase(application.seeker?.full_name)}</p>
@@ -157,7 +170,7 @@ export default function Applications() {
         ) : (
           <EmptyState title="No applications match these filters." description="Clear the filters to see all applications." />
         )}
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={records.length} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
 
       <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>

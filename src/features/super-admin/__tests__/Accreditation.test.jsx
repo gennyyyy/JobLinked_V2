@@ -38,8 +38,14 @@ const PENDING = {
 }
 
 function mockList(rows = [PENDING]) {
-  listAllAccreditations.mockResolvedValue({ data: rows, total: rows.length, page: 1, pageSize: 500 })
+  listAllAccreditations.mockResolvedValue({ data: rows, total: rows.length, page: 1, pageSize: 10 })
 }
+
+const PENDING_ROWS = Array.from({ length: 10 }, (_, index) => ({
+  ...PENDING,
+  id: `acc-${index}`,
+  employers: { ...PENDING.employers, company_name: `employer ${index}` },
+}))
 
 async function openReview() {
   render(<Accreditation />)
@@ -150,6 +156,38 @@ describe('Accreditation management', () => {
     listAllAccreditations.mockRejectedValue(new Error('server error'))
     render(<Accreditation />)
     expect(await screen.findByText('server error')).toBeInTheDocument()
+  })
+
+  it('requests the clicked server page and shows the server total', async () => {
+    listAllAccreditations.mockResolvedValue({ data: PENDING_ROWS, total: 25, page: 1, pageSize: 10 })
+    render(<Accreditation />)
+
+    expect(await screen.findByText('1–10 of 25 records')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    await waitFor(() =>
+      expect(listAllAccreditations).toHaveBeenLastCalledWith({ page: 2, pageSize: 10, status: null, search: '' })
+    )
+  })
+
+  it('sends the status filter and the debounced search to the server, resetting to page 1', async () => {
+    listAllAccreditations.mockResolvedValue({ data: PENDING_ROWS, total: 30, page: 1, pageSize: 10 })
+    render(<Accreditation />)
+    await screen.findByRole('button', { name: /review employer 0/i })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(listAllAccreditations).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    fireEvent.change(screen.getByLabelText(/accreditation status/i), { target: { value: 'pending' } })
+    await waitFor(() =>
+      expect(listAllAccreditations).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, status: 'pending' }))
+    )
+
+    fireEvent.change(screen.getByPlaceholderText(/search local employers/i), { target: { value: 'acme' } })
+    await waitFor(
+      () => expect(listAllAccreditations).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'acme' })),
+      { timeout: 1500 }
+    )
   })
 
   it('surfaces the error inside the review dialog when approving fails', async () => {
