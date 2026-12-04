@@ -21,7 +21,7 @@ vi.mock('../../../shared/hooks/useAuth', () => ({
   default: () => ({ user: { id: 'admin-1', role: 'super-admin' } }),
 }))
 
-import { listUsers, listRoles, listAuditLogs, resetUserPassword, forceSignOut, assignRole, assignCustomRole } from '../../../shared/services/admin'
+import { listUsers, getUserStats, listRoles, listAuditLogs, resetUserPassword, forceSignOut, assignRole, assignCustomRole } from '../../../shared/services/admin'
 import UserManagement from '../UserManagement'
 
 const account = {
@@ -155,5 +155,23 @@ describe('UserManagement account actions', () => {
     await waitFor(() => expect(
       screen.getAllByRole('alert').some((alert) => alert.textContent.includes('Reset limit reached')),
     ).toBe(true))
+  })
+
+  it('shows an em dash instead of zeros when the stats aggregate fails', async () => {
+    getUserStats.mockRejectedValueOnce(new Error('Stats unavailable'))
+    listUsers.mockResolvedValue({ data: [account], total: 1, page: 1, pageSize: 25 })
+    render(<UserManagement />)
+    await screen.findByRole('button', { name: 'Actions for Ada Lovelace' })
+
+    const tileLabels = [
+      'Total system users', 'Job seekers', 'Employers',
+      'PESO administrators', 'Active accounts', 'Suspended accounts',
+    ]
+    for (const label of tileLabels) {
+      // The value sits directly above its label inside the tile.
+      expect(screen.getByText(label).previousElementSibling).toHaveTextContent('—')
+    }
+    // The directory itself is unaffected by the failed aggregate.
+    expect(screen.getByText('ada@cebu.ph')).toBeInTheDocument()
   })
 })

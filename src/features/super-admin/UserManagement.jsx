@@ -421,13 +421,15 @@ function UserManagement() {
     ...customRoles.map((role) => ({ value: `custom:${role.id}`, label: role.name })),
   ]
 
+  // A failed aggregate leaves stats null; a real zero is a different answer,
+  // so the tiles show an em dash until a count arrives (NP-07).
   const tiles = [
-    ['Total system users', stats?.total ?? 0],
-    ['Job seekers', stats?.seekers ?? 0],
-    ['Employers', stats?.employers ?? 0],
-    ['PESO administrators', stats?.admins ?? 0],
-    ['Active accounts', stats?.active ?? 0],
-    ['Suspended accounts', stats?.suspended ?? 0],
+    ['Total system users', stats ? stats.total : '—'],
+    ['Job seekers', stats ? stats.seekers : '—'],
+    ['Employers', stats ? stats.employers : '—'],
+    ['PESO administrators', stats ? stats.admins : '—'],
+    ['Active accounts', stats ? stats.active : '—'],
+    ['Suspended accounts', stats ? stats.suspended : '—'],
   ]
 
   // Tab metadata drives both the tab list and the outer Panel's title, so the
