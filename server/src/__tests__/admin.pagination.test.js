@@ -210,6 +210,83 @@ describe('M1 — GET /employers/:employerId/jobs is paginated', () => {
   });
 });
 
+// BH-17 — employment oversight saw only the newest 25 rows and computed stats
+// from them. The list now carries the shared envelope (filters in SQL) and the
+// stats come from one aggregate over every Accepted/Terminated application.
+describe('BH-17 — employment oversight is server-paged', () => {
+  it('GET /admin/employees returns the envelope and pushes page, filters, and search into SQL', async () => {
+    on(/select count\(\*\)::int c from job_applications a join/, () => ({ rows: [{ c: 30 }] }));
+    on(/as employment/, () => ({ rows: [{ id: 'emp-1', status: 'Accepted' }] }));
+    const res = await adminGet('/admin/employees?page=2&pageSize=8&status=Accepted&employment_type=Full-time&search=50%25_off');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [{ id: 'emp-1', status: 'Accepted' }], total: 30, page: 2, pageSize: 8 });
+
+    const count = callsOf(/select count\(\*\)::int c from job_applications a join/)[0];
+    const list = callsOf(/as employment/)[0];
+    for (const call of [count, list]) {
+      // The Accepted/Terminated invariant is not a client filter.
+      expect(call.sql).toContain("a.status in ('Accepted', 'Terminated')");
+      expect(call.sql).toContain('a.status = $1');
+      expect(call.sql).toContain('j.employment_type = $2');
+      // One search param shared by the three documented columns, LIKE-escaped.
+      expect(call.sql).toContain('(s.full_name ilike $3 or j.title ilike $3 or e.company_name ilike $3)');
+      expect(call.params.slice(0, 3)).toEqual(['Accepted', 'Full-time', '%50\\%\\_off%']);
+    }
+    expect(list.sql).toMatch(/order by a\.updated_at desc limit \$4 offset \$5/);
+    expect(list.params).toEqual(['Accepted', 'Full-time', '%50\\%\\_off%', 8, 8]);
+  });
+
+  it('GET /admin/employees defaults to page 1 / pageSize 25 and only the status invariant', async () => {
+    on(/select count\(\*\)::int c from job_applications a join/, () => ({ rows: [{ c: 0 }] }));
+    on(/as employment/, () => ({ rows: [] }));
+    const res = await adminGet('/admin/employees');
+    expect(res.body).toEqual({ data: [], total: 0, page: 1, pageSize: 25 });
+    const list = callsOf(/as employment/)[0];
+    expect(list.sql).toContain("a.status in ('Accepted', 'Terminated')");
+    expect(list.sql).not.toContain('a.status = $');
+    expect(list.params).toEqual([25, 0]);
+  });
+
+  it.each([
+    ['status=Hired', 'status must be one of Accepted, Terminated'],
+    ['employment_type=Freelance', 'employment_type must be one of '],
+  ])('GET /admin/employees?%s → 400 with no query', async (qs, message) => {
+    const res = await adminGet(`/admin/employees?${qs}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+    expect(res.body.error.message).toContain(message);
+    expect(callsOf(/job_applications/)).toHaveLength(0);
+  });
+
+  it('GET /admin/employees/stats aggregates every row in SQL, not one page', async () => {
+    on(/select count\(\*\)::int total,/, () => ({ rows: [{ total: 30, active: 28, terminated: 2, employers: 4, barangays: 6 }] }));
+    on(/select distinct j\.employment_type/, () => ({ rows: [{ employment_type: 'Contractual' }, { employment_type: 'Full-time' }] }));
+    const res = await adminGet('/admin/employees/stats');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ total: 30, active: 28, terminated: 2, employers: 4, barangays: 6, types: ['Contractual', 'Full-time'] });
+
+    const agg = callsOf(/select count\(\*\)::int total,/)[0];
+    expect(agg.sql).toContain("count(*) filter (where a.status = 'Accepted')::int active");
+    expect(agg.sql).toContain("count(*) filter (where a.status = 'Terminated')::int terminated");
+    expect(agg.sql).toContain('count(distinct j.company_id)::int employers');
+    expect(agg.sql).toContain('count(distinct s.barangay_district)::int barangays');
+    expect(agg.sql).toContain("where a.status in ('Accepted', 'Terminated')");
+    // The aggregate is global: no paging window can shrink it.
+    expect(agg.sql).not.toMatch(/limit/i);
+    expect(agg.params).toEqual([]);
+
+    const types = callsOf(/select distinct j\.employment_type/)[0];
+    expect(types.sql).toMatch(/j\.employment_type is not null/);
+    expect(types.sql).toMatch(/order by j\.employment_type/);
+  });
+
+  it('GET /admin/employees/stats → 403 for a non-admin', async () => {
+    const res = await request(app).get('/api/admin/employees/stats').set('Cookie', as(EMPLOYER, 'employer'));
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
 // C2 — the CSV report builders scanned whole tables; they now bound the scan.
 describe('C2 — report exports are bounded', () => {
   it('applies LIMIT/OFFSET to the row report (page 2)', async () => {

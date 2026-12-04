@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { listEmployees } from '@/shared/services/admin'
+import { getEmployeeStats, listEmployees } from '@/shared/services/admin'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import ApplicationTimeline from '@/shared/components/ApplicationTimeline'
@@ -27,46 +27,68 @@ function DetailRow({ label, value }) {
 
 export default function Employment() {
   const [records, setRecords] = useState([])
+  const [total, setTotal] = useState(0)
+  const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [type, setType] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
+  const loadReqRef = useRef(0)
+  const committedSearchRef = useRef('')
 
+  // BH-17: the tiles describe every Accepted/Terminated application, never
+  // the rows on the current page (the old page counted its newest 25).
   useEffect(() => {
-    listEmployees()
-      .then((rows) => setRecords(Array.isArray(rows) ? rows : rows?.data || []))
-      .catch((err) => setError(err.message || 'Failed to load employment records'))
-      .finally(() => setLoading(false))
+    getEmployeeStats().then(setOverview).catch(() => setOverview(null))
   }, [])
 
-  const types = useMemo(() => [...new Set(records.map((record) => record.job?.employment_type).filter(Boolean))], [records])
+  // One request per typing pause; a new search always starts at page 1. The
+  // committed ref keeps the mount timer a no-op — otherwise it would reset a
+  // page the user reached within the first 300 ms.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = query.trim()
+      if (next === committedSearchRef.current) return
+      committedSearchRef.current = next
+      setSearch(next)
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [query])
 
-  const filtered = useMemo(() => {
-    const text = query.toLowerCase()
-    return records.filter((record) => {
-      const haystack = `${record.seeker?.full_name || ''} ${record.job?.title || ''} ${record.job?.employers?.company_name || ''}`.toLowerCase()
-      return (!status || record.status === status)
-        && (!type || record.job?.employment_type === type)
-        && haystack.includes(text)
-    })
-  }, [records, query, status, type])
-
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  // Filters and paging are server-side. A ref guards sequencing so an older
+  // fetch cannot overwrite newer rows.
+  useEffect(() => {
+    const req = ++loadReqRef.current
+    listEmployees({ page, pageSize: PAGE_SIZE, status: status || null, employmentType: type || null, search })
+      .then((result) => {
+        if (req !== loadReqRef.current) return
+        setRecords(result?.data || [])
+        setTotal(result?.total || 0)
+        setError('')
+      })
+      .catch((err) => {
+        if (req !== loadReqRef.current) return
+        setError(err.message || 'Failed to load employment records')
+      })
+      .finally(() => { if (req === loadReqRef.current) setLoading(false) })
+  }, [page, status, type, search])
 
   if (loading) return <PageSkeleton stats={5} table label="Loading page." />
   if (error) return <InlineError message={error} />
 
+  const types = overview?.types || []
+  const hasFilters = Boolean(search || status || type)
   const stats = [
-    ['Total hired employees', records.length],
-    ['Currently active employees', records.filter((record) => record.status === 'Accepted').length],
-    ['Resigned or separated', records.filter((record) => record.status === 'Terminated').length],
-    ['Employers represented', new Set(records.map((record) => record.job?.employers?.company_name).filter(Boolean)).size],
-    ['Barangays represented', new Set(records.map((record) => record.seeker?.barangay_district).filter(Boolean)).size],
+    ['Total hired employees', overview?.total || 0],
+    ['Currently active employees', overview?.active || 0],
+    ['Resigned or separated', overview?.terminated || 0],
+    ['Employers represented', overview?.employers || 0],
+    ['Barangays represented', overview?.barangays || 0],
   ]
 
   return (
@@ -106,7 +128,7 @@ export default function Employment() {
             />
           </div>
         </div>
-        {filtered.length ? (
+        {records.length ? (
           <Table>
             <TableHeader>
               <TableRow>
@@ -124,7 +146,7 @@ export default function Employment() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((record) => (
+              {records.map((record) => (
                 <TableRow key={record.id}>
                   <TableCell className="max-w-40 truncate text-micro text-muted-foreground" title={record.id}>{record.id}</TableCell>
                   <TableCell>
@@ -152,11 +174,11 @@ export default function Employment() {
           </Table>
         ) : (
           <EmptyState
-            title={records.length ? 'No employment records match these filters.' : 'No employment records yet.'}
-            description={records.length ? 'Clear the filters to see all employment records.' : 'A hire confirmed by an employer creates a linked employment record here.'}
+            title={hasFilters ? 'No employment records match these filters.' : 'No employment records yet.'}
+            description={hasFilters ? 'Clear the filters to see all employment records.' : 'A hire confirmed by an employer creates a linked employment record here.'}
           />
         )}
-        <Pager page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onChange={setPage} />
+        <Pager page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
       </Panel>
 
       <Dialog open={!!selected} onOpenChange={(open) => { if (!open) setSelected(null) }}>

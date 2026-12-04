@@ -15,6 +15,9 @@ vi.mock('../auth.js', () => ({
   },
   requireRole: (...roles) => (req, res, next) =>
     roles.includes(req.user?.role) ? next() : res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Insufficient role' } }),
+  // admin.js imports EMPLOYMENT_TYPES from jobs.js (BH-17), whose module scope
+  // now needs this export to load under the mock.
+  optionalAuth: (_req, _res, next) => next(),
   supa: () => ({ auth: {} }),
 }));
 vi.mock('../ba.js', () => ({ auth: { api: {} } }));

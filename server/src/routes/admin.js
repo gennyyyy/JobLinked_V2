@@ -7,6 +7,7 @@ import { ACCOUNT_STATUSES, likeFilter } from './admin-shared.js';
 import { sendSystemAnnouncementEmail } from '../mailer.js';
 import { appOrigin } from '../appOrigin.js';
 import logger from '../logger.js';
+import { EMPLOYMENT_TYPES } from './jobs.js';
 
 const router = Router();
 const admin = [auth, requireRole('super-admin')];
@@ -21,6 +22,8 @@ const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, emp
 // B6: enum-valued filters are validated before they reach Postgres — an
 // unknown value raises 22P02 (500) instead of the 400 the contract wants.
 const APPLICATION_STATUSES = ['Applied', 'Under Review', 'Interview', 'Accepted', 'Rejected', 'Placed', 'Terminated'];
+// Employment oversight rows are exactly these two statuses (BH-17).
+const EMPLOYMENT_STATUSES = ['Accepted', 'Terminated'];
 
 router.get('/admin/stats', ...viewer, ah(async (req, res) => {
   // One aggregate pass per table (FILTER) instead of 13 separate count(*)
@@ -108,6 +111,30 @@ router.get('/admin/applications', ...applicantViewer, ah(async (req, res) => {
 router.get('/admin/employees', ...applicantViewer, ah(async (req, res) => {
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
+  const { status = '', employment_type = '', search = '' } = req.query;
+  const vals = [];
+  // Employment oversight only ever covers hires; the filters below narrow it.
+  const conds = [`a.status in ('Accepted', 'Terminated')`];
+  if (status) {
+    if (!EMPLOYMENT_STATUSES.includes(status)) {
+      return err(res, 400, 'BAD_REQUEST', `status must be one of ${EMPLOYMENT_STATUSES.join(', ')}`);
+    }
+    vals.push(status); conds.push(`a.status = $${vals.length}`);
+  }
+  if (employment_type) {
+    if (!EMPLOYMENT_TYPES.includes(employment_type)) {
+      return err(res, 400, 'BAD_REQUEST', `employment_type must be one of ${EMPLOYMENT_TYPES.join(', ')}`);
+    }
+    vals.push(employment_type); conds.push(`j.employment_type = $${vals.length}`);
+  }
+  if (search) {
+    vals.push(likeFilter(search));
+    conds.push(`(s.full_name ilike $${vals.length} or j.title ilike $${vals.length} or e.company_name ilike $${vals.length})`);
+  }
+  const base = `from job_applications a join job_vacancies j on j.id = a.job_id
+      join employers e on e.id = j.company_id join job_seekers s on s.id = a.seeker_id
+      where ${conds.join(' and ')}`;
+  const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
   const { rows } = await pool.query(
     `select a.*, json_build_object('id', j.id, 'title', j.title, 'company_id', j.company_id,
        'employment_type', j.employment_type, 'location', j.location, 'office', j.office,
@@ -115,11 +142,31 @@ router.get('/admin/employees', ...applicantViewer, ah(async (req, res) => {
      json_build_object(${SEEKER_COLS.split(', ').map((c) => `'${c.trim()}', s.${c.trim()}`).join(', ')}) as seeker,
      (select json_build_object('start_date', h.start_date, 'end_date', h.end_date, 'is_current', h.is_current, 'created_at', h.created_at)
       from employment_history h where h.application_id = a.id limit 1) as employment
-     from job_applications a join job_vacancies j on j.id = a.job_id
-     join employers e on e.id = j.company_id join job_seekers s on s.id = a.seeker_id
-     where a.status in ('Accepted', 'Terminated') order by a.updated_at desc limit $1 offset $2`,
-    [pg.pageSize, (pg.page - 1) * pg.pageSize]);
-  res.json(rows);
+     ${base} order by a.updated_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+    [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
+  res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
+}));
+
+// BH-17: the oversight tiles must describe the whole workforce, never the
+// current page (the old page counted its newest 25 rows). One aggregate pass
+// over every Accepted/Terminated application; `types` is a second small
+// distinct read so the page's type filter can offer every real value.
+router.get('/admin/employees/stats', ...applicantViewer, ah(async (req, res) => {
+  const [agg, types] = await Promise.all([
+    pool.query(`select count(*)::int total,
+        count(*) filter (where a.status = 'Accepted')::int active,
+        count(*) filter (where a.status = 'Terminated')::int terminated,
+        count(distinct j.company_id)::int employers,
+        count(distinct s.barangay_district)::int barangays
+      from job_applications a join job_vacancies j on j.id = a.job_id
+      join job_seekers s on s.id = a.seeker_id
+      where a.status in ('Accepted', 'Terminated')`),
+    pool.query(`select distinct j.employment_type from job_applications a
+      join job_vacancies j on j.id = a.job_id
+      where a.status in ('Accepted', 'Terminated') and j.employment_type is not null
+      order by j.employment_type`),
+  ]);
+  res.json({ ...agg.rows[0], types: types.rows.map((r) => r.employment_type) });
 }));
 
 router.get('/admin/accreditations', ...accreditationAdmin, ah(async (req, res) => {

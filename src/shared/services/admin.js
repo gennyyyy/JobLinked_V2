@@ -38,8 +38,16 @@ export async function listAllApplications({ status = null, search = '', page = 1
   return api.get('admin/applications', { status, search, page, pageSize });
 }
 
-export async function listEmployees() {
-  return api.get('admin/employees');
+// BH-17: employment oversight pages in SQL and its tiles are global
+// aggregates — never derived from the visible page.
+export async function listEmployees({
+  page = 1, pageSize = 25, status = null, employmentType = null, search = '',
+} = {}) {
+  return api.get('admin/employees', { page, pageSize, status, employment_type: employmentType, search });
+}
+
+export async function getEmployeeStats() {
+  return api.get('admin/employees/stats');
 }
 
 export async function listAllJobs({ companyId = null, status = null, page = 1, pageSize = 25 } = {}) {
