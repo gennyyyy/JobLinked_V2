@@ -3,7 +3,27 @@ import { render, screen, fireEvent, act, within, waitFor } from '@testing-librar
 import Logs from '../Logs'
 import { listAuditLogs, listUsers } from '../../../shared/services/admin'
 
-vi.mock('../../../shared/services/admin', () => ({ listAuditLogs: vi.fn(), listUsers: vi.fn() }))
+vi.mock('../../../shared/services/admin', async (importOriginal) => {
+  const actual = await importOriginal()
+  const listAuditLogs = vi.fn()
+  const listUsers = vi.fn()
+  return {
+    ...actual,
+    listAuditLogs,
+    listUsers,
+    // Page the mocked list through the real export loop.
+    exportAuditLogs: vi.fn((filters) => actual.exportAuditLogs(filters, listAuditLogs)),
+  }
+})
+
+function readBlob(blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.readAsText(blob)
+  })
+}
+
 
 const LOGS = [
   { id: 'log-1', action: 'auth.login', actor_name: 'Jane', entity: 'profiles', entity_id: 'p1', created_at: '2026-01-05T10:00:00.000Z' },
@@ -74,6 +94,53 @@ describe('Audit log viewer', () => {
     })
     expect(text).toContain('"DEMO timestamp","Actor","Action","Record"')
     expect(text).toContain('"job.create"')
+  })
+
+  it('exports every row matching the filters across server pages, not just the visible page', async () => {
+    let blob
+    URL.createObjectURL = vi.fn((value) => { blob = value; return 'blob:mock' })
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const pageOne = manyLogs().slice(0, 8)
+    const pageTwo = [{
+      id: 'log-9',
+      action: 'job.publish',
+      actor_name: 'Zed',
+      entity: 'job_vacancies',
+      entity_id: 'j9',
+      created_at: '2026-01-09T10:00:00.000Z',
+    }]
+    listAuditLogs.mockImplementation(({ page, pageSize }) => Promise.resolve({
+      data: page === 1 ? pageOne : pageTwo,
+      total: 9,
+      page,
+      pageSize,
+    }))
+
+    render(<Logs />)
+    await screen.findByRole('table')
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } })
+    await waitFor(() => expect(listAuditLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, pageSize: 8, from: '2026-01-01' }),
+    ))
+
+    fireEvent.click(screen.getByRole('button', { name: /export log/i }))
+    await waitFor(() => expect(blob).toBeTruthy())
+
+    const csv = await readBlob(blob)
+    expect(csv).toContain('"auth.login"')
+    expect(csv).toContain('"job.publish"')
+    expect(listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      pageSize: 500,
+      userId: '',
+      action: '',
+      from: '2026-01-01',
+      to: '',
+      search: '',
+    }))
   })
 
   it('shows an error message when the logs fail to load', async () => {

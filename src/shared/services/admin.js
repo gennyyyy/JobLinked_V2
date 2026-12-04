@@ -45,6 +45,30 @@ export async function listAllApplications({
   return api.get('admin/applications', { status, search, barangay, page, pageSize });
 }
 
+// Exports are result-set exports, not screenshots: walk every server page with
+// the same filters the table uses (500 is both routes' maximum page size).
+const EXPORT_PAGE_SIZE = 500;
+const EXPORT_LIMIT = 10000;
+
+// ponytail: 10k export cap; stream if reports outgrow it
+async function collectPages(list, filters) {
+  const rows = [];
+  for (let page = 1; ; page += 1) {
+    const { data = [], total = 0 } = (await list({ ...filters, page, pageSize: EXPORT_PAGE_SIZE })) || {};
+    rows.push(...data);
+    if (!data.length || rows.length >= Math.min(total, EXPORT_LIMIT)) break;
+  }
+  return rows.slice(0, EXPORT_LIMIT);
+}
+
+export async function exportApplications({ status = null, search = '', barangay = '' } = {}, list = listAllApplications) {
+  return collectPages(list, { status, search, barangay });
+}
+
+export async function exportAuditLogs({ userId = '', action = '', from = '', to = '', search = '' } = {}, list = listAuditLogs) {
+  return collectPages(list, { userId, action, from, to, search });
+}
+
 // BH-17: employment oversight pages in SQL and its tiles are global
 // aggregates — never derived from the visible page.
 export async function listEmployees({

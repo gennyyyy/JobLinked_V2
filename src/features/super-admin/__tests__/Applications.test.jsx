@@ -1,12 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-vi.mock('../../../shared/services/admin', () => ({ listAllApplications: vi.fn() }))
+vi.mock('../../../shared/services/admin', async (importOriginal) => {
+  const actual = await importOriginal()
+  const listAllApplications = vi.fn()
+  return {
+    ...actual,
+    listAllApplications,
+    // Page the mocked list through the real export loop.
+    exportApplications: vi.fn((filters) => actual.exportApplications(filters, listAllApplications)),
+  }
+})
 vi.mock('../../../shared/services/applications', () => ({ getApplicationHistory: vi.fn() }))
 
 import { listAllApplications } from '../../../shared/services/admin'
 import { getApplicationHistory } from '../../../shared/services/applications'
 import Applications from '../Applications'
+
+function readBlob(blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.readAsText(blob)
+  })
+}
 
 const row = (id, overrides = {}) => ({
   id,
@@ -77,6 +94,48 @@ describe('Application monitoring', () => {
       () => expect(listAllApplications).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'cook' })),
       { timeout: 1500 }
     )
+  })
+
+  it('exports every row matching the filters across server pages, not just the visible page', async () => {
+    let blob
+    URL.createObjectURL = vi.fn((value) => { blob = value; return 'blob:mock' })
+    URL.revokeObjectURL = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const pageOne = Array.from({ length: 8 }, (_, index) => row(`p1-${index}`, {
+      seeker: { full_name: `page one ${index}`, barangay_district: 'Poblacion' },
+    }))
+    const pageTwo = Array.from({ length: 2 }, (_, index) => row(`p2-${index}`, {
+      seeker: { full_name: `page two ${index}`, barangay_district: 'Poblacion' },
+    }))
+    listAllApplications.mockImplementation(({ page, pageSize }) => Promise.resolve({
+      data: page === 1 ? pageOne : pageTwo,
+      total: 10,
+      page,
+      pageSize,
+    }))
+
+    render(<Applications />)
+    await screen.findByText('Page One 7')
+
+    fireEvent.change(screen.getByLabelText(/recruitment status/i), { target: { value: 'Placed' } })
+    await waitFor(() => expect(listAllApplications).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, pageSize: 8, status: 'Placed' }),
+    ))
+
+    fireEvent.click(screen.getByRole('button', { name: /export csv/i }))
+    await waitFor(() => expect(blob).toBeTruthy())
+
+    const csv = await readBlob(blob)
+    expect(csv).toContain('"p1-0"')
+    expect(csv).toContain('"p2-1"')
+    expect(listAllApplications).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      pageSize: 500,
+      status: 'Placed',
+      barangay: '',
+      search: '',
+    }))
   })
 
   it('opens the recorded status history for an application', async () => {

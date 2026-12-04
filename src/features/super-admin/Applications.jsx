@@ -3,7 +3,7 @@ import { Clock3, Download, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
-import { listAllApplications } from '@/shared/services/admin'
+import { exportApplications, listAllApplications } from '@/shared/services/admin'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import ApplicationTimeline from '@/shared/components/ApplicationTimeline'
@@ -30,6 +30,7 @@ export default function Applications() {
   const [barangay, setBarangay] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
+  const [exporting, setExporting] = useState(false)
   const loadReqRef = useRef(0)
   const committedSearchRef = useRef('')
 
@@ -63,27 +64,36 @@ export default function Applications() {
       .finally(() => { if (req === loadReqRef.current) setLoading(false) })
   }, [page, status, barangay, search])
 
-  function exportCsv() {
-    const rows = [
-      ['Application ID', 'Job title', 'Employer', 'Barangay', 'Submitted', 'Current status', 'Placement'],
-      ...applications.map((application) => [
-        application.id,
-        application.job?.title || '',
-        application.job?.employers?.company_name || '',
-        application.seeker?.barangay_district || '',
-        String(application.applied_at || '').slice(0, 10),
-        application.status || '',
-        application.status === 'Placed' ? 'Yes' : 'No',
-      ]),
-    ]
-    const csv = toCSV(rows)
-    // BOM keeps Excel from mangling accented text in the downloaded file.
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'joblinked-DEMO-applications.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+  async function exportCsv() {
+    setExporting(true)
+    try {
+      // BH-18: export the whole filtered result set, not just this page.
+      const exported = await exportApplications({ status: status || null, barangay, search })
+      const rows = [
+        ['Application ID', 'Job title', 'Employer', 'Barangay', 'Submitted', 'Current status', 'Placement'],
+        ...exported.map((application) => [
+          application.id,
+          application.job?.title || '',
+          application.job?.employers?.company_name || '',
+          application.seeker?.barangay_district || '',
+          String(application.applied_at || '').slice(0, 10),
+          application.status || '',
+          application.status === 'Placed' ? 'Yes' : 'No',
+        ]),
+      ]
+      const csv = toCSV(rows)
+      // BOM keeps Excel from mangling accented text in the downloaded file.
+      const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'joblinked-DEMO-applications.csv'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(err.message || 'Failed to export applications')
+    } finally {
+      setExporting(false)
+    }
   }
 
   if (loading) return <PageSkeleton stats={3} table label="Loading page." />
@@ -95,9 +105,9 @@ export default function Applications() {
         title="From opportunity to a new beginning."
         description="Monitor recruitment outcomes across every posted vacancy."
         action={(
-          <Button variant="outline" disabled={!applications.length} onClick={exportCsv}>
+          <Button variant="outline" disabled={!applications.length || exporting} onClick={exportCsv}>
             <Download data-icon="inline-start" />
-            Export CSV
+            {exporting ? 'Exporting…' : 'Export CSV'}
           </Button>
         )}
       />

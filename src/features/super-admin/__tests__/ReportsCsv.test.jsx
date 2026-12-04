@@ -1,11 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-vi.mock('../../../shared/services/admin', () => ({
-  listAllJobs: vi.fn(),
-  listAllApplications: vi.fn(),
-  listUsers: vi.fn(),
-}))
+vi.mock('../../../shared/services/admin', async (importOriginal) => {
+  const actual = await importOriginal()
+  const listAllJobs = vi.fn()
+  const listAllApplications = vi.fn()
+  const listUsers = vi.fn()
+  return {
+    ...actual,
+    listAllJobs,
+    listAllApplications,
+    listUsers,
+    // Page the mocked list through the real export loop.
+    exportApplications: vi.fn((filters) => actual.exportApplications(filters, listAllApplications)),
+  }
+})
 vi.mock('../../../shared/services/applications', () => ({ getApplicationHistory: vi.fn() }))
 
 import { listAllJobs, listAllApplications, listUsers } from '../../../shared/services/admin'

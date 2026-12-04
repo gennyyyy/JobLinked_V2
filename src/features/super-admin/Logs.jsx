@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, ScrollText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
-import { listAuditLogs, listUsers } from '@/shared/services/admin'
+import { exportAuditLogs, listAuditLogs, listUsers } from '@/shared/services/admin'
 import { PageSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { EmptyState, PageHeading, Panel, SearchInput, SelectField, TextField } from '@/shared/components/design'
@@ -28,6 +28,7 @@ export default function Logs() {
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [exporting, setExporting] = useState(false)
   const [actors, setActors] = useState([])
   const [userId, setUserId] = useState('')
   const [action, setAction] = useState('')
@@ -89,18 +90,27 @@ export default function Logs() {
     label: actor.full_name || actor.email || 'Unnamed account',
   }))
 
-  function exportLog() {
-    const rows = [
-      ['DEMO timestamp', 'Actor', 'Action', 'Record'],
-      ...logs.map((log) => [log.created_at, log.actor_name || log.actor_email || '', log.action || '', [log.entity, log.entity_id].filter(Boolean).join(' / ')]),
-    ]
-    const csv = toCSV(rows)
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'joblinked-DEMO-audit-log.csv'
-    link.click()
-    URL.revokeObjectURL(url)
+  async function exportLog() {
+    setExporting(true)
+    try {
+      // BH-18: export the whole filtered result set, not just this page.
+      const exported = await exportAuditLogs({ userId, action: debouncedAction, from, to, search })
+      const rows = [
+        ['DEMO timestamp', 'Actor', 'Action', 'Record'],
+        ...exported.map((log) => [log.created_at, log.actor_name || log.actor_email || '', log.action || '', [log.entity, log.entity_id].filter(Boolean).join(' / ')]),
+      ]
+      const csv = toCSV(rows)
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'joblinked-DEMO-audit-log.csv'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(err.message || 'Failed to export the audit log')
+    } finally {
+      setExporting(false)
+    }
   }
 
   if (loading) return <PageSkeleton table label="Loading page." />
@@ -112,9 +122,9 @@ export default function Logs() {
         title="Transparency is part of the work."
         description="Review approvals, posting changes, application updates, and system configuration activity."
         action={(
-          <Button variant="outline" disabled={!logs.length} onClick={exportLog}>
+          <Button variant="outline" disabled={!logs.length || exporting} onClick={exportLog}>
             <Download data-icon="inline-start" />
-            Export log
+            {exporting ? 'Exporting…' : 'Export log'}
           </Button>
         )}
       />
