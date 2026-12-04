@@ -3,7 +3,7 @@ import { ImagePlus, Settings2, Trash2 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import useAuth from "../../shared/hooks/useAuth";
-import { updateProfile, getEmployer, provision } from "../../shared/services/auth";
+import { updateProfile, getEmployer } from "../../shared/services/auth";
 import { uploadLogo, removeLogo, logoUrl, validateImageFile } from "../../shared/services/images";
 import { PageSkeleton } from '../../shared/components/Skeletons';
 import ChangePassword from "../../shared/components/ChangePassword";
@@ -17,7 +17,7 @@ import { buildFullName, nameChangeLockHelp, nameError, sanitizeName } from "../.
 import { titleCase } from "../../shared/utils/titleCase";
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from "../../shared/utils/phone";
 import { FIXED_MUNICIPALITY, FIXED_POSTAL_CODE, FIXED_PROVINCE, INDUSTRIES, SANTA_MARIA_BARANGAYS } from "../../shared/constants";
-import { SelectField, TextField } from "../../shared/components/design";
+import { LinkButton, PageHeading, Panel, SelectField, TextField } from "../../shared/components/design";
 
 const COMPANY_FIELDS = [
   ["name", "Company Name", "e.g. Santa Maria Trading"],
@@ -186,6 +186,27 @@ function CompanyProfile() {
   if (loading) return <PageSkeleton stats={0} panels={2} />;
   if (error && !company) return <p role="alert" className="py-8 text-center text-sm text-destructive">{error}</p>;
 
+  // BH-12: an account without an employer row finishes on the consent-aware
+  // recovery page; provisioning here dropped fields and could fail consent.
+  if (!company) {
+    return (
+      <>
+        <PageHeading title="Company profile" />
+        <Panel
+          title="Finish your registration"
+          description="This account has no company profile yet."
+        >
+          <div className="flex flex-col items-start gap-4">
+            <p className="text-sm leading-6 text-muted-foreground">
+              Complete employer registration to create the company profile and accept the Terms of Use.
+            </p>
+            <LinkButton href="/complete-registration?role=employer">Complete registration</LinkButton>
+          </div>
+        </Panel>
+      </>
+    );
+  }
+
   // Parity with employer registration: nothing here is optional except the
   // address extras, middle name/suffix, and website.
   function validate() {
@@ -253,20 +274,12 @@ function CompanyProfile() {
         patch.full_name = buildFullName(rest.first_name, rest.middle_name, rest.last_name, rest.suffix);
       }
 
-      if (company) {
-        // Route through updateProfile so the audit log is written and the
-        // update is always pinned to the authenticated user's own row (user.id).
-        const updated = await updateProfile(user.id, patch);
-        setCompany(updated);
-        // Refresh auth context so user.company_name etc. stay current everywhere
-        if (refreshUser) await refreshUser(user);
-      } else {
-        // First login after email-confirmation with no employers row yet:
-        // provision it now (server also opens the pending accreditation row).
-        const created = await provision({ role: "employer", email: user.email, ...patch });
-        setCompany(created);
-        if (refreshUser) await refreshUser(user);
-      }
+      // Route through updateProfile so the audit log is written and the
+      // update is always pinned to the authenticated user's own row (user.id).
+      const updated = await updateProfile(user.id, patch);
+      setCompany(updated);
+      // Refresh auth context so user.company_name etc. stay current everywhere
+      if (refreshUser) await refreshUser(user);
 
       setForm((previous) => ({ ...previous, phone, representative_phone }));
       setPristine(JSON.stringify(submitted));

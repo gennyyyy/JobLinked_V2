@@ -17,7 +17,7 @@ vi.mock('../../../shared/services/images', () => ({
 }))
 
 import useAuth from '../../../shared/hooks/useAuth'
-import { getEmployer, updateProfile } from '../../../shared/services/auth'
+import { getEmployer, updateProfile, provision } from '../../../shared/services/auth'
 
 // A profile that satisfies everything employer registration requires.
 const COMPLETE_COMPANY = {
@@ -53,6 +53,22 @@ describe('CompanyProfile required fields', () => {
     vi.clearAllMocks()
     useAuth.mockReturnValue({ user: { id: 'u1', email: 'hr@company.ph' }, refreshUser: vi.fn().mockResolvedValue({}) })
     updateProfile.mockResolvedValue({})
+  })
+
+  it('routes an account with no employer row to complete registration', async () => {
+    getEmployer.mockResolvedValue(null)
+    // BH-12: provisioning from this page dropped fields and could fail consent.
+    provision.mockImplementation(() => {
+      throw new Error('provision must not run from the company profile page')
+    })
+    render(<MemoryRouter><CompanyProfile /></MemoryRouter>)
+
+    expect(await screen.findByText(/has no company profile yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /complete registration/i }))
+      .toHaveAttribute('href', '/complete-registration?role=employer')
+    expect(screen.queryByLabelText(/^Company Name/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /save company profile/i })).not.toBeInTheDocument()
+    expect(provision).not.toHaveBeenCalled()
   })
 
   it('marks every registration-required control and leaves the optional ones unmarked', async () => {
