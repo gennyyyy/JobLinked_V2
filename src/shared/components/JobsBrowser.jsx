@@ -14,7 +14,7 @@ import Flash from '@/shared/components/Flash'
 import { JobListSkeleton } from '@/shared/components/Skeletons'
 import { InlineError, Pager } from '@/shared/components/dashboard'
 import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
-import { experienceLevel, isJobOpen, jobType, matchJob } from '@/shared/utils/jobDisplay'
+import { experienceLevel, isJobOpen, jobType } from '@/shared/utils/jobDisplay'
 import { DIALOG_AI_NOTICE, MATCH_BUTTON_BUSY, MATCH_LOGIN_REQUIRED, MATCH_RETRY, MATCH_RUNNING, MATCH_SEEKER_ONLY, MATCH_SHOW_ALL, MATCH_UNAVAILABLE_BODY, MATCH_UNAVAILABLE_TITLE, matchDoneLabel } from '@/shared/content/matching'
 
 const PAGE_SIZE = 15
@@ -375,13 +375,14 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     applyMatching(prompt)
   }
 
-  // Browse rows are already filtered and ordered by the server; the open +
-  // accredited gate stays because it decides what may reach the AI, not what
-  // the API returns. Search mode keeps the deterministic skills order; AI mode
+  // Search mode renders the server page in the server's order: the ranked feed
+  // paginates a profile-ranked pool, so re-sorting one page would break both the
+  // ranking and the page boundaries (BH-28). The open + accredited gate stays
+  // because it decides what may reach the AI, not what the API returns. AI mode
   // never reads this (it renders ``aiRecords``). Saved mode filters its bounded
-  // local collection itself.
+  // local collection itself; its order is the newest saved job first.
   const records = useMemo(() => {
-    if (!saved) return [...candidates].sort((a, b) => matchJob(b, user).score - matchJob(a, user).score)
+    if (!saved) return candidates
 
     const text = query.toLowerCase()
     const [salaryLow, salaryHigh] = filters.salary ? filters.salary.split('-').map(Number) : [null, null]
@@ -399,7 +400,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         return max >= salaryLow && min <= salaryHigh
       })
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-  }, [candidates, saved, query, filters, user])
+  }, [candidates, saved, query, filters])
 
   // The AI view: only the model's picks, joined back to their cards in the
   // model's order. Null until an AI answer lands; a deterministic answer is a

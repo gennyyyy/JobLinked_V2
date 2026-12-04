@@ -26,6 +26,8 @@ const JOBS = [{ id: 'j1', title: 'Truck Driver', location: 'Santa Maria', employ
 
 const statValue = (label) => screen.getAllByText(label).map((el) => el.closest('.surface')).find(Boolean).querySelector('p').textContent
 
+const recommendationTitles = () => [...document.querySelectorAll('.job-card [data-slot="card-title"]')].map((node) => node.textContent)
+
 async function renderDashboard() {
   render(<MemoryRouter><Dashboard /></MemoryRouter>)
   return screen.findByText('Applications sent')
@@ -64,6 +66,27 @@ describe('Job-seeker Dashboard', () => {
     listBySeeker.mockRejectedValue(new Error('Network down'))
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
     expect(await screen.findByRole('alert')).toHaveTextContent('Network down')
+  })
+
+  // BH-39: one ranker. The picks are the server's ranked order minus applied
+  // jobs, never a third client-side heuristic over the newest page.
+  it('shows the first two non-applied jobs in the server-ranked order', async () => {
+    useAuth.mockReturnValue({ user: { id: 'seeker-1', first_name: 'Juan', skills: ['MS Excel'] } })
+    listBySeeker.mockResolvedValue([
+      { id: 'a1', job_id: 'j-applied', status: 'Pending', applied_at: daysAgo(1), job: { title: 'Applied Role', employers: { company_name: 'sm groceries' } } },
+    ])
+    listJobs.mockResolvedValue({
+      jobs: [
+        { id: 'j-first', title: 'Truck Driver', location: 'Poblacion', employers: { company_name: 'sm logistics' } },
+        { id: 'j-applied', title: 'Applied Role', location: 'Poblacion', employers: { company_name: 'sm groceries' } },
+        // The old heuristic scored this one on the skill text and led with it.
+        { id: 'j-second', title: 'Office Clerk', location: 'Poblacion', description: 'Uses MS Excel daily', employers: { company_name: 'sm hardware' } },
+      ],
+    })
+    await renderDashboard()
+
+    expect(listJobs).toHaveBeenCalledWith({ page: 1, pageSize: 50, ranked: 1 })
+    await waitFor(() => expect(recommendationTitles()).toEqual(['Truck Driver', 'Office Clerk']))
   })
 
   it('renders recommendations without a skills-overlap readout', async () => {

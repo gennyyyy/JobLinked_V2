@@ -14,24 +14,6 @@ import { InlineError } from '@/shared/components/dashboard'
 import { CompanyMark, EmptyState, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
 import { titleCase } from '@/shared/utils/titleCase'
 
-function splitPref(value) {
-  const list = Array.isArray(value) ? value : String(value || '').split(',')
-  return list.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
-}
-
-function scoreJob(job, user) {
-  const skills = user?.skills || []
-  const jobText = `${job.title || ''} ${job.description || ''} ${job.requirements || ''}`.toLowerCase()
-  const skillHits = skills.filter((s) => jobText.includes(String(s).toLowerCase())).length
-  let score = skillHits
-  const title = (job.title || '').toLowerCase()
-  const location = (job.location || '').toLowerCase()
-  if (splitPref(user?.preferred_position).some((tag) => title.includes(tag))) score += 2
-  if (splitPref(user?.preferred_location).some((tag) => location.includes(tag))) score += 1
-  if (user?.barangay_district && location.includes(user.barangay_district.toLowerCase())) score += 1
-  return score
-}
-
 function profileCompletion(user) {
   const checks = [
     user?.first_name, user?.last_name, user?.phone, user?.barangay_district, user?.birthdate,
@@ -84,20 +66,16 @@ export default function Dashboard() {
     setError('')
     Promise.all([
       listBySeeker(user.id),
-      listJobs({ page: 1, pageSize: 50 }),
+      // BH-39: the recommendations are the same profile-ranked feed Browse Jobs
+      // renders. The server owns the order; this page only drops applied jobs.
+      listJobs({ page: 1, pageSize: 50, ranked: 1 }),
       listNotifications(user.id).catch(() => ({ data: [] })),
     ])
       .then(([apps, { jobs }, alerts]) => {
         setApplications(apps)
         setNotices((alerts?.data || []).filter((alert) => !alert.is_read).slice(0, 2))
         const appliedJobIds = new Set(apps.map((a) => a.job_id))
-        setRecommended(
-          jobs
-            .filter((job) => !appliedJobIds.has(job.id))
-            .map((job) => ({ ...job, score: scoreJob(job, user) }))
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 2),
-        )
+        setRecommended((jobs || []).filter((job) => !appliedJobIds.has(job.id)).slice(0, 2))
       })
       .catch((err) => setError(err.message || 'Failed to load dashboard'))
       .finally(() => setLoading(false))

@@ -85,6 +85,8 @@ function renderBrowser(path = '/jobs') {
 
 const currentUrl = () => screen.getByTestId('url').textContent
 
+const cardTitles = () => [...document.querySelectorAll('.job-card [data-slot="card-title"]')].map((node) => node.textContent)
+
 // Saved ids must be UUID-shaped to reach /jobs/by-ids; the counter keeps them unique.
 const savedId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -158,6 +160,23 @@ describe('JobsBrowser (public mode)', () => {
     renderBrowser()
     await screen.findByText('Barangay Health Worker')
 
+    expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ ranked: 1 }))
+  })
+
+  it('renders the server-ranked page order instead of re-sorting it on the client', async () => {
+    auth.user = { id: 'seeker-1', role: 'job-seeker', skills: ['MS Excel'] }
+    // The server put sales first for this profile; the old client sort scored
+    // dev on the seeker's skill and would have put it first.
+    const ranked = [
+      { ...JOBS[0], id: 'job-sales', title: 'Sales Associate', skills: ['Customer Service'] },
+      { ...JOBS[1], id: 'job-dev', title: 'Junior Web Developer', skills: ['MS Excel'] },
+    ]
+    listJobs.mockResolvedValue({ jobs: ranked, total: ranked.length })
+
+    renderBrowser()
+    await screen.findByText('Sales Associate')
+
+    expect(cardTitles()).toEqual(['Sales Associate', 'Junior Web Developer'])
     expect(listJobs).toHaveBeenLastCalledWith(expect.objectContaining({ ranked: 1 }))
   })
 
