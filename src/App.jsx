@@ -8,6 +8,7 @@ import useAuth from './shared/hooks/useAuth'
 
 import { lazyRoute, routeLoaders } from './shared/lib/routeLoaders'
 import usePageTitle from './shared/lib/usePageTitle'
+import ScrollManager from './shared/lib/ScrollManager'
 
 // Route-level code splitting: each page is its own chunk, so a visitor on the
 // public site never downloads the admin / employer / seeker bundles. The
@@ -94,6 +95,7 @@ function App() {
     <ErrorBoundary>
       <StaticUrlRouter entry={entryPath}>
         <PageTitle />
+        <ScrollManager />
         <Suspense fallback={<LoadingScreen />}>
           <Routes>
             <Route path="/" element={<PublicRoute><Landing /></PublicRoute>} />
