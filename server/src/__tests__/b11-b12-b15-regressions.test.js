@@ -33,6 +33,8 @@ describe('B12 — audit-log date filters are validated', () => {
 
   it('200 and the date bounds reach SQL for valid dates', async () => {
     const token = loginAs({ id: ADMIN, role: 'super-admin' });
+    // BH-18: the route answers the envelope, so the count query runs first.
+    on(/select count\(\*\)::int c from audit_logs/, () => ({ rows: [{ c: 0 }] }));
     on(/as target_name/, () => ({ rows: [] }));
     const res = await request(app).get('/api/admin/audit-logs?from=2026-01-01&to=2026-01-31')
       .set('Cookie', token);

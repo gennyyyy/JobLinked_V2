@@ -327,6 +327,18 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
       }
       vals.push(req.query.status); statusSql = `and j.status = $${vals.length}`;
     }
+    // BH-41: the employer's own search ran over one capped card page and only
+    // title/office/location; the owner/admin branch matches the full row —
+    // description and requirements included — in the same WHERE as the count.
+    if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+      return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+    }
+    const search = (req.query.search || '').trim();
+    if (search) {
+      vals.push(`%${likeEscape(search)}%`);
+      statusSql += ` and (j.title ilike $${vals.length} or j.description ilike $${vals.length}`
+        + ` or j.requirements ilike $${vals.length} or j.office ilike $${vals.length} or j.location ilike $${vals.length})`;
+    }
   } else {
     // The public employer profile hides expired posts and the listings of a
     // suspended or unaccredited employer (BH-06); owner/admin see all.

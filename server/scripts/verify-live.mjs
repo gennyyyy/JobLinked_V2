@@ -451,13 +451,13 @@ if (enabled('admin')) {
   ok('admin employees list', await req('GET', '/api/admin/employees', { token: F.admin.token }))
   ok('admin accreditations list', await req('GET', '/api/admin/accreditations', { token: F.admin.token }))
 
-  ok('audit logs list', await req('GET', '/api/admin/audit-logs?limit=5', { token: F.admin.token }))
+  ok('audit logs list', await req('GET', '/api/admin/audit-logs?pageSize=5', { token: F.admin.token }))
   ok('audit bad userId -> 400', await req('GET', '/api/admin/audit-logs?userId=nope', { token: F.admin.token }), 400)
   ok('audit bad from -> 400', await req('GET', '/api/admin/audit-logs?from=yesterday', { token: F.admin.token }), 400)
   ok('audit bad to -> 400', await req('GET', '/api/admin/audit-logs?to=2026/01/01', { token: F.admin.token }), 400)
-  const logs = await req('GET', `/api/admin/audit-logs?userId=${F.seekerA.id}&limit=3`, { token: F.admin.token })
-  check('audit filter by user', Array.isArray(logs.body) && logs.body.length <= 3)
-  ok('audit limit clamps', await req('GET', '/api/admin/audit-logs?limit=999999', { token: F.admin.token }))
+  const logs = await req('GET', `/api/admin/audit-logs?userId=${F.seekerA.id}&pageSize=3`, { token: F.admin.token })
+  check('audit filter by user', Array.isArray(logs.body?.data) && logs.body.data.length <= 3)
+  ok('audit pageSize clamps', await req('GET', '/api/admin/audit-logs?pageSize=999999', { token: F.admin.token }))
 
   // Reference data CRUD.
   const refCat = `bench_cat_${Date.now()}`

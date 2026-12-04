@@ -96,6 +96,38 @@ describe('GET /admin/jobs company filter', () => {
   });
 });
 
+// BH-40/BH-41: one escaped search param over the job title and the employer's
+// company name, composed with the status/company filters; count and page share
+// the whole WHERE.
+describe('GET /admin/jobs search', () => {
+  it('adds search over title and company with one escaped param, composed after status/company_id', async () => {
+    const r = await get(`?status=published&company_id=${COMPANY}&search=50%25_off`);
+    expect(r.status).toBe(200);
+
+    for (const call of [countCall(), pageCall()]) {
+      expect(call.sql).toContain('j.status = $1');
+      expect(call.sql).toContain('j.company_id = $2');
+      expect(call.sql).toContain('(j.title ilike $3 or e.company_name ilike $3)');
+      expect(call.params.slice(0, 3)).toEqual(['published', COMPANY, '%50\\%\\_off%']);
+    }
+    expect(pageCall().params).toEqual(['published', COMPANY, '%50\\%\\_off%', 25, 0]);
+  });
+
+  it('leaves the query unchanged without search', async () => {
+    await get(`?status=published`);
+    const { sql, params } = countCall();
+    expect(sql).not.toContain('ilike');
+    expect(params).toEqual(['published']);
+  });
+
+  it('400s a repeated search value without querying', async () => {
+    const r = await get('?search=a&search=b');
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toEqual({ code: 'BAD_REQUEST', message: 'search must be a string' });
+    expect(mocks.poolQuery).not.toHaveBeenCalled();
+  });
+});
+
 // ADR-065: the ledger is card-slim; full text comes from GET /jobs/:id when the
 // review dialog opens. The employer embed is the ledger's accreditation source
 // and must survive byte-identical. The mocked pool cannot execute SQL, so the

@@ -22,6 +22,8 @@ const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, emp
 // B6: enum-valued filters are validated before they reach Postgres — an
 // unknown value raises 22P02 (500) instead of the 400 the contract wants.
 const APPLICATION_STATUSES = ['Applied', 'Under Review', 'Interview', 'Accepted', 'Rejected', 'Placed', 'Terminated'];
+// Same enum as db/schema.sql's accreditation_status type.
+const ACCREDITATION_STATUSES = ['none', 'pending', 'approved', 'rejected', 'resubmission', 'revoked'];
 // Employment oversight rows are exactly these two statuses (BH-17).
 const EMPLOYMENT_STATUSES = ['Accepted', 'Terminated'];
 
@@ -83,9 +85,18 @@ router.get('/admin/companies', ...viewer, ah(async (req, res) => {
 }));
 
 router.get('/admin/applications', ...applicantViewer, ah(async (req, res) => {
-  const { status = null, search = '' } = req.query;
+  const { status = null } = req.query;
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
+  // Repeated query keys arrive as arrays; a scalar search is part of the contract.
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+  }
+  if (req.query.barangay !== undefined && typeof req.query.barangay !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'barangay must be a string');
+  }
+  const search = (req.query.search || '').trim();
+  const barangay = (req.query.barangay || '').trim();
   const vals = [];
   const conds = [];
   if (status) {
@@ -94,7 +105,16 @@ router.get('/admin/applications', ...applicantViewer, ah(async (req, res) => {
     }
     vals.push(status); conds.push(`a.status = $${vals.length}`);
   }
-  if (search) { vals.push(likeFilter(search)); conds.push(`s.full_name ilike $${vals.length}`); }
+  // BH-18: the applications page searched only the seeker's name client-side;
+  // match the job and company too, one LIKE-escaped param reused.
+  if (search) {
+    vals.push(likeFilter(search));
+    conds.push(`(s.full_name ilike $${vals.length} or j.title ilike $${vals.length} or e.company_name ilike $${vals.length})`);
+  }
+  if (barangay) {
+    vals.push(barangay);
+    conds.push(`lower(btrim(s.barangay_district)) = lower($${vals.length})`);
+  }
   const where = conds.length ? `where ${conds.join(' and ')}` : '';
   const base = `from job_applications a join job_vacancies j on j.id = a.job_id
       join employers e on e.id = j.company_id join job_seekers s on s.id = a.seeker_id ${where}`;
@@ -172,16 +192,32 @@ router.get('/admin/employees/stats', ...applicantViewer, ah(async (req, res) => 
 router.get('/admin/accreditations', ...accreditationAdmin, ah(async (req, res) => {
   const pg = pageParams(res, req.query, 25, 500);
   if (!pg) return;
+  const { status = '' } = req.query;
+  if (status && !ACCREDITATION_STATUSES.includes(status)) {
+    return err(res, 400, 'BAD_REQUEST', `status must be one of ${ACCREDITATION_STATUSES.join(', ')}`);
+  }
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+  }
+  const search = (req.query.search || '').trim();
+  const vals = [];
+  const conds = [];
+  if (status) { vals.push(status); conds.push(`a.status = $${vals.length}`); }
+  if (search) { vals.push(likeFilter(search)); conds.push(`e.company_name ilike $${vals.length}`); }
+  const where = conds.length ? `where ${conds.join(' and ')}` : '';
   const base = `from employer_accreditations a left join employers e on e.id = a.company_id
-      left join super_admins s on s.id = a.decided_by`;
-  const total = (await pool.query(`select count(*)::int c ${base}`)).rows[0].c;
+      left join super_admins s on s.id = a.decided_by ${where}`;
+  const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
+  // Pending-first survives server paging (BH-18): the page's review queue is
+  // the oldest pending submissions, never whatever landed in the LIMIT window.
   // to_jsonb, not `e as employers`: pg returns a whole-row composite column as
   // the raw record TEXT ('(...)'), so the admin UI got a string instead of the
   // employer object and every row rendered nameless (company_name undefined).
   // Same shape resolveRole already relies on for its profile embeds.
   const { rows } = await pool.query(
     `select a.*, to_jsonb(e) as employers, json_build_object('full_name', s.full_name) as decided_by ${base}
-     order by a.submitted_at desc limit $1 offset $2`, [pg.pageSize, (pg.page - 1) * pg.pageSize]);
+     order by (a.status = 'pending') desc, a.submitted_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+    [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
   res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
 }));
 
@@ -266,8 +302,22 @@ if (process.env.RETENTION_DISABLE !== '1') {
   }, RETENTION_INTERVAL_MS).unref?.();
 }
 
+// Actor resolution is precedence-ordered (super-admins → employers →
+// job-seekers) and stays scalar subqueries: a role move leaves an inactive row
+// in the old table, so a LEFT JOIN could multiply one audit row into several.
+// Shared by the SELECT (aliased) and the search predicate.
+const actorSql = (col) => `coalesce((select s.${col} from super_admins s where s.id = l.user_id),
+         (select e.${col} from employers e where e.id = l.user_id),
+         (select j.${col} from job_seekers j where j.id = l.user_id))`;
+
 router.get('/admin/audit-logs', ...logsAdmin, ah(async (req, res) => {
-  const { limit = 500, userId = '', action = '', from = '', to = '' } = req.query;
+  const pg = pageParams(res, req.query, 500, 2000);
+  if (!pg) return;
+  const { userId = '', action = '', from = '', to = '' } = req.query;
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+  }
+  const search = (req.query.search || '').trim();
   const vals = [];
   const conds = [];
   if (userId) {
@@ -287,14 +337,19 @@ router.get('/admin/audit-logs', ...logsAdmin, ah(async (req, res) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return err(res, 400, 'BAD_REQUEST', 'to must be a YYYY-MM-DD date');
     vals.push(`${to}T23:59:59.999`); conds.push(`l.created_at <= $${vals.length}`);
   }
-  const parsedLimit = parseInt(limit);
-  vals.push(Math.min(2000, Math.max(1, Number.isFinite(parsedLimit) ? parsedLimit : 500)));
+  // BH-18: one LIKE-escaped param over the action, entity, entity id, and the
+  // same actor name/email coalesces the row already carries.
+  if (search) {
+    vals.push(likeFilter(search));
+    const p = `$${vals.length}`;
+    conds.push(`(l.action ilike ${p} or l.entity ilike ${p} or l.entity_id ilike ${p}
+      or ${actorSql('full_name')} ilike ${p} or ${actorSql('email')} ilike ${p})`);
+  }
+  const where = conds.length ? ` where ${conds.join(' and ')}` : '';
+  const total = (await pool.query(`select count(*)::int c from audit_logs l${where}`, vals)).rows[0].c;
   // target_name resolves the audited user from entity + entity_id; entity_id is
   // text, so the id compares as text (a non-uuid value can never raise 22P02).
-  // Actor lookups are scalar subqueries for the same reason `target_name` is a
-  // CASE: a role move leaves an inactive row in the old table, so the three
-  // LEFT JOINs could multiply one audit row into several. Precedence matches
-  // resolveRole: super-admins → employers → job-seekers.
+  // Actor precedence matches resolveRole.
   const { rows } = await pool.query(
     `select l.*,
        case l.entity
@@ -302,14 +357,11 @@ router.get('/admin/audit-logs', ...logsAdmin, ah(async (req, res) => {
          when 'employers' then (select e.full_name from employers e where e.id::text = l.entity_id)
          when 'job_seekers' then (select j.full_name from job_seekers j where j.id::text = l.entity_id)
        end as target_name,
-       coalesce((select s.full_name from super_admins s where s.id = l.user_id),
-         (select e.full_name from employers e where e.id = l.user_id),
-         (select j.full_name from job_seekers j where j.id = l.user_id)) as actor_name,
-       coalesce((select s.email from super_admins s where s.id = l.user_id),
-         (select e.email from employers e where e.id = l.user_id),
-         (select j.email from job_seekers j where j.id = l.user_id)) as actor_email
-     from audit_logs l${conds.length ? ` where ${conds.join(' and ')}` : ''} order by l.created_at desc limit $${vals.length}`, vals);
-  res.json(rows);
+       ${actorSql('full_name')} as actor_name,
+       ${actorSql('email')} as actor_email
+     from audit_logs l${where} order by l.created_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+    [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
+  res.json({ data: rows, total, page: pg.page, pageSize: pg.pageSize });
 }));
 
 // Addendum A: admin reads of seeker profile children.

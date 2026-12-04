@@ -97,8 +97,10 @@ describe('C2 — admin list endpoints are paginated', () => {
       total: 6, page: 1, pageSize: 25,
     });
     // to_jsonb(e): a whole-row composite comes back from pg as raw record text,
-    // so the embed must be built in SQL (see the route comment).
-    expect(callsOf(/to_jsonb\(e\) as employers/)[0].sql).toMatch(/order by a\.submitted_at desc limit \$\d+ offset \$\d+/);
+    // so the embed must be built in SQL (see the route comment). Pending rows
+    // are ordered first so the review queue survives server paging (BH-18).
+    expect(callsOf(/to_jsonb\(e\) as employers/)[0].sql)
+      .toMatch(/order by \(a\.status = 'pending'\) desc, a\.submitted_at desc limit \$\d+ offset \$\d+/);
   });
 
   it('page past the end → empty data, true total, OFFSET past the rows', async () => {
@@ -284,6 +286,91 @@ describe('BH-17 — employment oversight is server-paged', () => {
     const res = await request(app).get('/api/admin/employees/stats').set('Cookie', as(EMPLOYER, 'employer'));
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+// BH-18/BH-40 — the applications and accreditation lists filter in SQL so the
+// pages can page server-side instead of filtering one capped in-memory array.
+describe('BH-18 — applications and accreditations filters run in SQL', () => {
+  const APP_COUNT = /select count\(\*\)::int c from job_applications a join/;
+  const APP_LIST = /as seeker/;
+  const ACC_COUNT = /select count\(\*\)::int c from employer_accreditations a left join employers/;
+  const ACC_LIST = /to_jsonb\(e\) as employers/;
+
+  it('GET /admin/applications searches seeker, job title, and company with one escaped param', async () => {
+    on(APP_COUNT, () => ({ rows: [{ c: 3 }] }));
+    on(APP_LIST, () => ({ rows: [] }));
+    const res = await adminGet('/admin/applications?search=50%25_off');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [], total: 3, page: 1, pageSize: 25 });
+    for (const call of [callsOf(APP_COUNT)[0], callsOf(APP_LIST)[0]]) {
+      expect(call.sql).toContain('(s.full_name ilike $1 or j.title ilike $1 or e.company_name ilike $1)');
+      expect(call.params[0]).toBe('%50\\%\\_off%');
+    }
+    expect(callsOf(APP_LIST)[0].sql).toMatch(/order by a\.applied_at desc limit \$2 offset \$3/);
+  });
+
+  it('GET /admin/applications filters an exact, case-insensitive barangay and composes with status/search', async () => {
+    on(APP_COUNT, () => ({ rows: [{ c: 1 }] }));
+    on(APP_LIST, () => ({ rows: [] }));
+    const res = await adminGet('/admin/applications?status=Applied&search=ana&barangay=Santa%20Cruz&page=2&pageSize=10');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [], total: 1, page: 2, pageSize: 10 });
+    for (const call of [callsOf(APP_COUNT)[0], callsOf(APP_LIST)[0]]) {
+      expect(call.sql).toContain('a.status = $1');
+      expect(call.sql).toContain('(s.full_name ilike $2 or j.title ilike $2 or e.company_name ilike $2)');
+      expect(call.sql).toContain('lower(btrim(s.barangay_district)) = lower($3)');
+      expect(call.params.slice(0, 3)).toEqual(['Applied', '%ana%', 'Santa Cruz']);
+    }
+    expect(callsOf(APP_LIST)[0].params).toEqual(['Applied', '%ana%', 'Santa Cruz', 10, 10]);
+  });
+
+  it.each([
+    ['search=a&search=b', 'search must be a string'],
+    ['barangay=a&barangay=b', 'barangay must be a string'],
+  ])('GET /admin/applications?%s → 400 with no query', async (qs, message) => {
+    const res = await adminGet(`/admin/applications?${qs}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message });
+    expect(callsOf(/job_applications/)).toHaveLength(0);
+  });
+
+  it('GET /admin/accreditations validates status, searches the company name, and orders pending first', async () => {
+    on(ACC_COUNT, () => ({ rows: [{ c: 2 }] }));
+    on(ACC_LIST, () => ({ rows: [{ id: 'acc-1', status: 'pending' }] }));
+    const res = await adminGet('/admin/accreditations?status=pending&search=100%25');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: [{ id: 'acc-1', status: 'pending' }], total: 2, page: 1, pageSize: 25 });
+    for (const call of [callsOf(ACC_COUNT)[0], callsOf(ACC_LIST)[0]]) {
+      expect(call.sql).toContain('a.status = $1');
+      expect(call.sql).toContain('e.company_name ilike $2');
+      expect(call.params.slice(0, 2)).toEqual(['pending', '%100\\%%']);
+    }
+    // Pending rows stay first across server pages, then newest submission.
+    expect(callsOf(ACC_LIST)[0].sql).toMatch(/order by \(a\.status = 'pending'\) desc, a\.submitted_at desc limit \$3 offset \$4/);
+    expect(callsOf(ACC_LIST)[0].params).toEqual(['pending', '%100\\%%', 25, 0]);
+  });
+
+  it.each([
+    ['status=maybe', 'status must be one of none, pending, approved, rejected, resubmission, revoked'],
+  ])('GET /admin/accreditations?%s → 400 with no query', async (qs, message) => {
+    const res = await adminGet(`/admin/accreditations?${qs}`);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message });
+    expect(callsOf(/employer_accreditations/)).toHaveLength(0);
+  });
+
+  it('GET /admin/accreditations keeps the envelope and pending-first order without filters', async () => {
+    on(ACC_COUNT, () => ({ rows: [{ c: 0 }] }));
+    on(ACC_LIST, () => ({ rows: [] }));
+    const res = await adminGet('/admin/accreditations');
+    expect(res.body).toEqual({ data: [], total: 0, page: 1, pageSize: 25 });
+    const count = callsOf(ACC_COUNT)[0];
+    expect(count.sql).not.toMatch(/where/);
+    expect(count.params).toEqual([]);
+    const list = callsOf(ACC_LIST)[0];
+    expect(list.sql).toMatch(/order by \(a\.status = 'pending'\) desc, a\.submitted_at desc limit \$1 offset \$2/);
+    expect(list.params).toEqual([25, 0]);
   });
 });
 

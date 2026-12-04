@@ -4,6 +4,7 @@ import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
 import { ah, err, audit, notifyUser, isUuid, pageParams, withTransaction, normalizeTags } from '../util.js';
 import { notifyMatchingSeekers, deadlineFloorError, EMPLOYMENT_TYPES, JOB_CARD_COLS, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
+import { likeFilter } from './admin-shared.js';
 import { validateJobVocabulary } from '../vocabulary.js';
 
 const router = Router();
@@ -19,9 +20,19 @@ router.get('/admin/jobs', ...admin, ah(async (req, res) => {
   if (req.query.company_id && !isUuid(req.query.company_id)) {
     return err(res, 400, 'BAD_REQUEST', 'company_id must be a valid UUID');
   }
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+  }
+  const search = (req.query.search || '').trim();
   const conds = [];
   if (req.query.status) conds.push(`j.status = $${vals.push(req.query.status)}`);
   if (req.query.company_id) conds.push(`j.company_id = $${vals.push(req.query.company_id)}`);
+  // BH-40/BH-41: the ledger's search ran over one capped client page; it now
+  // matches the job title and the employer's name in the same WHERE as the count.
+  if (search) {
+    vals.push(likeFilter(search));
+    conds.push(`(j.title ilike $${vals.length} or e.company_name ilike $${vals.length})`);
+  }
   const base = `from job_vacancies j left join employers e on e.id = j.company_id${conds.length ? ` where ${conds.join(' and ')}` : ''}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
   // ADR-065: ledger rows are card-slim (JobPosts renders cards only); the

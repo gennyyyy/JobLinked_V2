@@ -130,3 +130,49 @@ describe('GET /api/employers/:id/jobs card mode (ADR-065)', () => {
     expect(callsOf(/select/)).toHaveLength(0);
   });
 });
+
+// BH-40/BH-41 — the employer JobPosts page searches server-side over the full
+// row (description/requirements included), while the public branch stays
+// untouched and ignores the param entirely.
+describe('GET /api/employers/:id/jobs owner search (BH-41)', () => {
+  const owner = () => loginAs({ id: EMPLOYER, role: 'employer' });
+  const SEARCH_SQL = '(j.title ilike $2 or j.description ilike $2 or j.requirements ilike $2 or j.office ilike $2 or j.location ilike $2)';
+
+  it('matches a description-only keyword through the count and the page query', async () => {
+    stubList(job({ description: 'Operate the CNC machine' }));
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?search=cnc`).set('Cookie', owner());
+    expect(res.status).toBe(200);
+    expect(res.body.data[0].description).toContain('CNC');
+
+    const count = callsOf(/select count\(\*\)::int c from job_vacancies/)[0];
+    const page = callsOf(/^select j\./)[0];
+    for (const call of [count, page]) {
+      expect(call.sql).toContain(SEARCH_SQL);
+      expect(call.params.slice(0, 2)).toEqual([EMPLOYER, '%cnc%']);
+    }
+    expect(page.params).toEqual([EMPLOYER, '%cnc%', 25, 0]);
+  });
+
+  it('escapes LIKE metacharacters in the search param', async () => {
+    stubList([]);
+    await request(app).get(`/api/employers/${EMPLOYER}/jobs?search=50%25_off`).set('Cookie', owner());
+    expect(callsOf(/^select j\./)[0].params[1]).toBe('%50\\%\\_off%');
+  });
+
+  it('requires a single string search value for the owner', async () => {
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?search=a&search=b`).set('Cookie', owner());
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message: 'search must be a string' });
+    expect(callsOf(/job_vacancies/)).toHaveLength(0);
+  });
+
+  it('public branch ignores search: no search clause, no 400 on junk, visibility unchanged', async () => {
+    stubList([job()]);
+    const res = await request(app).get(`/api/employers/${EMPLOYER}/jobs?search=a&search=b`);
+    expect(res.status).toBe(200);
+    const count = callsOf(/select count\(\*\)::int c from job_vacancies/)[0];
+    expect(count.sql).not.toMatch(/ilike/i);
+    expect(count.params).toEqual([EMPLOYER, 'published']);
+    expect(callsOf(/^select j\./)[0].sql).not.toMatch(/ilike/i);
+  });
+});
