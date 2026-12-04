@@ -151,6 +151,22 @@ describe('a custom role is an allow-list (ADR-042)', () => {
   });
 });
 
+// BH-47: the user stat tiles are a users.manage surface (the list beside them
+// is), so a custom role without that key cannot read the aggregate.
+describe('admin user stats need users.manage (BH-47)', () => {
+  it('403 on /admin/users/stats with dashboard.view only', async () => {
+    mocks.user = { id: 'admin-9', role: 'super-admin', customRoleId: 9, permissions: ['dashboard.view'] };
+    const res = await get('/admin/users/stats');
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.message).toContain('users.manage');
+  });
+
+  it('admits /admin/users/stats when users.manage is granted', async () => {
+    mocks.user = { id: 'admin-10', role: 'super-admin', customRoleId: 9, permissions: ['users.manage'] };
+    expect((await get('/admin/users/stats')).status).not.toBe(403);
+  });
+});
+
 // BH-07 (D2): applicant/seeker PII reads require `users.manage`; `dashboard.view`
 // keeps the stats. /admin/stats stays pinned by the ROUTES case above.
 describe('applicant PII reads need users.manage (BH-07)', () => {

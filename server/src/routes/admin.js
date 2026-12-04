@@ -410,12 +410,16 @@ router.post('/admin/system-notifications', ...notifyAdmin, ah(async (req, res) =
          left join public.user_preferences p on p.user_id = u.id
          where coalesce(p.community_announcements, true)`);
       const url = link ? appOrigin() + link : null;
-      // ponytail: sequential loop, chunk/parallelize if opted-in member count grows
-      for (const r of rows) {
-        if (!r.email) continue;
-        try {
-          await sendSystemAnnouncementEmail({ to: r.email, name: r.full_name, title, message, url });
-        } catch { /* next */ }
+      // BH-47: bounded batches of 100 instead of one unbounded sequential loop
+      // (and one-at-a-time latency). Each send still fails alone.
+      const BATCH = 100;
+      for (let i = 0; i < rows.length; i += BATCH) {
+        await Promise.all(rows.slice(i, i + BATCH).map(async (r) => {
+          if (!r.email) return;
+          try {
+            await sendSystemAnnouncementEmail({ to: r.email, name: r.full_name, title, message, url });
+          } catch { /* next */ }
+        }));
       }
     } catch { /* best-effort: the broadcast itself already succeeded and is audited */ }
   })();

@@ -374,6 +374,37 @@ describe('BH-18 — applications and accreditations filters run in SQL', () => {
   });
 });
 
+// BH-47 — the Users page stat tiles come from one aggregate over the same
+// deduplicated role union as the list, so a role-move stale row never counts
+// twice and the tiles cannot drift from the table.
+describe('BH-47 — GET /admin/users/stats', () => {
+  const STATS = /count\(\*\) filter \(where role = 'job-seeker'\)/;
+
+  it('returns the six counters from one DISTINCT ON union aggregate', async () => {
+    on(STATS, () => ({ rows: [{ total: 9, seekers: 5, employers: 3, admins: 1, active: 8, suspended: 1 }] }));
+    const res = await adminGet('/admin/users/stats');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ total: 9, seekers: 5, employers: 3, admins: 1, active: 8, suspended: 1 });
+
+    const agg = callsOf(STATS)[0];
+    // Same dedupe + precedence as GET /admin/users, so one id counts once.
+    expect(agg.sql).toContain('distinct on (id)');
+    expect(agg.sql).toContain('from job_seekers x');
+    expect(agg.sql).toContain('from employers x');
+    expect(agg.sql).toContain('from super_admins x');
+    for (const literal of ["'job-seeker'", "'employer'", "'super-admin'", "'active'"]) {
+      expect(agg.sql).toContain(literal);
+    }
+    expect(agg.sql).toMatch(/order by id, \(profile->>'status' <> 'inactive'\) desc, \(profile->>'status' = 'active'\) desc, ord/);
+  });
+
+  it('→ 403 for a non-admin', async () => {
+    const res = await request(app).get('/api/admin/users/stats').set('Cookie', as(EMPLOYER, 'employer'));
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+});
+
 // C2 — the CSV report builders scanned whole tables; they now bound the scan.
 describe('C2 — report exports are bounded', () => {
   it('applies LIMIT/OFFSET to the row report (page 2)', async () => {

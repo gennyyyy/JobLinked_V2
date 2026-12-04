@@ -69,6 +69,15 @@ const isNumericParam = (v) => v != null && v !== '' && !Number.isNaN(Number(v));
 // 'approved', never from the mere presence of a job.
 const embed = (j) => ({ ...j, employers: j.company_id ? { id: j.company_id, company_name: j.company_name, logo_path: j.logo_path, logo_updated_at: j.logo_updated_at, accreditation_status: j.accreditation_status ?? null } : null });
 
+// BH-37: `remarks` is PESO moderation feedback (approval/rejection notes), not
+// public job data. Public list/detail/by-ids rows select `j.*`, so strip it
+// unless the caller is a super-admin or the owning employer. The employer card
+// branch opts back in for owner/admin at the query level (see that route).
+const withVisibleRemarks = (job, user) => {
+  if (job && !(user && (user.role === 'super-admin' || job.company_id === user.id))) delete job.remarks;
+  return job;
+};
+
 async function loadJob(id) {
   if (!isUuid(id)) return null; // S1: 404, not a 22P02 500
   const { rows } = await pool.query(
@@ -258,7 +267,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
         const job = embed(row);
         delete job.description;
         delete job.requirements;
-        return job;
+        return withVisibleRemarks(job, req.user);
       });
     return res.json({ jobs, total, page: safePage, pageSize: safeSize });
   }
@@ -269,7 +278,7 @@ router.get('/jobs', optionalAuth, ah(async (req, res) => {
      ${whereSql}
      order by j.${orderCol} ${orderDir}, j.id ${orderDir} limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, safeSize, (safePage - 1) * safeSize]);
-  const jobs = rows.map(embed);
+  const jobs = rows.map((r) => withVisibleRemarks(embed(r), req.user));
   res.json({ jobs, total, page: safePage, pageSize: safeSize });
 }));
 
@@ -292,7 +301,7 @@ router.post('/jobs/by-ids', ah(async (req, res) => {
        and (j.deadline is null or j.deadline >= current_date)
        and e.status = 'active' and e.accreditation_status = 'approved'
      order by j.created_at desc, j.id desc`, [unique]);
-  res.json({ jobs: rows.map(embed) });
+  res.json({ jobs: rows.map((r) => withVisibleRemarks(embed(r), null)) });
 }));
 
 router.get('/jobs/fee-filter/terms', auth, requireRole('employer', 'super-admin'), ah(async (_req, res) => {
@@ -303,7 +312,7 @@ router.get('/jobs/:id', optionalAuth, ah(async (req, res) => {
   const job = await loadJob(req.params.id);
   if (!job) return err(res, 404, 'NOT_FOUND', 'Job not found');
   if (!canViewJob(job, req.user)) return err(res, 404, 'NOT_FOUND', 'Job not found');
-  res.json(embed(job));
+  res.json(withVisibleRemarks(embed(job), req.user));
 }));
 
 // applicant_count replaces the embedded job_applications(count). Same
@@ -374,7 +383,7 @@ router.get('/employers/:employerId/jobs', optionalAuth, ah(async (req, res) => {
        count(*) filter (where status = 'draft')::int draft
      from job_vacancies where company_id = $1`, [req.params.employerId])).rows[0];
   if (req.user) void audit(req.user.id, 'job.list.view', 'job_vacancies', null, { companyId: req.params.employerId });
-  res.json({ data: rows.map(embed), total, page: pg.page, pageSize: pg.pageSize, counts });
+  res.json({ data: rows.map((r) => withVisibleRemarks(embed(r), req.user)), total, page: pg.page, pageSize: pg.pageSize, counts });
 }));
 
 const JOB_COLS = ['title', 'office', 'field', 'skills', 'location', 'employment_type', 'work_arrangement', 'salary_min', 'salary_max',

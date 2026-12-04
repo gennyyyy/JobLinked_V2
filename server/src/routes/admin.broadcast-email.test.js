@@ -78,4 +78,31 @@ describe('admin system announcement broadcast email', () => {
     await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(2));
     expect(sendMail.mock.calls[1][0].to).toBe('b@test.local');
   });
+
+  // BH-47: the background loop sends in bounded batches of 100, never one
+  // unbounded burst. Every recipient is still attempted exactly once.
+  it('attempts every send across bounded batches when the list exceeds 100', async () => {
+    const token = loginAs({ id: 'admin-1', role: 'super-admin' });
+    const recipients = Array.from({ length: 150 }, (_, i) => ({ email: `u${i}@test.local`, full_name: `U${i}` }));
+    let inFlight = 0;
+    let peak = 0;
+    sendMail.mockImplementation(async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      return {};
+    });
+    stubBroadcast(recipients);
+
+    const res = await request(app).post('/api/admin/system-notifications')
+      .set('Cookie', token).send(ANNOUNCEMENT);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: 3 });
+    await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(150));
+    // Batched, not unbounded: at most 100 in flight, and more than one.
+    expect(peak).toBeLessThanOrEqual(100);
+    expect(peak).toBeGreaterThan(1);
+  });
 });

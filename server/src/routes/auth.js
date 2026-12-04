@@ -392,9 +392,17 @@ router.get('/auth/me', tokenAuth, ah(async (req, res) => {
       : found.role === 'employer' ? 'employers'
       : found.role === 'super-admin' ? 'super_admins' : null;
     if (table) {
-      await pool.query(`update ${table} set email = $2 where id = $1`, [found.profile.id, tokenEmail]);
-      void audit(req.user.id, 'account.email.sync', table, found.profile.id, { from: found.profile.email, to: tokenEmail });
-      found.profile.email = tokenEmail;
+      // BH-38: the per-table email unique index can reject the sync when
+      // another role row already holds the address (legacy/manual data). That
+      // is a conflict for an admin to repair, not a permanent 500 for the
+      // user: log the id + SQLSTATE only, keep the stored email, continue.
+      try {
+        await pool.query(`update ${table} set email = $2 where id = $1`, [found.profile.id, tokenEmail]);
+        void audit(req.user.id, 'account.email.sync', table, found.profile.id, { from: found.profile.email, to: tokenEmail });
+        found.profile.email = tokenEmail;
+      } catch (e) {
+        logger.error('account_email_sync_failed', { userId: found.profile.id, code: e?.code });
+      }
     }
   }
   // Phase 4, Task 4.1: surface the permission bundle (null = full admin), the

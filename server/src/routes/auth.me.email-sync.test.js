@@ -55,6 +55,29 @@ describe('auth/me email sync', () => {
     expect(audits).toHaveLength(1);
   });
 
+  // BH-38: the per-table email unique index can reject the sync when another
+  // row already holds the address. That is a conflict to leave for an admin —
+  // the request keeps its 200 and the locally stored email.
+  it('a conflicting sync (23505) still answers 200 with the stored email', async () => {
+    mocks.poolQuery.mockImplementation(async (sql) => {
+      if (/update employers/i.test(sql)) {
+        const e = new Error('duplicate key value violates unique constraint');
+        e.code = '23505';
+        throw e;
+      }
+      return { rows: [], rowCount: 1 };
+    });
+
+    const r = await me();
+
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.email).toBe('old@x.com');
+    // A failed sync must not write an audit row claiming it succeeded.
+    const audits = mocks.poolQuery.mock.calls.filter(([sql]) => /insert into audit_logs/i.test(sql));
+    expect(audits).toHaveLength(0);
+  });
+
   it('matching emails perform no update and no audit', async () => {
     mocks.tokenEmail = 'old@x.com';
     const r = await me();

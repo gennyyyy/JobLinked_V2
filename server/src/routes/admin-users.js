@@ -20,6 +20,19 @@ const ROLE_BY_TABLE = Object.fromEntries(Object.entries(USER_TABLES).map(([role,
 // /admin/users union below.
 const TABLE_ORD = { super_admins: 1, employers: 2, job_seekers: 3 };
 
+// The role union shared by the user list and its stats. One id can sit in two
+// tables after a role move (the old row is deactivated, never deleted), so both
+// queries dedupe to ONE row per id chosen exactly like resolveRole: an active
+// row wins, then table precedence. `role` comes from the branch literal.
+const roleUnion = (tables, seekerConds = []) => tables
+  .map((t) => `select '${ROLE_BY_TABLE[t]}' as role, to_jsonb(x) as profile, x.created_at, x.id, ${TABLE_ORD[t]} as ord from ${t} x${
+    t === 'job_seekers' && seekerConds.length ? ` where ${seekerConds.join(' and ')}` : ''}`)
+  .join(' union all ');
+// The DISTINCT ON wrapper: keeps the stale row of a role move out of the
+// result. `columns` is what the caller reads from the deduped row.
+const dedupedUsers = (union, columns) => `from (select distinct on (id) ${columns} from (${union}) t
+    order by id, (profile->>'status' <> 'inactive') desc, (profile->>'status' = 'active') desc, ord) t`;
+
 // Seeker profile filters (Task 2). Only job_seekers owns these columns, so the
 // terms are ignored unless the role filter has narrowed the scan to that table.
 const SEEKER_TERM_MAX = 80;
@@ -69,26 +82,35 @@ router.get('/admin/users', ...admin, ah(async (req, res) => {
   // the per-table columns; `role` is re-attached from the branch literal (the
   // same mapping resolveRole uses). x.id breaks created_at ties so page N and
   // page N+1 can never skip or repeat a row.
-  const union = tables
-    .map((t) => `select '${ROLE_BY_TABLE[t]}' as role, to_jsonb(x) as profile, x.created_at, x.id, ${TABLE_ORD[t]} as ord from ${t} x${
-      t === 'job_seekers' && seekerConds.length ? ` where ${seekerConds.join(' and ')}` : ''}`)
-    .join(' union all ');
   // One row per id, chosen exactly like resolveRole: an active row wins, then
-  // table precedence. A role move deactivates the old row instead of deleting
-  // it (the FK cascade would destroy the user's jobs and applications), so one
-  // id can sit in two tables — DISTINCT ON keeps the stale row out of the list.
-  // The status/search filters run on the deduped row (the user's current
-  // account), so a stale row can never leak through a filter either.
+  // table precedence. The status/search filters run on the deduped row (the
+  // user's current account), so a stale row can never leak through a filter either.
   // ponytail: a ?role= filter naming the OLD table still shows the stale row
   // (the union spans that one table). Scan all three tables under a role
   // filter if that view ever matters — it costs the single-table contract.
-  const base = `from (select distinct on (id) role, profile, created_at, id from (${union}) t
-    order by id, (profile->>'status' <> 'inactive') desc, (profile->>'status' = 'active') desc, ord) t${where}`;
+  const base = `${dedupedUsers(roleUnion(tables, seekerConds), 'role, profile, created_at, id')}${where}`;
   const total = (await pool.query(`select count(*)::int c ${base}`, vals)).rows[0].c;
   const { rows } = await pool.query(
     `select t.role, t.profile ${base} order by t.created_at desc, t.id desc limit $${vals.length + 1} offset $${vals.length + 2}`,
     [...vals, pg.pageSize, (pg.page - 1) * pg.pageSize]);
   res.json({ data: rows.map((r) => ({ ...r.profile, role: r.role })), total, page: pg.page, pageSize: pg.pageSize });
+}));
+
+// BH-47: the Users page stat tiles — ONE aggregate over the same deduplicated
+// union as the list above, so a role-move stale row can never overcount and the
+// tiles cannot drift from the table. `active` is the account status;
+// `suspended` is every other status (the dedupe already dropped stale rows, so
+// 'inactive' only appears for an id whose every row is inactive).
+router.get('/admin/users/stats', ...admin, ah(async (_req, res) => {
+  const { rows: [s] } = await pool.query(
+    `select count(*)::int total,
+       count(*) filter (where role = 'job-seeker')::int seekers,
+       count(*) filter (where role = 'employer')::int employers,
+       count(*) filter (where role = 'super-admin')::int admins,
+       count(*) filter (where profile->>'status' = 'active')::int active,
+       count(*) filter (where profile->>'status' is distinct from 'active')::int suspended
+     ${dedupedUsers(roleUnion(Object.values(USER_TABLES)), 'role, profile, created_at, id')}`);
+  res.json({ total: s.total, seekers: s.seekers, employers: s.employers, admins: s.admins, active: s.active, suspended: s.suspended });
 }));
 
 // One round-trip instead of a per-table scan. Same super-admin → employer →
