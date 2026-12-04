@@ -24,6 +24,8 @@ const STORED = {
   id: 'u1',
   email: 'juana@example.com',
   full_name: 'Juana Santos',
+  first_name: 'juana',
+  last_name: 'santos',
   phone: '09171234567',
   headline: 'Cashier',
   birthdate: '1998-05-04',
@@ -68,7 +70,8 @@ describe('Profile fields and save', () => {
   it('loads the stored profile into the form', async () => {
     await openProfile()
 
-    expect(screen.getByLabelText(/full name/i)).toHaveValue('Juana Santos')
+    expect(screen.getByLabelText(/first name/i)).toHaveValue('Juana')
+    expect(screen.getByLabelText(/last name/i)).toHaveValue('Santos')
     expect(screen.getByLabelText(/contact number/i)).toHaveValue('917 123 4567')
     expect(screen.getByLabelText(/professional headline/i)).toHaveValue('Cashier')
 
@@ -95,7 +98,8 @@ describe('Profile fields and save', () => {
   it('saves the edited details', async () => {
     await openProfile()
 
-    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'Juana S. Santos' } })
+    fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Juanita' } })
+    fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Santos' } })
     fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
 
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
@@ -115,7 +119,8 @@ describe('Profile fields and save', () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
     expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({
-      full_name: 'Juana S. Santos',
+      first_name: 'juanita',
+      last_name: 'santos',
       phone: '+639171234567',
       headline: 'Head cashier',
       barangay_district: 'Bagbaguin',
@@ -123,11 +128,12 @@ describe('Profile fields and save', () => {
       experience_summary: 'Cashier, 2 years',
       skills: ['Data Entry', 'Customer Service'],
     }))
+    expect(updateProfile.mock.calls[0][1]).not.toHaveProperty('full_name')
     expect(updateProfile.mock.calls[0][1]).not.toHaveProperty('education_summary')
     expect(await screen.findByText('Changes saved')).toBeInTheDocument()
   })
 
-  it('shows the success toast before the save request resolves', async () => {
+  it('shows the success toast only after the save request resolves', async () => {
     let resolveSave
     updateProfile.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve }))
     await openProfile()
@@ -135,14 +141,14 @@ describe('Profile fields and save', () => {
     fireEvent.change(screen.getByLabelText(/professional headline/i), { target: { value: 'Head cashier' } })
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
-    // Optimistic: the toast is up while updateProfile is still pending.
-    expect(await screen.findByText('Changes saved')).toBeInTheDocument()
+    // Pending: no success claim yet; the submit button reports the in-flight save.
+    expect(screen.queryByText('Changes saved')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /saving/i })).toBeDisabled()
 
     resolveSave({})
+    expect(await screen.findByText('Changes saved')).toBeInTheDocument()
     // The save succeeded, so the edits are no longer pending and the button hides.
     await waitFor(() => expect(screen.queryByRole('button', { name: /save my profile/i })).not.toBeInTheDocument())
-    expect(screen.getByText('Changes saved')).toBeInTheDocument()
   })
 
   it('shows an error toast and the inline error when the save fails', async () => {
@@ -316,7 +322,7 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
 
     // A failed save jumps to the tab that owns the first error.
-    expect(await screen.findByText('Enter your full name.')).toBeInTheDocument()
+    expect(await screen.findByText('Enter your first name.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))
     await screen.findByText('Choose your barangay.')
@@ -324,8 +330,10 @@ describe('Profile fields and save', () => {
     fireEvent.click(screen.getByRole('tab', { name: /skills/i }))
     await screen.findByText('Add at least one skill.')
 
+    // Education is optional, so an empty list is not an error.
     fireEvent.click(screen.getByRole('tab', { name: /education/i }))
-    await screen.findByText('Add your education history.')
+    await screen.findByText('No education history added')
+    expect(screen.queryByText('Add your education history.')).not.toBeInTheDocument()
 
     expect(updateProfile).not.toHaveBeenCalled()
   })
@@ -334,7 +342,6 @@ describe('Profile fields and save', () => {
     useAuth.mockReturnValue({
       user: {
         ...STORED,
-        full_name: 'juana santos',
         first_name: 'juana',
         last_name: 'santos',
         barangay_district: 'poblacion',
@@ -344,7 +351,6 @@ describe('Profile fields and save', () => {
     })
     await openProfile()
 
-    expect(screen.getByLabelText(/full name/i)).toHaveValue('Juana Santos')
     expect(screen.getByLabelText(/first name/i)).toHaveValue('Juana')
 
     fireEvent.click(screen.getByRole('tab', { name: /address/i }))

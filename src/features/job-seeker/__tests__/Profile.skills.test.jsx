@@ -23,6 +23,8 @@ const STORED = {
   id: 'u1',
   email: 'juana@example.com',
   full_name: 'Juana Santos',
+  first_name: 'juana',
+  last_name: 'santos',
   phone: '09171234567',
   headline: 'Cashier',
   birthdate: '1998-05-04',
@@ -135,6 +137,21 @@ describe('Profile field picker and skills tag box', () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
     expect(updateProfile.mock.calls[0][1].skills).toEqual(['MS Excel', 'Underwater Basket Weaving'])
+  })
+
+  it('commits a typed skill on blur so a following save includes it once', async () => {
+    await openSkills()
+    await screen.findByText('MS Excel')
+
+    const input = screen.getByRole('combobox', { name: /your skills/i })
+    fireEvent.change(input, { target: { value: 'communication' } })
+    fireEvent.blur(input)
+
+    expect(await screen.findByText('communication')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /save my profile/i }))
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(updateProfile.mock.calls[0][1].skills).toEqual(['MS Excel', 'communication'])
   })
 
   it('blocks saving without any skill', async () => {

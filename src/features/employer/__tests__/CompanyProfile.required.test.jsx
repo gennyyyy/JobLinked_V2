@@ -18,6 +18,7 @@ vi.mock('../../../shared/services/images', () => ({
 
 import useAuth from '../../../shared/hooks/useAuth'
 import { getEmployer, updateProfile, provision } from '../../../shared/services/auth'
+import { logoUrl } from '../../../shared/services/images'
 
 // A profile that satisfies everything employer registration requires.
 const COMPLETE_COMPANY = {
@@ -150,6 +151,28 @@ describe('CompanyProfile required fields', () => {
       representative_email: 'maria@company.ph',
       representative_phone: '+639181234567',
     }))
+  })
+
+  it('keeps the saved logo after the profile save re-fetches the company', async () => {
+    const withLogo = {
+      ...COMPLETE_COMPANY,
+      id: 'emp1',
+      has_logo: true,
+      logo_updated_at: '2026-12-01T00:00:00.000Z',
+    }
+    getEmployer.mockResolvedValue(withLogo)
+    logoUrl.mockReturnValue('https://cdn.example/logo.png')
+    // The PATCH response is a bare `returning *` row without the logo fields.
+    updateProfile.mockResolvedValue({ company_name: 'Santa Maria Trading' })
+    await openProfile()
+    expect(screen.getByRole('img', { name: /company logo/i })).toBeInTheDocument()
+
+    touch()
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('img', { name: /company logo/i })).toBeInTheDocument())
+    expect(getEmployer).toHaveBeenCalledTimes(2)
   })
 
   it('strips a representative name typed with symbols and saves', async () => {

@@ -225,6 +225,19 @@ describe('JobSeekerRegister form', () => {
     }
   })
 
+  it('shows an empty education-level placeholder until a level is chosen', () => {
+    renderPage()
+    fillRequired()
+    const level = screen.getByLabelText(/education level/i)
+
+    expect(level).toHaveValue('')
+    expect(screen.getByRole('option', { name: 'Select education level' })).toHaveAttribute('value', '')
+    expect(screen.getByRole('option', { name: 'Elementary' })).toBeInTheDocument()
+
+    fireEvent.change(level, { target: { value: 'College' } })
+    expect(level).toHaveValue('College')
+  })
+
   it('submits the education row via signUp extra', async () => {
     signedUp({ id: 'seeker-1' })
     renderPage()

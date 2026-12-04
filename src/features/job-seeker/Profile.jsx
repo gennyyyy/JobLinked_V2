@@ -10,11 +10,10 @@ import useAuth from '@/shared/hooks/useAuth'
 import { updateProfile } from '@/shared/services/auth'
 import { uploadAvatar, removeAvatar, fetchAvatarObjectUrl, validateImageFile } from '@/shared/services/images'
 import { uploadResume, listResumes, deleteResume, validateFile, signedUrl } from '@/shared/services/documents'
-import { buildFullName, nameChangeLockHelp, nameError, sanitizeName } from '@/shared/utils/names'
+import { nameChangeLockHelp, nameError, sanitizeName } from '@/shared/utils/names'
 import { titleCase } from '@/shared/utils/titleCase'
 import { formatPhoneDisplay, isValidPhone, normalizePhone, withPrefix } from '@/shared/utils/phone'
 import { listEducation, addEducation, removeEducation, listEmployment } from '@/shared/services/seekers'
-import { InlineError } from '@/shared/components/dashboard'
 import Toast from '@/shared/components/Toast'
 import { TextField, SelectField, Notice, EmptyState, StatusBadge } from '@/shared/components/design'
 import TabbedProfileLayout from '@/shared/components/TabbedProfileLayout'
@@ -42,14 +41,13 @@ const isCurrentEmployment = (record) => Boolean(record.is_current) || !record.en
 const PHONE_ERROR = 'Enter a valid Philippine contact number.'
 
 // Person-name inputs: the default strips every non-name character; the `true`
-// fields are the ones where a period is part of the value (Jr., M.). The legacy
-// full name accepts a suffix period too.
+// fields are the ones where a period is part of the value (Jr., M.).
 const NAME_FIELDS = new Map([
-  ['name', true], ['firstName', false], ['middleName', true], ['lastName', false], ['suffix', true],
+  ['firstName', false], ['middleName', true], ['lastName', false], ['suffix', true],
 ])
 
 const EMPTY_FORM = {
-  name: '', firstName: '', middleName: '', lastName: '', suffix: '',
+  firstName: '', middleName: '', lastName: '', suffix: '',
   phone: '', headline: '', birthdate: '', nationality: '', employmentStatus: '',
   lot: '', block: '', barangay: '', address: '', subdivisionBuilding: '',
   cityMunicipality: FIXED_MUNICIPALITY, provinceState: FIXED_PROVINCE, postalCode: FIXED_POSTAL_CODE,
@@ -78,7 +76,6 @@ const ACCOUNT_SETTINGS_SECTIONS = new Set([
 function formFromUser(user) {
   if (!user) return { ...EMPTY_FORM, skills: [] }
   return {
-    name: titleCase(user.full_name || buildFullName(user.first_name, user.middle_name, user.last_name, user.suffix)),
     firstName: titleCase(user.first_name),
     middleName: titleCase(user.middle_name),
     lastName: titleCase(user.last_name),
@@ -257,17 +254,6 @@ function Profile() {
     return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
   }, [photoActionsOpen])
 
-  // A failed save replaces the form with the inline error, so the toast has to
-  // render in this branch too.
-  if (error) {
-    return (
-      <>
-        <InlineError message={error} />
-        <Toast message={toast?.message} variant={toast?.variant} onClose={closeToast} />
-      </>
-    )
-  }
-
   // Skills are free-text chips; PESO's list only supplies canonical casing for
   // the values it lists. Unlisted chips are shown and saved as typed.
   const skillByLower = new Map(skillVocabulary.values.map((entry) => [String(entry).toLowerCase(), entry]))
@@ -314,21 +300,12 @@ function Profile() {
     // ADR-058: while the 30-day lock is open the name fields are disabled, so the
     // stored values are unchanged and not the user's to fix — never re-validate them.
     if (!nameLockHelp) {
-      // Two name modes, matching the save: split names win when any part is set.
-      const hasNameParts = [form.firstName, form.middleName, form.lastName, form.suffix]
-        .some((part) => String(part || '').trim())
-      if (hasNameParts) {
-        if (!form.firstName.trim()) next.firstName = 'Enter your first name.'
-        else if (nameError(form.firstName)) next.firstName = nameError(form.firstName)
-        if (!form.lastName.trim()) next.lastName = 'Enter your last name.'
-        else if (nameError(form.lastName)) next.lastName = nameError(form.lastName)
-        if (nameError(form.middleName, true)) next.middleName = nameError(form.middleName, true)
-        if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
-      } else if (form.name.trim().length < 3) {
-        next.name = 'Enter your full name.'
-      } else if (nameError(form.name, true)) {
-        next.name = nameError(form.name, true)
-      }
+      if (!form.firstName.trim()) next.firstName = 'Enter your first name.'
+      else if (nameError(form.firstName)) next.firstName = nameError(form.firstName)
+      if (!form.lastName.trim()) next.lastName = 'Enter your last name.'
+      else if (nameError(form.lastName)) next.lastName = nameError(form.lastName)
+      if (nameError(form.middleName, true)) next.middleName = nameError(form.middleName, true)
+      if (nameError(form.suffix, true)) next.suffix = nameError(form.suffix, true)
     }
     if (!isValidPhone(form.phone)) next.phone = PHONE_ERROR
     if (!form.birthdate) next.birthdate = 'Enter your birthday.'
@@ -338,16 +315,14 @@ function Profile() {
     if (form.address.trim().length < 5) next.address = 'Enter your address.'
     if (!form.cityMunicipality) next.cityMunicipality = 'Choose your city / municipality.'
     if (!form.provinceState) next.provinceState = 'Choose your province.'
-    if (!educationLoading && !educationLoadError && !educationList.length) next.education = 'Add your education history.'
     if (!skillChips.length) next.skills = 'Add at least one skill.'
     setErrors(next)
     if (Object.keys(next).length) {
       // Show the tab that owns the first error so its message is not hidden.
       setTab(
-        next.name || next.firstName || next.middleName || next.lastName || next.suffix || next.phone || next.birthdate || next.nationality || next.employmentStatus ? 'personal'
+        next.firstName || next.middleName || next.lastName || next.suffix || next.phone || next.birthdate || next.nationality || next.employmentStatus ? 'personal'
           : next.barangay || next.address || next.cityMunicipality || next.provinceState ? 'address'
-            : next.skills ? 'skills'
-              : 'education',
+            : 'skills',
       )
     }
     return Object.keys(next).length === 0
@@ -357,12 +332,8 @@ function Profile() {
     event.preventDefault()
     setToast(null)
     if (!validate()) return
-    // Optimistic: confirm as soon as the save starts; the catch swaps in the
-    // error toast if a request fails.
-    setToast({ message: 'Changes saved', variant: 'success' })
     setSaving(true)
     try {
-      const hasComponents = [form.firstName, form.middleName, form.lastName, form.suffix].some((v) => String(v || '').trim())
       const phone = normalizePhone(form.phone)
       const submitted = { ...form, phone }
       const patch = {
@@ -385,22 +356,20 @@ function Profile() {
         preferred_location: form.preferredLocation.trim() || null,
         skills: skillChips,
       }
-      // ADR-058: locked name fields are disabled and unchanged — omit them (and
-      // full_name) so a pre-rule stored value cannot 400 an unrelated save.
+      // ADR-058: locked name fields are disabled and unchanged — omit them so a
+      // pre-rule stored value cannot 400 an unrelated save.
       if (!nameLockHelp) {
-        if (hasComponents) {
-          patch.first_name = form.firstName.trim().toLowerCase()
-          patch.middle_name = form.middleName.trim().toLowerCase()
-          patch.last_name = form.lastName.trim().toLowerCase()
-          patch.suffix = form.suffix.trim().toLowerCase()
-        } else {
-          patch.full_name = form.name.trim()
-        }
+        patch.first_name = form.firstName.trim().toLowerCase()
+        patch.middle_name = form.middleName.trim().toLowerCase()
+        patch.last_name = form.lastName.trim().toLowerCase()
+        patch.suffix = form.suffix.trim().toLowerCase()
       }
       await updateProfile(user.id, patch)
       if (refreshUser) await refreshUser(user)
       setForm((previous) => ({ ...previous, phone }))
       setPristine(JSON.stringify(submitted))
+      setError('')
+      setToast({ message: 'Changes saved', variant: 'success' })
     } catch (err) {
       setError(err.message || 'Failed to save profile')
       setToast({ message: 'Changes not saved', variant: 'error' })
@@ -548,6 +517,7 @@ function Profile() {
         savingLabel="Saving…"
         showSave={dirty && activeTab !== 'account' && activeTab !== 'resumes'}
         saveHint="Changes are saved to your JobLinked account."
+        error={error}
         sidebar={<PrivacyPanel />}
       >
             <TabsContent value="personal">
@@ -612,7 +582,14 @@ function Profile() {
             </div>
             <div className="flex flex-col gap-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Full Name" required value={show('name')} onChange={(event) => setField('name', event.target.value)} error={errors.name} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="First Name" required placeholder="e.g. Juan" value={show('firstName')} onChange={(event) => setField('firstName', event.target.value)} error={errors.firstName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Middle Name" placeholder="e.g. Santos" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} error={errors.middleName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Last Name" required placeholder="e.g. Dela Cruz" value={show('lastName')} onChange={(event) => setField('lastName', event.target.value)} error={errors.lastName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+                <TextField label="Suffix" placeholder="e.g. Jr., Sr., III" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} error={errors.suffix} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField label="Birthday" required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={(event) => setField('birthdate', event.target.value)} error={errors.birthdate} />
+                <SelectField label="Nationality" required placeholder="Select nationality" options={nationalities} value={form.nationality} onChange={(event) => setField('nationality', event.target.value)} error={errors.nationality} />
                 <TextField
                   label="Contact Number"
                   required
@@ -633,16 +610,6 @@ function Profile() {
                   }}
                   error={errors.phone}
                 />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="First Name" required placeholder="e.g. Juan" value={show('firstName')} onChange={(event) => setField('firstName', event.target.value)} error={errors.firstName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Middle Name" placeholder="e.g. Santos" value={show('middleName')} onChange={(event) => setField('middleName', event.target.value)} error={errors.middleName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Last Name" required placeholder="e.g. Dela Cruz" value={show('lastName')} onChange={(event) => setField('lastName', event.target.value)} error={errors.lastName} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-                <TextField label="Suffix" placeholder="e.g. Jr., Sr., III" value={show('suffix')} onChange={(event) => setField('suffix', event.target.value)} error={errors.suffix} disabled={Boolean(nameLockHelp)} help={nameLockHelp || undefined} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Birthday" required type="date" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={(event) => setField('birthdate', event.target.value)} error={errors.birthdate} />
-                <SelectField label="Nationality" required placeholder="Select nationality" options={nationalities} value={form.nationality} onChange={(event) => setField('nationality', event.target.value)} error={errors.nationality} />
                 <SelectField label="Employment Status" required placeholder="Select status" options={['Employed','Unemployed','Underemployed','Fresh Graduate','Student']} value={form.employmentStatus} onChange={(event) => setField('employmentStatus', event.target.value)} error={errors.employmentStatus} />
               </div>
               <TextField label="Professional Headline" value={form.headline} onChange={(event) => setField('headline', event.target.value)} />

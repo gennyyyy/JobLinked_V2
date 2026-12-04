@@ -51,6 +51,7 @@ export default function TagField({ label, value, onChange, placeholder, help, er
     <input
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
+      onBlur={addTag}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'Enter' || event.key === ',') {

@@ -277,7 +277,9 @@ function CompanyProfile() {
       // Route through updateProfile so the audit log is written and the
       // update is always pinned to the authenticated user's own row (user.id).
       const updated = await updateProfile(user.id, patch);
-      setCompany(updated);
+      // The PATCH response is a bare employers row; re-fetch the enriched
+      // projection so has_logo/logo_updated_at stay on the page.
+      setCompany((await getEmployer()) || updated);
       // Refresh auth context so user.company_name etc. stay current everywhere
       if (refreshUser) await refreshUser(user);
 

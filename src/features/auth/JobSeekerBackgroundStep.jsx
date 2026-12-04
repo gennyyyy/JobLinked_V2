@@ -20,7 +20,7 @@ function JobSeekerBackgroundStep({ form, errors, set, education, setEducation, e
                 <div>
                   <Label htmlFor="education-level" className="mb-1 text-xs text-muted-foreground">Education Level</Label>
                   <FormSelect aria-label="Education level" id="education-level" value={education.level} onChange={(e) => setEducation({ ...education, level: e.target.value })} className="form-field">
-
+                    <option value="">Select education level</option>
                     {EDUCATION_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
                   </FormSelect>
                 </div>

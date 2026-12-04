@@ -25,6 +25,8 @@ const STORED = {
   id: 'u1',
   email: 'juana@example.com',
   full_name: 'Juana Santos',
+  first_name: 'juana',
+  last_name: 'santos',
   phone: '09171234567',
   birthdate: '1998-05-04',
   employment_status: 'Employed',
@@ -96,28 +98,14 @@ describe('Profile required fields', () => {
     expect(screen.getByRole('tab', { name: /address/i })).toHaveAttribute('aria-selected', 'true')
   })
 
-  it('requires the last name when the split name fields are used', async () => {
-    useAuth.mockReturnValue({
-      user: { ...STORED, first_name: 'juana', last_name: 'santos' },
-      refreshUser: vi.fn(),
-    })
+  it('requires the last name', async () => {
     await openProfile()
 
     fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: '' } })
     save()
 
     expect(await screen.findByText('Enter your last name.')).toBeInTheDocument()
-    expect(screen.queryByText('Enter your full name.')).not.toBeInTheDocument()
     expect(updateProfile).not.toHaveBeenCalled()
-  })
-
-  it('still saves a legacy profile that only has a full name', async () => {
-    await openProfile()
-    touch()
-    save()
-
-    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
-    expect(updateProfile).toHaveBeenCalledWith('u1', expect.objectContaining({ full_name: 'Juana Santos' }))
   })
 
   it('strips a name typed with digits or symbols and saves the cleaned value', async () => {
@@ -142,15 +130,6 @@ describe('Profile required fields', () => {
       suffix: 'jr',
     }))
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
-  })
-
-  it('strips a digit typed into the legacy full name', async () => {
-    await openProfile()
-
-    const fullName = screen.getByLabelText(/^Full Name/)
-    fireEvent.change(fullName, { target: { value: 'Juan123' } })
-
-    expect(fullName).toHaveValue('Juan')
   })
 
   it('blocks a first name that contains numbers and says letters only', async () => {
@@ -184,33 +163,6 @@ describe('Profile required fields', () => {
   it('still saves a middle name and suffix that contain periods', async () => {
     useAuth.mockReturnValue({
       user: { ...STORED, first_name: 'Juana', middle_name: 'M.', last_name: 'Santos', suffix: 'Jr.' },
-      refreshUser: vi.fn(),
-    })
-    await openProfile()
-    touch()
-    save()
-
-    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
-    expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
-  })
-
-  it('blocks a legacy full name that contains numbers and says letters only', async () => {
-    useAuth.mockReturnValue({
-      user: { ...STORED, full_name: 'Juan123' },
-      refreshUser: vi.fn(),
-    })
-    await openProfile()
-    touch()
-    save()
-
-    expect(await screen.findByText('Use letters only — numbers and symbols are not allowed.')).toBeInTheDocument()
-    expect(screen.getByLabelText(/^Full Name/)).toHaveAttribute('aria-invalid', 'true')
-    expect(updateProfile).not.toHaveBeenCalled()
-  })
-
-  it('still saves a legacy full name that contains a suffix period', async () => {
-    useAuth.mockReturnValue({
-      user: { ...STORED, full_name: 'Juan Dela Cruz Jr.' },
       refreshUser: vi.fn(),
     })
     await openProfile()
@@ -297,10 +249,44 @@ describe('Profile required fields', () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalled())
     const payload = updateProfile.mock.calls[0][1]
-    for (const key of ['first_name', 'middle_name', 'last_name', 'suffix', 'full_name']) {
+    for (const key of ['first_name', 'middle_name', 'last_name', 'suffix']) {
       expect(payload).not.toHaveProperty(key)
     }
     expect(screen.queryByText('Use letters only — numbers and symbols are not allowed.')).not.toBeInTheDocument()
+  })
+
+  it('saves with no education history and does not force the education tab', async () => {
+    listEducation.mockResolvedValue([])
+    await openProfile()
+    touch()
+    save()
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled())
+    expect(screen.queryByText('Add your education history.')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /personal/i })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /education/i })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('keeps the form mounted and editable when the save fails', async () => {
+    updateProfile.mockRejectedValueOnce(new Error('Profile could not be saved'))
+    await openProfile()
+    fireEvent.change(screen.getByLabelText(/^First Name/), { target: { value: 'Juanita' } })
+    save()
+
+    expect(await screen.findByText('Profile could not be saved')).toBeInTheDocument()
+    expect(screen.getByText('Changes not saved')).toBeInTheDocument()
+
+    const first = screen.getByLabelText(/^First Name/)
+    expect(first).toHaveValue('Juanita')
+    fireEvent.change(first, { target: { value: 'Juanita Marie' } })
+    expect(first).toHaveValue('Juanita Marie')
+
+    // A later successful save clears the banner and keeps the user on the form.
+    updateProfile.mockResolvedValueOnce({})
+    save()
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText('Profile could not be saved')).not.toBeInTheDocument())
+    expect(await screen.findByText('Changes saved')).toBeInTheDocument()
   })
 
   it('prefills nationality and blocks a blank one', async () => {
@@ -318,7 +304,7 @@ describe('Profile required fields', () => {
   it('marks required controls with a red asterisk and leaves optional ones unmarked', async () => {
     await openProfile()
 
-    for (const name of [/^Full Name/, /^Contact Number/, /^First Name/, /^Last Name/, /^Birthday/, /^Nationality/, /^Employment Status/]) {
+    for (const name of [/^Contact Number/, /^First Name/, /^Last Name/, /^Birthday/, /^Nationality/, /^Employment Status/]) {
       expect(hasMarker(name), `required marker missing on ${name}`).toBe(true)
     }
     for (const name of [/^Middle Name/, /^Suffix/]) {
