@@ -24,6 +24,8 @@ const STORED = {
   id: 'u1',
   email: 'juana@example.com',
   full_name: 'Juana Santos',
+  first_name: 'juana',
+  last_name: 'santos',
   phone: '09171234567',
   headline: 'Cashier',
   birthdate: '1998-05-04',

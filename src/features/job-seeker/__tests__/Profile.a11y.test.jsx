@@ -45,7 +45,7 @@ describe('Profile accessibility', () => {
     expect(screen.getByRole('tab', { name: /my resumes/i })).toBeInTheDocument()
 
     for (const name of [
-      /full name/i, /contact number/i, /professional headline/i, 'Profile Picture',
+      /first name/i, /contact number/i, /professional headline/i, 'Profile Picture',
     ]) {
       expect(screen.getByLabelText(name)).toBeInTheDocument()
     }
@@ -70,7 +70,7 @@ describe('Profile accessibility', () => {
 
   it('shows no validation message until the form is submitted', async () => {
     await openProfile()
-    expect(screen.queryByText('Enter your full name.')).toBeNull()
+    expect(screen.queryByText('Enter your first name.')).toBeNull()
   })
 
   it('keeps the save hint in a status region', async () => {
