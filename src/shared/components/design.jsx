@@ -16,10 +16,10 @@ import { cn } from "@/lib/utils";
 import { prefetchRoute } from "@/shared/lib/routeLoaders";
 import logoImage from "@/assets/logo-256.png";
 import wordmarkImage from "@/assets/wordmark-400.png";
-export function Logo({ light = false, compact = false, imageSrc = logoImage, wordmarkSrc = wordmarkImage, }) {
+export function Logo({ light = false, compact = false, imageSrc = logoImage, wordmarkSrc = wordmarkImage, to = "/", }) {
     // Local brand marks: the same files the public header ships, so no page
     // depends on a third-party blob host for its logo.
-    return (<Link to="/" className="inline-flex shrink-0 items-center gap-2.5" aria-label="JobLinked home">
+    return (<Link to={to} className="inline-flex shrink-0 items-center gap-2.5" aria-label="JobLinked home">
       {compact ? (<img src={imageSrc} alt="" width={256} height={256} decoding="async" className="size-9 shrink-0 rounded-full object-cover"/>) : (<>
           <img src={imageSrc} alt="JobLinked logo" width={256} height={256} decoding="async" className="size-11 shrink-0 rounded-full object-cover"/>
           <img src={wordmarkSrc} alt="JobLinked" width={400} height={133} decoding="async" className="h-auto w-[150px] object-contain"/>

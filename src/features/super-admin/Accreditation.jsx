@@ -399,7 +399,7 @@ export default function Accreditation() {
                   <TableCell className="whitespace-nowrap">
                     {new Date(item.submitted_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}
                   </TableCell>
-                  <TableCell>{item.documents?.length ? `${item.documents.length} documents` : 'View documents'}</TableCell>
+                  <TableCell>View documents</TableCell>
                   <TableCell><StatusBadge status={STATUS_LABELS[item.status] || item.status} /></TableCell>
                   <TableCell>
                     <Button variant="outline" onClick={() => setViewing(item)} aria-label={`Review ${titleCase(item.employers?.company_name)}`}>

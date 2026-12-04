@@ -80,6 +80,12 @@ describe('Accreditation management', () => {
     expect(screen.getByRole('button', { name: /review acme corp/i })).toBeInTheDocument()
   })
 
+  it('renders a plain View documents cell when the list has no document count', async () => {
+    render(<Accreditation />)
+    expect(await screen.findByText('View documents')).toBeInTheDocument()
+    expect(screen.queryByText(/\d+ documents/i)).toBeNull()
+  })
+
   it('accredits a pending employer via updateAccreditation', async () => {
     await openReview()
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Users, X } from "lucide-react";
 import useDialog from "../../shared/hooks/useDialog";
 import { H3, StatusBadge } from "../../shared/components/design";
-import { formatSalary } from "./jobPostFields";
+import { formatSalary, POSTING_LABELS } from "./jobPostFields";
 import { titleCase } from "../../shared/utils/titleCase";
 
 // Section label/value pair inside the read-only detail dialog.
@@ -33,7 +33,7 @@ export default function JobPostDetailDialog({ job, company, onClose, onEdit, onT
         <div className="flex items-start justify-between gap-3 border-b pb-4">
           <div className="min-w-0">
             <div className="mb-2 flex items-center gap-2">
-              <StatusBadge status={job.status === "published" ? "Published" : job.status === "closed" ? "Closed" : "Draft"} />
+              <StatusBadge status={POSTING_LABELS[job.status] || job.status} />
               {job.office && <span className="truncate text-micro text-muted-foreground">Dept: {job.office}</span>}
             </div>
             <h2 id="job-view-title" className="text-xl font-semibold tracking-[-.02em] text-navy">{job.title}</h2>

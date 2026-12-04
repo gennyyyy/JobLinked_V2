@@ -95,6 +95,31 @@ describe('Super-admin Dashboard', () => {
     expect(screen.getByText('job.update')).toBeInTheDocument()
   })
 
+  it('renders activity target and actor from the audit contract', async () => {
+    await renderDashboard(STATS, ACCS, {
+      data: [
+        { id: 'l1', action: 'job.update', target_name: 'Welder posting', actor_name: 'Jane Cruz', created_at: '2026-02-02T00:00:00.000Z' },
+        { id: 'l2', action: 'auth.login', entity: 'profiles', actor_email: 'joe@example.com', created_at: '2026-02-03T00:00:00.000Z' },
+      ],
+    })
+
+    expect(screen.getByText('Welder posting · Jane Cruz')).toBeInTheDocument()
+    expect(screen.getByText('profiles · joe@example.com')).toBeInTheDocument()
+    expect(screen.queryByText(/undefined/i)).toBeNull()
+    expect(screen.queryByText(/invalid date/i)).toBeNull()
+  })
+
+  it('omits the date line for an unparseable created_at instead of rendering Invalid Date', async () => {
+    await renderDashboard(STATS, ACCS, {
+      data: [{ id: 'l1', action: 'job.update', target_name: 'Welder', actor_name: 'Jane', created_at: 'not-a-date' }],
+    })
+
+    expect(screen.getByText('job.update')).toBeInTheDocument()
+    expect(screen.getByText('Welder · Jane')).toBeInTheDocument()
+    expect(screen.queryByText(/invalid date/i)).toBeNull()
+    expect(document.querySelector('time')).toBeNull()
+  })
+
   it('omits the Placements card when placedApplicants is missing', async () => {
     const rest = { ...STATS }
     delete rest.placedApplicants

@@ -219,11 +219,12 @@ describe('Login apply intent (ADR-063)', () => {
     expect(await screen.findByText('seeker home')).toBeInTheDocument()
   })
 
-  it('lands an already-signed-in seeker with an intent on the job page', () => {
+  it('sends an already-signed-in seeker to the portal home without consuming the intent', () => {
     useAuth.mockReturnValue({ user: { id: '1', role: 'job-seeker' } })
     stashApplyIntent('42')
     renderWithRoutes()
-    expect(screen.getByText('seeker job page')).toBeInTheDocument()
+    expect(screen.getByText('seeker home')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('joblinked:applyIntent'))).toEqual({ id: '42', at: expect.any(Number) })
   })
 })
 

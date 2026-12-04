@@ -41,10 +41,10 @@ function Login() {
   const portalPath = (nextRole) => PORTALS.find((p) => p.key === nextRole)?.homePath || '/'
 
   if (loading) return <LoadingScreen />
-  if (user && homePath) {
-    const applyPath = takeApplyIntent()
-    return <Navigate to={applyPath && signedInRole === 'job-seeker' ? applyPath : homePath} replace />
-  }
+  // The already-signed-in redirect never reads the apply intent: a render is
+  // not a user action, and StrictMode double-invokes it. handleSubmit and
+  // handleVerifyMfa consume the intent after a successful sign-in.
+  if (user && homePath) return <Navigate to={homePath} replace />
 
   async function handleSubmit(event) {
     event.preventDefault()

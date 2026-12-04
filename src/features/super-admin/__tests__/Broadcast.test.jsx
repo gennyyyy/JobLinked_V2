@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', () => ({
   sendSystemNotification: vi.fn(),
@@ -35,6 +35,16 @@ describe('Broadcast', () => {
     expect(await screen.findByText('No announcements match this search.')).toBeTruthy()
   })
 
+  it('describes broadcasts as in-app only', () => {
+    render(<Broadcast />)
+    expect(screen.queryByText(/peso services page/i)).toBeNull()
+    expect(screen.getByText(/in-app inboxes/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /create announcement/i }))
+    expect(screen.queryByText(/peso services page/i)).toBeNull()
+    expect(within(screen.getByRole('dialog')).getByText(/in in-app inboxes/i)).toBeInTheDocument()
+  })
+
   it('lists published notices and filters them by search', async () => {
     listNotifications.mockResolvedValue({
       data: [
@@ -46,10 +56,20 @@ describe('Broadcast', () => {
     render(<Broadcast />)
     expect(await screen.findByText('Job fair')).toBeInTheDocument()
     expect(screen.queryByText('Not a notice')).toBeNull()
+    expect(screen.getAllByText('Published')).toHaveLength(2)
+    expect(screen.queryByText(/expires/i)).toBeNull()
+    expect(screen.queryByText(/no expiry planned/i)).toBeNull()
 
     fireEvent.change(screen.getByPlaceholderText(/search announcements/i), { target: { value: 'skills' } })
     expect(screen.queryByText('Job fair')).toBeNull()
     expect(screen.getByText('Skills training')).toBeInTheDocument()
+  })
+
+  it('has no expiry field in the compose form', () => {
+    render(<Broadcast />)
+    fireEvent.click(screen.getByRole('button', { name: /create announcement/i }))
+    expect(screen.queryByLabelText(/expiry date/i)).toBeNull()
+    expect(screen.queryByDisplayValue(/^\d{4}-\d{2}-\d{2}$/)).toBeNull()
   })
 
   it('sends a broadcast and reports the recipient count', async () => {
@@ -60,6 +80,6 @@ describe('Broadcast', () => {
     fireEvent.click(screen.getByRole('button', { name: /save notice/i }))
 
     expect(await screen.findByText('Broadcast sent to 3 user(s).')).toBeInTheDocument()
-    expect(sendSystemNotification).toHaveBeenCalledWith({ title: 'Job fair', message: 'Saturday at the plaza', expires_at: null })
+    expect(sendSystemNotification).toHaveBeenCalledWith({ title: 'Job fair', message: 'Saturday at the plaza' })
   })
 })

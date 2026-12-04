@@ -42,6 +42,18 @@ describe('legal service', () => {
     expect(api.get).toHaveBeenCalledTimes(1)
   })
 
+  it('returns the new body after a save without a reload', async () => {
+    api.get.mockResolvedValue({ body: 'old body' })
+    await expect(getLegal('privacy')).resolves.toBe('old body')
+
+    api.patch.mockResolvedValue({ body: 'new body' })
+    await updateLegal('privacy', 'new body')
+
+    api.get.mockResolvedValue({ body: 'new body' })
+    await expect(getLegal('privacy')).resolves.toBe('new body')
+    expect(api.get).toHaveBeenCalledTimes(2)
+  })
+
   it('updateLegal patches the admin endpoint', async () => {
     api.patch.mockResolvedValue({ body: 'new body' })
     await updateLegal('privacy', 'new body')

@@ -24,9 +24,19 @@ function renderLayout(path, props = {}) {
 }
 
 describe('Portal shell logo target', () => {
-  it('links the logo to the public home like the reference shell', () => {
+  it('links the logo to the portal home, not the session-destroying public home', () => {
     renderLayout('/super-admin')
-    expect(screen.getByRole('link', { name: /joblinked home/i })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: /joblinked home/i })).toHaveAttribute('href', '/super-admin')
+  })
+
+  it('uses the role home for an employer portal', () => {
+    useAuth.mockReturnValue({ user: { id: 'e1', role: 'employer', full_name: 'Acme HR' }, logout: vi.fn() })
+    render(
+      <MemoryRouter initialEntries={['/employer']}>
+        <TopNavLayout role="employer" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: /joblinked home/i })).toHaveAttribute('href', '/employer')
   })
 })
 

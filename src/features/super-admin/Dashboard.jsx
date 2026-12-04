@@ -9,6 +9,14 @@ import useAuth from '@/shared/hooks/useAuth'
 import { CompanyMark, EmptyState, PageHeading, Panel, StatCards, StatusBadge } from '@/shared/components/design'
 import { titleCase } from '@/shared/utils/titleCase'
 
+// Audit rows carry created_at as an ISO timestamp; a missing or malformed value
+// must not turn into the literal "Invalid Date".
+const activityDate = (value) => {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
 export default function Dashboard() {
   const { user } = useAuth() || {}
   const [stats, setStats] = useState(null)
@@ -114,16 +122,24 @@ export default function Dashboard() {
         <div className="flex min-w-0 flex-col gap-6">
           <Panel title="Recent workspace activity" description="changes across all three roles.">
             <ol className="flex flex-col gap-5">
-              {logs.length ? logs.map((log) => (
-                <li key={log.id} className="flex gap-3">
-                  <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
-                  <div>
-                    <p className="text-xs font-medium leading-5 text-navy">{log.action}</p>
-                    <p className="mt-1 text-micro leading-5 text-muted-foreground">{log.target} · {log.actor}</p>
-                    <time className="text-micro text-muted-foreground" dateTime={log.date}>{new Date(log.date).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}</time>
-                  </div>
-                </li>
-              )) : <li className="text-xs text-muted-foreground">Activity will appear here.</li>}
+              {logs.length ? logs.map((log) => {
+                const date = activityDate(log.created_at)
+                const meta = [log.target_name || log.entity, log.actor_name || log.actor_email].filter(Boolean).join(' · ')
+                return (
+                  <li key={log.id} className="flex gap-3">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                    <div>
+                      <p className="text-xs font-medium leading-5 text-navy">{log.action}</p>
+                      {meta && <p className="mt-1 text-micro leading-5 text-muted-foreground">{meta}</p>}
+                      {date && (
+                        <time className="text-micro text-muted-foreground" dateTime={log.created_at}>
+                          {date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </time>
+                      )}
+                    </div>
+                  </li>
+                )
+              }) : <li className="text-xs text-muted-foreground">Activity will appear here.</li>}
             </ol>
             <Link to="/super-admin/logs" className="text-link mt-4 text-xs">View full audit log<ArrowRight className="size-3" /></Link>
           </Panel>

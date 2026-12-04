@@ -14,5 +14,10 @@ export function getLegal(key) {
 }
 
 export function updateLegal(key, body) {
-  return api.patch(`admin/legal/${key}`, { body })
+  return api.patch(`admin/legal/${key}`, { body }).then((res) => {
+    // The legal pages cache the first fetch for the tab's lifetime; a saved edit
+    // must be visible on "View published" without a reload.
+    cache.delete(key)
+    return res
+  })
 }

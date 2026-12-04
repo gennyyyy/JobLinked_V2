@@ -185,7 +185,7 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
   const sidebar = (small = false) => (
     <div className="flex h-full flex-col">
       <div className={cn('flex h-[85px] items-center px-6 transition-[padding] duration-300 ease-out', collapsed && !small && 'justify-center px-0')}>
-        <Logo compact={collapsed && !small} />
+        <Logo compact={collapsed && !small} to={home} />
       </div>
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3" aria-label={`${label} navigation`}>
         {navigation.map(({ label: title, path, icon: Icon, end }) => {

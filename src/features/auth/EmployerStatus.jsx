@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { getEmployer } from '@/shared/services/auth'
 import LoadingScreen from '@/shared/components/LoadingScreen'
 import { LinkButton } from '@/shared/components/design'
+import { ACCREDITATION_LABELS } from '../employer/jobPostFields'
 import { titleCase } from '@/shared/utils/titleCase'
 import useAuth from '@/shared/hooks/useAuth'
 
@@ -77,7 +78,7 @@ export default function EmployerStatus() {
             <CardTitle className="mt-1 text-2xl">{titleCase(employer.company_name)}</CardTitle>
           </div>
           <Badge variant="secondary" className={isApproved ? 'bg-success-soft text-success' : isRejected || isRevoked ? 'bg-danger-soft text-destructive' : 'bg-blue-soft text-primary'}>
-            {status === 'pending' ? 'Under Review' : status}
+            {ACCREDITATION_LABELS[status] || titleCase(status)}
           </Badge>
         </div>
       </CardHeader>
