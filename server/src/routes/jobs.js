@@ -118,7 +118,7 @@ router.get('/public/stats', ah(async (_req, res) => {
        (select count(*)::int from job_vacancies
         where status = 'published' and (deadline is null or deadline >= current_date)) as open_jobs,
        (select count(*)::int from employers where status = 'active') as employers,
-       (select count(*)::int from job_seekers) as job_seekers,
+       (select count(*)::int from job_seekers where status = 'active') as job_seekers,
        (select count(distinct lower(btrim(location)))::int from job_vacancies
         where status = 'published' and (deadline is null or deadline >= current_date)
           and nullif(btrim(location), '') is not null) as barangays_covered`

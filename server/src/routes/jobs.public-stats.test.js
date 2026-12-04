@@ -36,8 +36,9 @@ describe('GET /public/stats', () => {
     const [query] = mocks.poolQuery.mock.calls[0];
     expect(query).toContain("status = 'published'");
     expect(query).toContain("deadline is null or deadline >= current_date");
-    expect(query).toContain("where status = 'active'");
-    expect(query).toContain('from job_seekers');
+    expect(query).toContain("from employers where status = 'active'");
+    // BH-48/A4: the seeker count follows the same rule as employers — active only.
+    expect(query).toContain("from job_seekers where status = 'active'");
     expect(query).toContain('count(distinct lower(btrim(location)))');
   });
 

@@ -101,6 +101,7 @@ function readAiState() {
 // Browse Jobs and Saved jobs (saved=true renders the collection variant).
 export default function JobsBrowser({ saved = false, jobHref }) {
   const { user } = useAuth()
+  const userId = user?.id
   // Only a job-seeker may call the match endpoint; everyone else gets the
   // login or account-type block instead of a request they cannot make.
   const isJobSeeker = user?.role === 'job-seeker'
@@ -125,7 +126,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   const [poolNonce, setPoolNonce] = useState(0)
   const [jobs, setJobs] = useState([])
   const [total, setTotal] = useState(0)
-  const [savedIds, setSavedIds] = useState(() => getSavedJobIds())
+  const [savedIds, setSavedIds] = useState(() => getSavedJobIds(userId))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [fieldOptions, setFieldOptions] = useState([])
@@ -133,7 +134,22 @@ export default function JobsBrowser({ saved = false, jobHref }) {
   // the rows the user is looking at now.
   const reqSeq = useRef(0)
 
-  useEffect(() => subscribeSavedJobs(() => setSavedIds(getSavedJobIds())), [])
+  // Saved ids belong to the account (BH-27): the first read of a new identity
+  // replaces the previous user's list, never merges it. The initial read is
+  // deferred one microtask — the hooks lint rule forbids a synchronous setState
+  // in an effect body (same pattern as the list effects). The list identity
+  // stays stable when nothing changed, so the saved-mode read never re-runs
+  // just because the component mounted.
+  useEffect(() => {
+    let active = true
+    const sync = () => setSavedIds((prev) => {
+      const next = getSavedJobIds(userId)
+      return next.length === prev.length && next.every((id, index) => id === prev[index]) ? prev : next
+    })
+    Promise.resolve().then(() => { if (active) sync() })
+    const unsubscribe = subscribeSavedJobs(sync)
+    return () => { active = false; unsubscribe() }
+  }, [userId])
 
   // 300 ms of quiet is the keyword's signal to fetch; select filters stay
   // instant (they already reset the page).
@@ -420,7 +436,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
         : null
 
   function toggleSave(id) {
-    setSavedIds(toggleSavedJob(id))
+    setSavedIds(toggleSavedJob(id, userId))
   }
 
   const filterFields = (prefix) => (
@@ -485,7 +501,7 @@ export default function JobsBrowser({ saved = false, jobHref }) {
     <>
       <div className="flex flex-col gap-7 lg:flex-row">
         {!saved && (
-          <aside className="surface h-fit w-full shrink-0 lg:sticky lg:top-[90px] lg:z-10 lg:max-h-[calc(100vh-110px)] lg:w-[235px] lg:self-start lg:overflow-y-auto">
+          <aside className="surface no-scrollbar h-fit w-full shrink-0 lg:sticky lg:top-[90px] lg:z-10 lg:max-h-[calc(100vh-110px)] lg:w-[235px] lg:self-start lg:overflow-y-auto">
             {/* Search and AI are two modes of one panel, so it is always clear
                 whether results are AI-ranked. Filters stay below both. */}
             <div className="mb-4 inline-flex w-full rounded-lg border border-border bg-card p-1" role="group" aria-label="Choose search mode">

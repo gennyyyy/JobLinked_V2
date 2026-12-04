@@ -3,18 +3,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../../shared/hooks/useAuth', () => ({ default: vi.fn() }))
-vi.mock('../../../shared/services/admin', () => ({
-  listReferenceData: vi.fn(),
-  addReferenceData: vi.fn(),
-  removeReferenceData: vi.fn(),
-}))
 vi.mock('../../../shared/services/legal', () => ({
   getLegal: vi.fn(),
   updateLegal: vi.fn(),
 }))
 
 import useAuth from '../../../shared/hooks/useAuth'
-import { listReferenceData } from '../../../shared/services/admin'
 import { getLegal, updateLegal } from '../../../shared/services/legal'
 import Settings from '../Settings'
 
@@ -22,7 +16,6 @@ describe('super-admin Settings — legal documents', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useAuth.mockReturnValue({ user: { id: 'a1', role: 'super-admin', permissions: null }, full_name: 'Admin' })
-    listReferenceData.mockResolvedValue([])
     getLegal.mockImplementation((key) => Promise.resolve(key === 'privacy' ? 'Privacy body' : 'Terms body'))
     updateLegal.mockResolvedValue({ key: 'privacy', body: 'Edited privacy body' })
   })

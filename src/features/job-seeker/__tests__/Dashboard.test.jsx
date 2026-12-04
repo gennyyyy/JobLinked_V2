@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Dashboard from '../Dashboard'
 
@@ -95,5 +95,21 @@ describe('Job-seeker Dashboard', () => {
     expect(screen.getByText('Truck Driver')).toBeInTheDocument()
     expect(screen.queryByText(/% skills overlap/)).toBeNull()
     expect(screen.queryByText(/listed skills match/)).toBeNull()
+  })
+
+  // BH-27/A6: saved jobs belong to the account, not the device.
+  it('counts only the signed-in user\'s saved jobs and follows a user switch', async () => {
+    window.localStorage.clear()
+    window.localStorage.setItem('joblinked.savedJobs.seeker-1', JSON.stringify(['j1', 'j2']))
+    window.localStorage.setItem('joblinked.savedJobs.seeker-2', JSON.stringify(['j3']))
+
+    const view = render(<MemoryRouter><Dashboard /></MemoryRouter>)
+    await screen.findByText('Applications sent')
+    expect(statValue('Saved opportunities')).toBe('2')
+
+    useAuth.mockReturnValue({ user: { id: 'seeker-2', full_name: 'maria santos' } })
+    view.rerender(<MemoryRouter><Dashboard /></MemoryRouter>)
+
+    await waitFor(() => expect(statValue('Saved opportunities')).toBe('1'))
   })
 })

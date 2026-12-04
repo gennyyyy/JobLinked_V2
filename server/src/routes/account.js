@@ -199,8 +199,10 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
     await client.query('delete from public.notifications where user_id = $1', [req.user.id]);
     await client.query('delete from public.user_preferences where user_id = $1', [req.user.id]);
     await client.query('delete from public.profile_images where owner_id = $1', [req.user.id]);
-    // Outstanding reset/verify tokens must not outlive the account.
-    await client.query('delete from auth."verification" where identifier = $1', [req.user.email]);
+    // Outstanding reset/verify tokens must not outlive the account. Better Auth
+    // keys verification rows by the user id in "value" (the "identifier" is
+    // `reset-password:<token>`), so an identifier/email delete matches nothing.
+    await client.query('delete from auth."verification" where "value" = $1', [req.user.id]);
     // ADR-060: the marker commits with the scrub or not at all — transaction
     // client, never the best-effort pool helper.
     const entity = scrubbed.length > 1 ? 'account' : (scrubbed[0] ?? table);

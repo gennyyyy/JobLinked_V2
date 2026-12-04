@@ -53,18 +53,30 @@ const postedLabel = (value) => {
 
 export default function Dashboard() {
   const { user } = useAuth()
+  const userId = user?.id
   const [applications, setApplications] = useState([])
   const [recommended, setRecommended] = useState([])
-  const [savedIds, setSavedIds] = useState(() => getSavedJobIds())
-  const [savedCount, setSavedCount] = useState(() => getSavedJobIds().length)
+  // Saved jobs belong to the account (BH-27/A6); the count is the list itself,
+  // so the tile can never disagree with the collection.
+  const [savedIds, setSavedIds] = useState(() => getSavedJobIds(userId))
   const [notices, setNotices] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  useEffect(() => subscribeSavedJobs(() => {
-    setSavedIds(getSavedJobIds())
-    setSavedCount(getSavedJobIds().length)
-  }), [])
+  // Reset to the new identity's list on an account change, then follow local
+  // saves. The initial read is deferred one microtask: the hooks lint rule
+  // forbids a synchronous setState in an effect body. The identity stays stable
+  // when nothing changed, so a mount does not re-render for nothing.
+  useEffect(() => {
+    let active = true
+    const sync = () => setSavedIds((prev) => {
+      const next = getSavedJobIds(userId)
+      return next.length === prev.length && next.every((id, index) => id === prev[index]) ? prev : next
+    })
+    Promise.resolve().then(() => { if (active) sync() })
+    const unsubscribe = subscribeSavedJobs(sync)
+    return () => { active = false; unsubscribe() }
+  }, [userId])
 
   const load = useCallback(() => {
     if (!user) return
@@ -121,7 +133,7 @@ export default function Dashboard() {
       <StatCards
         stats={[
           { label: 'Applications sent', value: applications.length, icon: ClipboardList },
-          { label: 'Saved opportunities', value: savedCount, icon: Bookmark },
+          { label: 'Saved opportunities', value: savedIds.length, icon: Bookmark },
           { label: 'Upcoming interviews', value: interviews, icon: CalendarDays, tone: 'teal' },
           { label: 'Profile complete', value: `${completion}%`, icon: UserRound, note: 'Your profile, at a glance', tone: 'teal' },
         ]}
@@ -175,7 +187,7 @@ export default function Dashboard() {
                           type="button"
                           aria-label={saved ? `Unsave ${job.title}` : `Save ${job.title}`}
                           aria-pressed={saved}
-                          onClick={() => setSavedIds(toggleSavedJob(job.id))}
+                          onClick={() => setSavedIds(toggleSavedJob(job.id, userId))}
                           className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
                         >
                           {saved ? <BookmarkCheck className="size-4 fill-primary text-primary" /> : <Bookmark className="size-4" />}

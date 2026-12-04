@@ -88,6 +88,11 @@ const currentUrl = () => screen.getByTestId('url').textContent
 // Saved ids must be UUID-shaped to reach /jobs/by-ids; the counter keeps them unique.
 const savedId = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
+// Saved jobs are scoped per account (BH-27): saved-mode tests sign in and seed
+// the user key, never the legacy device key.
+const SEEKER = { id: 'seeker-saved', role: 'job-seeker' }
+const savedKey = (userId) => `joblinked.savedJobs.${userId}`
+
 // A promise whose resolution the test controls, for ordering two in-flight reads.
 function deferred() {
   let resolve
@@ -255,8 +260,9 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('fetches saved jobs by id and truncates the list at 500', async () => {
+    auth.user = SEEKER
     const ids = Array.from({ length: 501 }, (_, index) => savedId(index + 1))
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(ids))
+    window.localStorage.setItem(savedKey(SEEKER.id), JSON.stringify(ids))
     listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: savedId(1) }] })
 
     render(
@@ -271,8 +277,32 @@ describe('JobsBrowser (public mode)', () => {
     expect(listJobs).not.toHaveBeenCalled()
   })
 
+  it('reads saved state for the signed-in user and follows an account switch', async () => {
+    const first = { id: 'seeker-a', role: 'job-seeker' }
+    const second = { id: 'seeker-b', role: 'job-seeker' }
+    auth.user = first
+    window.localStorage.setItem(savedKey(first.id), JSON.stringify(['job-1']))
+    window.localStorage.setItem(savedKey(second.id), JSON.stringify(['job-2']))
+
+    const view = renderBrowser()
+    expect(await screen.findByRole('button', { name: 'Unsave Barangay Health Worker' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Junior Web Developer' })).toBeInTheDocument()
+
+    // One device, another account: the saved state follows the new identity.
+    auth.user = second
+    view.rerender(
+      <MemoryRouter>
+        <JobsBrowser jobHref={(id) => `/jobs/${id}`} />
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unsave Junior Web Developer' })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Save Barangay Health Worker' })).toBeInTheDocument()
+  })
+
   it('drops corrupt saved ids before the by-ids request', async () => {
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(['not-a-uuid', savedId(1), savedId(2)]))
+    auth.user = SEEKER
+    window.localStorage.setItem(savedKey(SEEKER.id), JSON.stringify(['not-a-uuid', savedId(1), savedId(2)]))
     listJobsByIds.mockResolvedValue({ jobs: [{ ...JOBS[0], id: savedId(1) }] })
 
     render(
@@ -286,7 +316,8 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('shows the empty state without a request when every saved id is corrupt', async () => {
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify(['bad-id', '{"nope":true}']))
+    auth.user = SEEKER
+    window.localStorage.setItem(savedKey(SEEKER.id), JSON.stringify(['bad-id', '{"nope":true}']))
 
     render(
       <MemoryRouter>
@@ -299,7 +330,8 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('renders InlineError when the saved-jobs request fails', async () => {
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify([savedId(1)]))
+    auth.user = SEEKER
+    window.localStorage.setItem(savedKey(SEEKER.id), JSON.stringify([savedId(1)]))
     listJobsByIds.mockRejectedValue(new Error('saved jobs unavailable'))
 
     render(
@@ -494,9 +526,10 @@ describe('JobsBrowser (public mode)', () => {
   })
 
   it('keeps the newest saved-jobs response when the older one resolves last', async () => {
+    auth.user = SEEKER
     const older = deferred()
     const newer = deferred()
-    window.localStorage.setItem('joblinked.savedJobs', JSON.stringify([savedId(1)]))
+    window.localStorage.setItem(savedKey(SEEKER.id), JSON.stringify([savedId(1)]))
     listJobsByIds.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
 
     render(
@@ -509,7 +542,7 @@ describe('JobsBrowser (public mode)', () => {
     expect(listJobsByIds).toHaveBeenNthCalledWith(1, [savedId(1)])
 
     // A save lands while the first read is still in flight, so the effect re-runs.
-    act(() => { toggleSavedJob(savedId(2)) })
+    act(() => { toggleSavedJob(savedId(2), SEEKER.id) })
     await waitFor(() => expect(listJobsByIds).toHaveBeenCalledTimes(2))
     expect(listJobsByIds).toHaveBeenNthCalledWith(2, [savedId(1), savedId(2)])
 

@@ -165,10 +165,13 @@ describe('DELETE /api/account — job seeker', () => {
     expect(txOf(/delete from public\.notifications/)).toHaveLength(1);
     expect(txOf(/delete from public\.user_preferences/)).toHaveLength(1);
 
-    // Outstanding reset/verify tokens die with the account.
-    const verifications = txOf(/delete from auth\."verification" where identifier = \$1/);
+    // BH-49: Better Auth stores the user id in "value" (the identifier is
+    // `reset-password:<token>`), so the erase must key on value = user id.
+    const verifications = txOf(/delete from auth\."verification"/);
     expect(verifications).toHaveLength(1);
-    expect(verifications[0].params).toEqual(['u@x.com']);
+    expect(verifications[0].sql).toContain('where "value" = $1');
+    expect(verifications[0].sql).not.toContain('identifier');
+    expect(verifications[0].params).toEqual(['user-1']);
 
     // ADR-060: the audit marker is written on the transaction client — it
     // commits or rolls back with the scrub, never through the pool helper.

@@ -32,18 +32,6 @@ export async function listAuditLogs({
   return api.get('admin/audit-logs', { page, pageSize, userId, action, from, to, search });
 }
 
-export async function listReferenceData(category) {
-  return api.get(`admin/reference/${category}`);
-}
-
-export async function addReferenceData(category, value) {
-  return api.post(`admin/reference/${category}`, { value });
-}
-
-export async function removeReferenceData(id) {
-  return api.del(`admin/reference/${id}`);
-}
-
 // BH-18: server-side search over candidate/job/company + barangay filter.
 export async function listAllApplications({
   status = null, search = '', barangay = '', page = 1, pageSize = 25,
@@ -176,8 +164,10 @@ export async function forceSignOut(id) {
   return api.post(`admin/users/${id}/sign-out`);
 }
 
-export async function sendSystemNotification({ title, message, link = null, expires_at = null }) {
-  return api.post('admin/system-notifications', { title, message, link, expires_at });
+// D6/BH-14: in-app only, no expiry field — the notifications table has no
+// expires_at column, so the server never stores one.
+export async function sendSystemNotification({ title, message, link = null }) {
+  return api.post('admin/system-notifications', { title, message, link });
 }
 
 // Seeker profile children for the admin detail dialog (Addendum A admin reads).
