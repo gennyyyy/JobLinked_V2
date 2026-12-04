@@ -164,6 +164,24 @@ describe('POST /api/applications/:id/status', () => {
       expect(res.body.error.message).toMatch(/valid ISO timestamp/);
       expect(callsOf(/update job_applications set/)).toHaveLength(0);
     });
+
+    // NP-01: the leading date part rolled over in Date.parse and reached the
+    // timestamptz column (22008 → 500). A valid day with an impossible time is
+    // already NaN — both stay 400.
+    it.each([
+      ['2026-02-31T10:00:00+08:00'],
+      ['2026-02-29T10:00:00+08:00'],
+      ['2026-02-10T25:00:00+08:00'],
+    ])('rejects %s with 400 and writes nothing', async (interviewAt) => {
+      const token = loginAs({ id: ADMIN, role: 'super-admin' });
+      loadOwnedApp();
+      const res = await request(app).post(`/api/applications/${APP}/status`)
+        .set('Cookie', token)
+        .send({ status: 'Interview', interviewAt });
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toMatch(/valid ISO timestamp/);
+      expect(callsOf(/update job_applications set/)).toHaveLength(0);
+    });
   });
 
   it('moves the status and writes application_status_history in one transaction', async () => {

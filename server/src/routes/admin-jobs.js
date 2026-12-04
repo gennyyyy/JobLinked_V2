@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
-import { ah, err, audit, notifyUser, isUuid, pageParams, withTransaction, normalizeTags } from '../util.js';
+import { ah, err, audit, notifyUser, isUuid, pageParams, validDay, withTransaction, normalizeTags } from '../util.js';
 import { notifyMatchingSeekers, deadlineFloorError, EMPLOYMENT_TYPES, JOB_CARD_COLS, JOB_LOCATIONS, isValidJobLocation } from './jobs.js';
 import { likeFilter } from './admin-shared.js';
 import { validateJobVocabulary } from '../vocabulary.js';
@@ -122,7 +122,7 @@ router.patch('/admin/jobs/:id', ...admin, ah(async (req, res) => {
       return err(res, 400, 'BAD_REQUEST', 'salary_min must be <= salary_max');
     }
   }
-  if (patch.deadline !== undefined && patch.deadline !== null && patch.deadline !== '' && isNaN(Date.parse(patch.deadline))) {
+  if (patch.deadline !== undefined && patch.deadline !== null && patch.deadline !== '' && !validDay(patch.deadline)) {
     return err(res, 400, 'BAD_REQUEST', 'deadline must be a valid date');
   }
   if (!Object.keys(patch).length) return err(res, 400, 'BAD_REQUEST', 'Nothing to update');

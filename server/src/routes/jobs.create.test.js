@@ -133,3 +133,17 @@ describe('POST /jobs deadline floor (BH-10)', () => {
     expect(callsOf(/insert into job_vacancies/)[0].params).toContain('pending');
   });
 });
+
+// NP-01: Date.parse rolls 2026-02-31 into March, so the impossible day reached
+// the `date` column and 22008'd into a 500. The guard must reject the calendar.
+describe('POST /jobs deadline calendar check (NP-01)', () => {
+  beforeEach(() => { reset(); resetAuth(); });
+
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for deadline %s, before any write', async (deadline) => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    const res = await createJob(token, { title: 'Software Developer', deadline });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be a valid date' });
+    expect(callsOf(/insert into job_vacancies/)).toHaveLength(0);
+  });
+});

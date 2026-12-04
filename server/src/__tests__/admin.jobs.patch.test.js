@@ -60,6 +60,20 @@ describe('PATCH /api/admin/jobs/:id — NOT NULL columns', () => {
   });
 });
 
+// NP-01: Date.parse rolls an impossible day into the next month; the value
+// reached the `date` column and Postgres answered SQLSTATE 22008 → 500.
+describe('PATCH /api/admin/jobs/:id — deadline calendar (NP-01)', () => {
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for deadline %s, no update', async (deadline) => {
+    stubJob();
+    const res = await request(app).patch(`/api/admin/jobs/${JOB}`)
+      .set('Cookie', asAdmin())
+      .send({ deadline });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be a valid date' });
+    expect(callsOf(/update job_vacancies set/)).toHaveLength(0);
+  });
+});
+
 // BH-35: the review dialog publishes through this generic PATCH, so entering
 // `published` here must run the same preflight and side effects as
 // POST /admin/jobs/:id/publish — accreditation, deadline floor, fee-flag

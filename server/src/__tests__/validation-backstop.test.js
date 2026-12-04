@@ -140,4 +140,17 @@ describe('BH-36 — body-parser and SQLSTATE backstops answer 400, not 500', () 
     expect(res.status).toBe(400);
     expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message: 'Invalid request' });
   });
+
+  it('a 22008 impossible-date overflow → 400 BAD_REQUEST', async () => {
+    on(/insert into work_experience/, () => {
+      const e = new Error('date/time field value out of range');
+      e.code = '22008';
+      throw e;
+    });
+    const res = await request(hardened).post('/api/seekers/me/experience')
+      .set('Cookie', asSeeker())
+      .send({ company: 'X', position: 'Y', start_date: '2024-01-01', end_date: '2024-02-01' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toEqual({ code: 'BAD_REQUEST', message: 'Invalid request' });
+  });
 });

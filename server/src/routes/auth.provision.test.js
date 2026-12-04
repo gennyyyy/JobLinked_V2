@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+
+vi.mock('../db.js', async () => { const h = await import('../__tests__/helpers/db.js'); return { pool: h.pool, query: h.query, clientQuery: h.clientQuery, connect: h.connect }; });
+vi.mock('../ba.js', async () => { const h = await import('../__tests__/helpers/auth.js'); return { auth: h.baAuth }; });
+
+import { reset, callsOf } from '../__tests__/helpers/db.js';
+import { sessionOnly, resetAuth } from '../__tests__/helpers/auth.js';
+import { makeApp } from '../__tests__/helpers/app.js';
 
 // Contract test: POST /api/auth/provision accepts employment_status on the
 // PERSON allowlist and persists it to job_seekers. Reads source text so no
@@ -87,5 +95,22 @@ describe('provision admin_invites grant', () => {
     const claim = authSrc.indexOf('delete from public.admin_invites');
     expect(existing).toBeGreaterThan(0);
     expect(existing).toBeLessThan(claim);
+  });
+});
+
+// NP-01: Date.parse rolls 2026-02-31 into March, so the impossible day reached
+// the `date` column and Postgres answered SQLSTATE 22008 → HTTP 500.
+describe('provision birthdate calendar check (NP-01)', () => {
+  const SEEKER = '11111111-1111-4111-8111-111111111111';
+  const app = makeApp();
+  beforeEach(() => { reset(); resetAuth(); });
+
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for birthdate %s, no insert', async (birthdate) => {
+    const res = await request(app).post('/api/auth/provision')
+      .set('Cookie', sessionOnly({ id: SEEKER }))
+      .send({ role: 'job-seeker', terms_accepted: true, first_name: 'Ana', last_name: 'Cruz', birthdate });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'birthdate must be a valid date' });
+    expect(callsOf(/insert into job_seekers/)).toHaveLength(0);
   });
 });

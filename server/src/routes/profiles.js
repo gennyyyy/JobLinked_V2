@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
-import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId, validDate, withTransaction } from '../util.js';
+import { ah, err, audit, notifyUser, notifyAdmins, buildFullName, isUuid, isNumericId, validDay, withTransaction } from '../util.js';
 import { uploadSingle, uploadImage, uploadDir, relPath, mimeForExt } from '../upload.js';
 import { putImage, getImage, deleteImage } from '../profileImages.js';
 import { MAX_SKILLS, canonicalizeField, canonicalizeSkills } from '../vocabulary.js';
@@ -47,7 +47,7 @@ const meRoutes = (path, table, role, allow) => {
       return err(res, 400, 'BAD_REQUEST', 'skills must be an array');
     }
     if (req.body?.birthdate !== undefined && req.body.birthdate !== null && req.body.birthdate !== '' &&
-        !validDate(req.body.birthdate)) {
+        !validDay(req.body.birthdate)) {
       return err(res, 400, 'BAD_REQUEST', 'birthdate must be a valid date');
     }
     const patch = {};
@@ -420,11 +420,12 @@ router.delete('/files/resumes/:id', auth, requireRole('job-seeker'), ah(async (r
 // CRUD; employment_history is trigger-written, read-only.
 const seekerChild = (path, table, order, allow = null, required = []) => {
   // BH-23: work_experience.start_date/end_date are `date` columns with CHECK
-  // (end >= start). An unparsable value raised 22007 and a reversed range
-  // 23514, both 500s. POST checks format AND order (the form wants a field
-  // message); PATCH checks format only — the CHECK is the backstop there.
+  // (end >= start). An unparsable or impossible date raised 22007/22008 and a
+  // reversed range 23514, all 500s. POST checks format AND order (the form
+  // wants a field message); PATCH checks format only — the CHECK is the
+  // backstop there.
   const badDateKey = (values) =>
-    ['start_date', 'end_date'].find((k) => values?.[k] != null && values[k] !== '' && !validDate(values[k]));
+    ['start_date', 'end_date'].find((k) => values?.[k] != null && values[k] !== '' && !validDay(values[k]));
   const filled = (v) => v != null && v !== '';
   router.get(path, auth, requireRole('job-seeker'), ah(async (req, res) => {
     const { rows } = await pool.query(`select * from ${table} where seeker_id = $1 order by ${order}`, [req.user.id]);

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
 import { requirePermission } from '../middleware/permissions.js';
-import { ah, err, audit, isUuid, pageParams, withTransaction } from '../util.js';
+import { ah, err, audit, isUuid, pageParams, validDay, withTransaction } from '../util.js';
 import { ACCOUNT_STATUSES, likeFilter } from './admin-shared.js';
 import { sendSystemAnnouncementEmail } from '../mailer.js';
 import { appOrigin } from '../appOrigin.js';
@@ -329,12 +329,12 @@ router.get('/admin/audit-logs', ...logsAdmin, ah(async (req, res) => {
   if (action) { vals.push(likeFilter(action)); conds.push(`l.action ilike $${vals.length}`); }
   // ponytail: naive-local comparison against timestamptz relies on the Postgres session TZ; fixed UTC+8 (PH, no DST) deployment matches today's behavior — make boundaries TZ-explicit if deploying elsewhere
   if (from) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return err(res, 400, 'BAD_REQUEST', 'from must be a YYYY-MM-DD date');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !validDay(from)) return err(res, 400, 'BAD_REQUEST', 'from must be a YYYY-MM-DD date');
     vals.push(`${from}T00:00:00`); conds.push(`l.created_at >= $${vals.length}`);
   }
   // ponytail: naive-local comparison against timestamptz relies on the Postgres session TZ; fixed UTC+8 (PH, no DST) deployment matches today's behavior — make boundaries TZ-explicit if deploying elsewhere
   if (to) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) return err(res, 400, 'BAD_REQUEST', 'to must be a YYYY-MM-DD date');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || !validDay(to)) return err(res, 400, 'BAD_REQUEST', 'to must be a YYYY-MM-DD date');
     vals.push(`${to}T23:59:59.999`); conds.push(`l.created_at <= $${vals.length}`);
   }
   // BH-18: one LIKE-escaped param over the action, entity, entity id, and the

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import logger from '../logger.js';
 import { pool } from '../db.js';
 import { auth, optionalAuth, requireRole } from '../auth.js';
-import { ah, err, audit, notifyAdmins, notifyUser, isUuid, likeEscape, normalizeTags, pageParams, withTransaction } from '../util.js';
+import { ah, err, audit, notifyAdmins, notifyUser, isUuid, likeEscape, normalizeTags, pageParams, validDay, withTransaction } from '../util.js';
 import { scanJob, FEE_BLOCK_TERMS, FEE_HOLD_TERMS } from '../services/jobFeeFilter.js';
 import { validateJobVocabulary } from '../vocabulary.js';
 import { rankPool } from '../matching/score.js';
@@ -506,7 +506,7 @@ router.post('/jobs', auth, requireRole('employer'), ah(async (req, res) => {
       return err(res, 400, 'BAD_REQUEST', `${k} must be a number`);
     }
   }
-  if (b.deadline != null && b.deadline !== '' && isNaN(Date.parse(b.deadline))) {
+  if (b.deadline != null && b.deadline !== '' && !validDay(b.deadline)) {
     return err(res, 400, 'BAD_REQUEST', 'deadline must be a valid date');
   }
   if (b.status !== undefined && b.status !== null && b.status !== '' && !['draft', 'published'].includes(b.status)) {
@@ -607,7 +607,7 @@ router.patch('/jobs/:id', auth, ah(async (req, res) => {
       return err(res, 400, 'BAD_REQUEST', 'salary_min must be <= salary_max');
     }
   }
-  if (patch.deadline !== undefined && patch.deadline !== null && patch.deadline !== '' && isNaN(Date.parse(patch.deadline))) {
+  if (patch.deadline !== undefined && patch.deadline !== null && patch.deadline !== '' && !validDay(patch.deadline)) {
     return err(res, 400, 'BAD_REQUEST', 'deadline must be a valid date');
   }
   if (!Object.keys(patch).length) {

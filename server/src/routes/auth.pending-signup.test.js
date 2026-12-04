@@ -167,6 +167,16 @@ describe('POST /api/auth/pending-signup', () => {
     expect(second.params[2]).toEqual({ first_name: 'Ben' });
     expect(second.sql).toMatch(/on conflict \(user_id\) do update set role = excluded\.role, profile = excluded\.profile/);
   });
+
+  // NP-01: Date.parse rolled the impossible day into March, so it reached the
+  // parked profile and later the `date` column (SQLSTATE 22008 → 500).
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for birthdate %s and writes nothing', async (birthdate) => {
+    unverifiedAccount();
+    const res = await pendingSignup({ userId: SEEKER, email: 'ana@example.com', role: 'job-seeker', first_name: 'Ana', birthdate });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'birthdate must be a valid date' });
+    expect(callsOf(PENDING_UPSERT)).toHaveLength(0);
+  });
 });
 
 describe('provision claims the pending self-signup row', () => {

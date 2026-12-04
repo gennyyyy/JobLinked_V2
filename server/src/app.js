@@ -151,11 +151,12 @@ export function createApp() {
       return err(res, 400, 'BAD_REQUEST', 'Invalid request body');
     }
     // pg client faults the routes did not pre-validate: malformed uuid/numeric
-    // (22P02), bad date (22007), out-of-range (22003), violated CHECK (23514).
+    // (22P02), bad or impossible date (22007/22008), out-of-range (22003),
+    // violated CHECK (23514).
     // Backstop for the same class the handlers now validate; never a 500.
     // Logging stays diagnostics-only (code/sqlState/message, never the query
     // or parameters, which carry the citizen record).
-    if (['22P02', '22007', '22003', '23514'].includes(e?.code)) {
+    if (['22P02', '22007', '22008', '22003', '23514'].includes(e?.code)) {
       logger.error('invalid_request', {
         id: _req.id, method: _req.method, path: _req.path,
         code: e?.code, sqlState: e?.sqlState, message: e?.message,

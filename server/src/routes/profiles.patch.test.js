@@ -145,3 +145,25 @@ describe('profiles PATCH name charset', () => {
     expectNoWrite('job_seekers');
   });
 });
+
+// NP-01: Date.parse rolls an impossible day into the next month, so the value
+// reached the `date` column and Postgres answered SQLSTATE 22008 → HTTP 500.
+describe('profiles date calendar checks (NP-01)', () => {
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for birthdate %s and writes nothing', async (birthdate) => {
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+    const res = await patchSeeker(token, { birthdate });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'birthdate must be a valid date' });
+    expectNoWrite('job_seekers');
+  });
+
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for an experience start_date of %s and writes nothing', async (start_date) => {
+    const token = loginAs({ id: SEEKER, role: 'job-seeker' });
+    const res = await request(app).post('/api/seekers/me/experience')
+      .set('Cookie', token)
+      .send({ company: 'Acme', position: 'Dev', start_date });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'start_date must be a valid date' });
+    expect(callsOf(/insert into work_experience/)).toHaveLength(0);
+  });
+});

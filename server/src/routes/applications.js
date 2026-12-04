@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { auth, requireRole } from '../auth.js';
-import { ah, err, audit, notifyUser, isUuid, withTransaction } from '../util.js';
+import { ah, err, audit, notifyUser, isUuid, validDay, withTransaction } from '../util.js';
 
 const router = Router();
 const SEEKER_COLS = 'id, full_name, email, phone, barangay_district, skills, employment_status, preferred_position, preferred_location';
@@ -165,7 +165,10 @@ router.post('/applications/:id/status', auth, ah(async (req, res) => {
   if (has('interviewAt')) {
     if (empty(body.interviewAt)) patch.interview_at = null;
     else {
-      if (typeof body.interviewAt !== 'string' || Number.isNaN(Date.parse(body.interviewAt))) {
+      // NP-01: the leading date part must be a real calendar day — Date.parse
+      // rolls 2026-02-31 into March, which reaches timestamptz as 22008.
+      const day = typeof body.interviewAt === 'string' && /^(\d{4}-\d{2}-\d{2})/.exec(body.interviewAt);
+      if (!day || Number.isNaN(Date.parse(body.interviewAt)) || !validDay(day[1])) {
         return err(res, 400, 'BAD_REQUEST', 'interviewAt must be a valid ISO timestamp');
       }
       patch.interview_at = body.interviewAt;

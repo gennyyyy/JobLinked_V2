@@ -21,6 +21,18 @@ export const isNumericId = (v) => /^\d+$/.test(v);
 // the same Date.parse check profiles.js hand-wrote. null/'' stay "no value".
 export const validDate = (v) => v != null && v !== '' && Number.isFinite(Date.parse(String(v)));
 
+// NP-01: Date.parse rolls an impossible day into the next month (2026-02-31
+// parses as March 3), which reaches a `date` column as SQLSTATE 22008. Date-only
+// fields use this stricter rule: exact YYYY-MM-DD plus a UTC round-trip.
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const validDay = (value) => {
+  const v = String(value);
+  if (!DAY_RE.test(v)) return false;
+  const [year, month, day] = v.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
 // B15: LIKE metacharacters in user input must match literally (a search of
 // `%%` must not match everything). Same escape the skills filter already used.
 export const likeEscape = (s) => String(s).replace(/[\\%_]/g, '\\$&');

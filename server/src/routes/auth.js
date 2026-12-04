@@ -3,7 +3,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { pool } from '../db.js';
 import { auth, resolveRole, tokenAuth } from '../auth.js';
 import { auth as baAuth } from '../ba.js';
-import { ah, err, audit, buildFullName, isNumericId, isUuid, validDate, withTransaction } from '../util.js';
+import { ah, err, audit, buildFullName, isNumericId, isUuid, validDay, withTransaction } from '../util.js';
 import { loadVocabulary, canonicalizeField } from '../vocabulary.js';
 import { NAME_FIELDS, nameFieldError } from '../nameChange.js';
 import logger from '../logger.js';
@@ -43,9 +43,10 @@ router.post('/auth/pending-signup', express.json(), ah(async (req, res) => {
     const issue = nameFieldError(f, b[f]);
     if (issue) return err(res, 400, 'BAD_REQUEST', issue);
   }
-  // BH-25: parked here, replayed at provision — a bad date would 22007 on the
-  // `date` column. Reject before the account probe so no DB stub is needed.
-  if (b.birthdate !== undefined && b.birthdate !== null && b.birthdate !== '' && !validDate(b.birthdate)) {
+  // BH-25: parked here, replayed at provision — a bad date would 22007 (or
+  // 22008 for an impossible day) on the `date` column. Reject before the
+  // account probe so no DB stub is needed.
+  if (b.birthdate !== undefined && b.birthdate !== null && b.birthdate !== '' && !validDay(b.birthdate)) {
     return err(res, 400, 'BAD_REQUEST', 'birthdate must be a valid date');
   }
   const { rows } = await pool.query(
@@ -155,7 +156,7 @@ router.post('/auth/provision', tokenAuth, express.json(), ah(async (req, res) =>
   }
   // BH-25: the merged profile (body/invite/pending) is the write source, so the
   // birthdate rule applies to that value before the transaction.
-  if (person.birthdate !== undefined && person.birthdate !== null && person.birthdate !== '' && !validDate(person.birthdate)) {
+  if (person.birthdate !== undefined && person.birthdate !== null && person.birthdate !== '' && !validDay(person.birthdate)) {
     return err(res, 400, 'BAD_REQUEST', 'birthdate must be a valid date');
   }
   const employmentStatus = p.employment_status ?? null;

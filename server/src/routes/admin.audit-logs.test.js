@@ -134,6 +134,15 @@ describe('GET /admin/audit-logs', () => {
     expect(calls()).toHaveLength(0);
   });
 
+  // NP-01: the regex passed an impossible day; Date.parse then rolled it over
+  // and the concatenated bound reached Postgres as 22008 → 500.
+  it.each(['2026-02-31', '2026-02-29'])('?from=%s → 400 with no query', async (from) => {
+    const res = await getLogs(`?from=${from}`);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toEqual({ code: 'BAD_REQUEST', message: 'from must be a YYYY-MM-DD date' });
+    expect(calls()).toHaveLength(0);
+  });
+
   it('defaults to page 1 / pageSize 500 and ignores the retired limit param', async () => {
     const res = await getLogs('?limit=3');
     expect(res.status).toBe(200);

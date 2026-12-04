@@ -193,6 +193,19 @@ describe('PATCH /api/jobs/:id', () => {
     expect(res.status).toBe(200);
     expect(callsOf(/update job_vacancies set status/)[0].params[1]).toBe('rejected');
   });
+
+  // NP-01: Date.parse rolls an impossible day into the next month; the value
+  // reached the `date` column and 22008'd into a 500.
+  it.each(['2026-02-31', '2026-02-29'])('400 BAD_REQUEST for an impossible deadline %s, no update', async (deadline) => {
+    const token = loginAs({ id: EMPLOYER, role: 'employer' });
+    requireJobLoad(EMPLOYER);
+    const res = await request(app).patch(`/api/jobs/${JOB}`)
+      .set('Cookie', token)
+      .send({ deadline });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'BAD_REQUEST', message: 'deadline must be a valid date' });
+    expect(callsOf(/update job_vacancies set/)).toHaveLength(0);
+  });
 });
 
 describe('DELETE /api/jobs/:id', () => {
