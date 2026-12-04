@@ -354,6 +354,8 @@ export default function JobPosts() {
       setTotal((prev) => Math.max(0, prev - 1));
       setViewingJob((prev) => (prev && prev.id === job.id ? null : prev));
       setActionSuccess(`"${job.title}" was deleted.`);
+      // The page emptied under the delete: step back instead of showing a gap.
+      if (page > 1 && jobs.length === 1) setPage(page - 1);
     } catch (err) {
       setActionError(err.message || "Failed to delete job post");
     }
