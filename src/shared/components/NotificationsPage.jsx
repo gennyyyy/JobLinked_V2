@@ -152,7 +152,13 @@ export default function NotificationsPage({
       setRows((prev) => (filters.view === "unread"
         ? prev.filter((n) => n.id !== id)
         : prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))));
-      if (filters.view === "unread") setTotal((t) => Math.max(0, t - 1));
+      if (filters.view === "unread") {
+        setTotal((t) => Math.max(0, t - 1));
+        // The page emptied under the update: step back instead of showing a gap.
+        if (filters.page > 1 && rows.length === 1) {
+          setFilters((f) => ({ ...f, page: f.page - 1 }));
+        }
+      }
       setUnread((u) => Math.max(0, u - 1));
     } catch (err) {
       setError(err.message || "Failed to mark as read");
@@ -183,7 +189,13 @@ export default function NotificationsPage({
       ? prev.filter((n) => !succeeded.includes(n.id))
       : prev.map((n) => (succeeded.includes(n.id) ? { ...n, is_read: true } : n))));
     setUnread((u) => Math.max(0, u - readCount));
-    if (filters.view === "unread") setTotal((t) => Math.max(0, t - readCount));
+    if (filters.view === "unread") {
+      setTotal((t) => Math.max(0, t - readCount));
+      // The page emptied under the update: step back instead of showing a gap.
+      if (filters.page > 1 && succeeded.length === rows.length) {
+        setFilters((f) => ({ ...f, page: f.page - 1 }));
+      }
+    }
     setSelected((prev) => new Set([...prev].filter((id) => !succeeded.includes(id))));
     if (failed > 0) {
       setToast({ message: `Marked ${succeeded.length} of ${ids.length} as read, ${failed} failed`, variant: "error" });

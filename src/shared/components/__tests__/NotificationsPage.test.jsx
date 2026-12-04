@@ -282,6 +282,73 @@ describe('NotificationsPage delete', () => {
     expect(screen.queryByRole('button', { name: 'Delete selected' })).toBeNull()
   })
 
+  it('marking the only row on unread page 2 read steps back to page 1', async () => {
+    const unreadPageOne = Array.from({ length: 8 }, (_, i) => ({
+      id: `u${i + 1}`,
+      title: `Unread ${i + 1}`,
+      message: 'm',
+      type: 'info',
+      is_read: false,
+      created_at: '2026-01-01',
+    }))
+    const unreadPageTwo = [{ ...unreadPageOne[0], id: 'u9', title: 'Unread 9' }]
+    markRead.mockResolvedValue({ ok: true })
+    listNotifications
+      .mockResolvedValueOnce(envelope(rows, { all: 9, unread: 9, total: 9 }))
+      .mockResolvedValueOnce(envelope(unreadPageOne, { all: 9, unread: 9, total: 9 }))
+      .mockResolvedValueOnce(envelope(unreadPageTwo, { all: 9, unread: 9, total: 9, page: 2 }))
+      .mockResolvedValueOnce(envelope(unreadPageOne, { all: 9, unread: 8, total: 8 }))
+    renderPage()
+    await screen.findByText('First')
+    await userEvent.click(screen.getByRole('button', { name: 'Unread (9)' }))
+    await screen.findByText('Unread 1')
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: true, search: '', page: 2, pageSize: 8 }))
+    await screen.findByText('Unread 9')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark read' }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('u9'))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: true, search: '', page: 1, pageSize: 8 }))
+    expect(await screen.findByText('Unread 1')).toBeTruthy()
+  })
+
+  it('bulk mark-read on unread page 2 steps back to page 1 when the page empties', async () => {
+    const unreadPageOne = Array.from({ length: 8 }, (_, i) => ({
+      id: `b${i + 1}`,
+      title: `Bulk ${i + 1}`,
+      message: 'm',
+      type: 'info',
+      is_read: false,
+      created_at: '2026-01-01',
+    }))
+    const unreadPageTwo = [{ ...unreadPageOne[0], id: 'b9', title: 'Bulk 9' }]
+    markRead.mockResolvedValue({ ok: true })
+    listNotifications
+      .mockResolvedValueOnce(envelope(rows, { all: 9, unread: 9, total: 9 }))
+      .mockResolvedValueOnce(envelope(unreadPageOne, { all: 9, unread: 9, total: 9 }))
+      .mockResolvedValueOnce(envelope(unreadPageTwo, { all: 9, unread: 9, total: 9, page: 2 }))
+      .mockResolvedValueOnce(envelope(unreadPageOne, { all: 9, unread: 8, total: 8 }))
+    renderPage()
+    await screen.findByText('First')
+    await userEvent.click(screen.getByRole('button', { name: 'Unread (9)' }))
+    await screen.findByText('Bulk 1')
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: true, search: '', page: 2, pageSize: 8 }))
+    await screen.findByText('Bulk 9')
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all notifications' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mark selected as read' }))
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('b9'))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: true, search: '', page: 1, pageSize: 8 }))
+    expect(await screen.findByText('Bulk 1')).toBeTruthy()
+  })
+
   it('debounces search and resets to page 1 when the query lands', async () => {
     const pageTwo = Array.from({ length: 8 }, (_, i) => ({
       id: `q${i + 1}`,
