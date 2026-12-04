@@ -29,8 +29,8 @@ export default function Broadcast() {
   useEffect(() => {
     if (!user) return
     listNotifications(user.id)
-      .then((rows) => {
-        setSent((rows || []).filter((n) => n.type === 'system'))
+      .then(({ data }) => {
+        setSent((data || []).filter((n) => n.type === 'system'))
         setLoading(false)
       })
       .catch(() => {
@@ -53,8 +53,8 @@ export default function Broadcast() {
       setExpiresAt('')
       setComposeOpen(false)
       try {
-        const rows = await listNotifications(user.id)
-        setSent((rows || []).filter((n) => n.type === 'system'))
+        const { data } = await listNotifications(user.id)
+        setSent((data || []).filter((n) => n.type === 'system'))
       } catch { /* list refresh is best-effort */ }
     } catch (err) {
       setError(err.message || 'Failed to send notification')

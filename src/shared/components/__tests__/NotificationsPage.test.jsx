@@ -21,6 +21,18 @@ const rows = [
   { id: 'n2', title: 'Second', message: 'World', type: 'info', is_read: false, created_at: '2026-01-02' },
 ]
 
+// GET /notifications/mine answers { data, total, unread, all, page, pageSize }.
+const envelope = (data, overrides = {}) => ({
+  data,
+  total: overrides.total ?? data.length,
+  unread: overrides.unread ?? data.filter((n) => !n.is_read).length,
+  all: overrides.all ?? data.length,
+  page: overrides.page ?? 1,
+  pageSize: 8,
+})
+
+const lastListCall = () => listNotifications.mock.calls.at(-1)
+
 describe('NotificationsPage delete', () => {
   const renderPage = (ui = <NotificationsPage />) =>
     render(<MemoryRouter>{ui}</MemoryRouter>)
@@ -28,7 +40,7 @@ describe('NotificationsPage delete', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useAuth.mockReturnValue({ user: { id: 'u1' } })
-    listNotifications.mockResolvedValue(rows)
+    listNotifications.mockResolvedValue(envelope(rows))
     deleteNotification.mockResolvedValue({ deleted: true })
   })
 
@@ -64,6 +76,7 @@ describe('NotificationsPage delete', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select notification First' }))
     expect(screen.getByRole('button', { name: 'Delete selected' })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Unread (2)' }))
+    await waitFor(() => expect(lastListCall()[1]).toMatchObject({ unreadOnly: true, page: 1 }))
     expect(screen.getByRole('checkbox', { name: 'Select notification First' })).not.toBeChecked()
     expect(screen.queryByRole('button', { name: 'Mark selected as read' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete selected' })).toBeNull()
@@ -98,9 +111,9 @@ describe('NotificationsPage delete', () => {
   })
 
   it('row shows the message body and its date', async () => {
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { id: 'n9', title: 'Placed', message: 'Hello', type: 'application', is_read: false, created_at: '2026-01-01' },
-    ])
+    ]))
     renderPage()
     await screen.findByText('Placed')
     expect(screen.getByText('Hello')).toBeTruthy()
@@ -146,19 +159,24 @@ describe('NotificationsPage delete', () => {
     expect(all.indeterminate).toBe(true)
   })
 
-  it('Unread tab filters the list and Select all covers only that tab', async () => {
+  it('Unread tab asks the server for unread rows and Select all covers only that page', async () => {
     const allRows = [
       { id: 'u1', title: 'Unread A', message: 'm', type: 'info', is_read: false, created_at: '2026-01-01' },
       { id: 'u2', title: 'Unread B', message: 'm', type: 'info', is_read: false, created_at: '2026-01-02' },
       { id: 'r1', title: 'Read A', message: 'm', type: 'info', is_read: true, created_at: '2026-01-03' },
       { id: 'r2', title: 'Read B', message: 'm', type: 'info', is_read: true, created_at: '2026-01-04' },
     ]
-    listNotifications.mockResolvedValue(allRows)
+    const unreadRows = allRows.filter((n) => !n.is_read)
+    listNotifications
+      .mockResolvedValueOnce(envelope(allRows))
+      .mockResolvedValueOnce(envelope(unreadRows, { all: 4, unread: 2, total: 2 }))
     renderPage()
     await screen.findByText('Unread A')
     expect(screen.getByRole('button', { name: 'All (4)' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Unread (2)' })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Unread (2)' }))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: true, search: '', page: 1, pageSize: 8 }))
     await waitFor(() => expect(screen.queryByText('Read A')).toBeNull())
     expect(await screen.findByText('Unread A')).toBeTruthy()
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select all notifications' }))
@@ -172,17 +190,32 @@ describe('NotificationsPage delete', () => {
   })
 
   it('shows the empty state and no selection controls with zero notifications', async () => {
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue(envelope([]))
     renderPage()
     await screen.findByText('No notifications yet.')
     expect(screen.queryByRole('checkbox', { name: 'Select all notifications' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete selected' })).toBeNull()
   })
 
+  it('distinguishes no unread from no search matches', async () => {
+    listNotifications
+      .mockResolvedValueOnce(envelope(rows, { all: 4, unread: 2, total: 4 }))
+      .mockResolvedValueOnce(envelope([], { all: 4, unread: 0, total: 0 }))
+      .mockResolvedValueOnce(envelope([], { all: 12, unread: 2, total: 0 }))
+    renderPage()
+    await screen.findByText('First')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Unread (2)' }))
+    expect(await screen.findByText('No unread notifications.')).toBeTruthy()
+
+    await userEvent.type(screen.getByLabelText('Search notifications'), 'permit')
+    expect(await screen.findByText('No notifications match this search.')).toBeTruthy()
+  })
+
   it('View details renders an SPA link to the stored destination', async () => {
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { id: 'n9', title: 'Placed', message: 'ok', type: 'application', is_read: false, created_at: '2026-01-01', link: '/job-seeker/applications' },
-    ])
+    ]))
     renderPage()
     const link = await screen.findByRole('link', { name: /view details/i })
     expect(link).toHaveAttribute('href', '/job-seeker/applications')
@@ -190,45 +223,118 @@ describe('NotificationsPage delete', () => {
 
   it('View details marks the notification read on click', async () => {
     markRead.mockResolvedValue({ ok: true })
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { id: 'n9', title: 'Placed', message: 'ok', type: 'application', is_read: false, created_at: '2026-01-01', link: '/job-seeker/applications' },
-    ])
+    ]))
     renderPage()
     await userEvent.click(await screen.findByRole('link', { name: /view details/i }))
     await waitFor(() => expect(markRead).toHaveBeenCalledWith('n9'))
   })
 
   it('hides View details for external or malformed links', async () => {
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { id: 'x1', title: 'Bad', message: 'm', type: 'system', is_read: false, created_at: '2026-01-01', link: 'https://evil.example/x' },
       { id: 'x2', title: 'Worse', message: 'm', type: 'system', is_read: false, created_at: '2026-01-01', link: 'javascript:alert(1)' },
-    ])
+    ]))
     renderPage()
     await screen.findByText('Bad')
     expect(screen.queryByRole('link', { name: /view details/i })).toBeNull()
   })
 
-  it('paginates 8 rows per page', async () => {
-    listNotifications.mockResolvedValue(
-      Array.from({ length: 10 }, (_, i) => ({
-        id: `p${i + 1}`,
-        title: `Notice ${i + 1}`,
-        message: 'm',
-        type: 'info',
-        is_read: true,
-        created_at: '2026-01-01',
-      }))
-    )
+  it('tabs and the panel header use the server totals, not the page length', async () => {
+    listNotifications.mockResolvedValue(envelope(rows, { all: 40, unread: 5, total: 40 }))
+    renderPage()
+    await screen.findByText('First')
+    expect(screen.getByRole('button', { name: 'All (40)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Unread (5)' })).toBeTruthy()
+    expect(screen.getByText('5 unread · 40 total')).toBeTruthy()
+  })
+
+  it('pages on the server: Next requests page 2, the Pager shows the true total, and the selection clears', async () => {
+    const pageOne = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i + 1}`,
+      title: `Notice ${i + 1}`,
+      message: 'm',
+      type: 'info',
+      is_read: true,
+      created_at: '2026-01-01',
+    }))
+    const pageTwo = [
+      { ...pageOne[0], id: 'p9', title: 'Notice 9' },
+      { ...pageOne[0], id: 'p10', title: 'Notice 10' },
+    ]
+    listNotifications
+      .mockResolvedValueOnce(envelope(pageOne, { total: 10 }))
+      .mockResolvedValueOnce(envelope(pageTwo, { total: 10, page: 2 }))
     renderPage()
     await screen.findByText('Notice 1')
-    expect(screen.getByText('Notice 8')).toBeTruthy()
-    expect(screen.queryByText('Notice 9')).toBeNull()
     expect(screen.getByText('1–8 of 10 notifications')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select notification Notice 1' }))
+    expect(screen.getByRole('button', { name: 'Delete selected' })).toBeTruthy()
+
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
-    expect(screen.getByText('Notice 9')).toBeTruthy()
-    expect(screen.getByText('Notice 10')).toBeTruthy()
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: false, search: '', page: 2, pageSize: 8 }))
+    expect(await screen.findByText('Notice 9')).toBeTruthy()
     expect(screen.queryByText('Notice 1')).toBeNull()
     expect(screen.getByText('9–10 of 10 notifications')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Delete selected' })).toBeNull()
+  })
+
+  it('debounces search and resets to page 1 when the query lands', async () => {
+    const pageTwo = Array.from({ length: 8 }, (_, i) => ({
+      id: `q${i + 1}`,
+      title: `Item ${i + 1}`,
+      message: 'm',
+      type: 'info',
+      is_read: true,
+      created_at: '2026-01-01',
+    }))
+    listNotifications
+      .mockResolvedValueOnce(envelope(pageTwo, { total: 20 }))
+      .mockResolvedValueOnce(envelope(pageTwo, { total: 20, page: 2 }))
+      .mockResolvedValueOnce(envelope([], { all: 20, unread: 3, total: 0 }))
+    renderPage()
+    await screen.findByText('Item 1')
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(lastListCall()[1]).toMatchObject({ page: 2 }))
+
+    await userEvent.type(screen.getByLabelText('Search notifications'), 'permit')
+    await waitFor(
+      () => expect(lastListCall()[1]).toEqual({ unreadOnly: false, search: 'permit', page: 1, pageSize: 8 }),
+      { timeout: 2000 },
+    )
+    expect(listNotifications).not.toHaveBeenCalledWith('u1', expect.objectContaining({ page: 2, search: 'permit' }))
+    expect(await screen.findByText('No notifications match this search.')).toBeTruthy()
+  })
+
+  it('Pager next keeps the active search and tab filter', async () => {
+    const searchRows = Array.from({ length: 8 }, (_, i) => ({
+      id: `s${i + 1}`,
+      title: `Match ${i + 1}`,
+      message: 'm',
+      type: 'info',
+      is_read: false,
+      created_at: '2026-01-01',
+    }))
+    listNotifications
+      .mockResolvedValueOnce(envelope(rows))
+      .mockResolvedValueOnce(envelope(searchRows, { all: 12, unread: 12, total: 12 }))
+      .mockResolvedValueOnce(envelope(searchRows.slice(0, 4), { all: 12, unread: 12, total: 12, page: 2 }))
+    renderPage()
+    await screen.findByText('First')
+
+    await userEvent.type(screen.getByLabelText('Search notifications'), 'permit')
+    await waitFor(
+      () => expect(lastListCall()[1]).toEqual({ unreadOnly: false, search: 'permit', page: 1, pageSize: 8 }),
+      { timeout: 2000 },
+    )
+    await screen.findByText('Match 1')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() =>
+      expect(lastListCall()[1]).toEqual({ unreadOnly: false, search: 'permit', page: 2, pageSize: 8 }))
   })
 })
 

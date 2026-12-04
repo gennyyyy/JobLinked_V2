@@ -1,18 +1,52 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { auth } from '../auth.js';
-import { ah, err, isNumericId } from '../util.js';
+import { ah, err, isNumericId, pageParams } from '../util.js';
+import { likeFilter } from './admin-shared.js';
 
 const router = Router();
 
-// user_id always comes from the token, never params.
+// BH-18: one page of rows plus the truthful counts the badge and tabs need.
+// `unread`/`all` are unfiltered aggregates — they must not shrink with the
+// current search or tab, or the badge would lie again.
 router.get('/notifications/mine', auth, ah(async (req, res) => {
+  const paging = pageParams(res, req.query, 50, 200);
+  if (!paging) return;
+  const { page, pageSize } = paging;
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    return err(res, 400, 'BAD_REQUEST', 'search must be a string');
+  }
+  const unreadOnly = req.query.unreadOnly === 'true' || req.query.unreadOnly === '1';
+  const search = (req.query.search || '').trim();
+
   const vals = [req.user.id];
-  const unread = req.query.unreadOnly === 'true' || req.query.unreadOnly === '1'
-    ? (vals.push(false), `and is_read = $2`) : '';
-  const { rows } = await pool.query(
-    `select * from notifications where user_id = $1 ${unread} order by created_at desc limit 50`, vals);
-  res.json(rows);
+  const where = ['user_id = $1'];
+  if (unreadOnly) where.push('is_read = false');
+  if (search) {
+    vals.push(likeFilter(search));
+    where.push(`(title ilike $${vals.length} or message ilike $${vals.length})`);
+  }
+  const clause = `where ${where.join(' and ')}`;
+  const offset = (page - 1) * pageSize;
+
+  const [pageQuery, totalQuery, totalsQuery] = await Promise.all([
+    pool.query(
+      `select * from notifications ${clause} order by created_at desc limit $${vals.length + 1} offset $${vals.length + 2}`,
+      [...vals, pageSize, offset]),
+    pool.query(`select count(*)::int as total from notifications ${clause}`, vals),
+    pool.query(
+      'select count(*)::int as all, count(*) filter (where not is_read)::int as unread from notifications where user_id = $1',
+      [req.user.id]),
+  ]);
+
+  res.json({
+    data: pageQuery.rows,
+    total: Number(totalQuery.rows[0]?.total) || 0,
+    unread: Number(totalsQuery.rows[0]?.unread) || 0,
+    all: Number(totalsQuery.rows[0]?.all) || 0,
+    page,
+    pageSize,
+  });
 }));
 
 router.post('/notifications/:id/read', auth, ah(async (req, res) => {

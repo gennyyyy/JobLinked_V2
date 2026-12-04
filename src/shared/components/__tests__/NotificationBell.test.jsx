@@ -16,6 +16,17 @@ import NotificationBell from '../NotificationBell'
 
 const fixture = [{ id: '1', title: 'Hello', message: 'World', type: 'info', is_read: false, created_at: '2026-01-01' }]
 
+// GET /notifications/mine answers { data, total, unread, all, page, pageSize }.
+const envelope = (data, overrides = {}) => ({
+  data,
+  total: data.length,
+  unread: data.filter((n) => !n.is_read).length,
+  all: data.length,
+  page: 1,
+  pageSize: 50,
+  ...overrides,
+})
+
 const seeAllLink = () => screen.getByRole('link', { name: /show all/i })
 const renderBell = (props) => render(<MemoryRouter><NotificationBell {...props} /></MemoryRouter>)
 const panelOf = (trigger) => document.getElementById(trigger.getAttribute('aria-controls'))
@@ -32,7 +43,7 @@ describe('NotificationBell history link', () => {
 
   it('reaches the portal notification history with the unread count', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
     const trigger = await screen.findByRole('button', { name: 'Notifications (1 unread)' })
@@ -43,7 +54,7 @@ describe('NotificationBell history link', () => {
 
   it('renders without a badge when everything is read', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue([{ ...fixture[0], is_read: true }])
+    listNotifications.mockResolvedValue(envelope([{ ...fixture[0], is_read: true }]))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
     const trigger = await screen.findByRole('button', { name: 'Notifications' })
@@ -60,7 +71,7 @@ describe('NotificationBell roles', () => {
 
   it('links job-seekers to their notification history', async () => {
     useAuth.mockReturnValue({ user: { id: 'u2', role: 'job-seeker' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }))
@@ -69,7 +80,7 @@ describe('NotificationBell roles', () => {
 
   it('links super-admins to their notification history', async () => {
     useAuth.mockReturnValue({ user: { id: 'a1', role: 'super-admin' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }))
@@ -84,7 +95,7 @@ describe('NotificationBell panel', () => {
 
   it('opens on click and advances aria-expanded', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     const trigger = await screen.findByRole('button', { name: 'Notifications (1 unread)' })
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -95,9 +106,9 @@ describe('NotificationBell panel', () => {
 
   it('shows at most the newest four rows', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(
+    listNotifications.mockResolvedValue(envelope(
       Array.from({ length: 8 }, (_, i) => ({ ...fixture[0], id: `n${i}`, title: `Notice ${i + 1}` })),
-    )
+    ))
     renderBell()
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (8 unread)' }))
     expect(screen.getByText('Notice 4')).toBeInTheDocument()
@@ -106,7 +117,7 @@ describe('NotificationBell panel', () => {
 
   it('shows the empty copy when there are no rows', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue(envelope([]))
     renderBell()
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }))
     expect(screen.getByText('No notifications yet.')).toBeInTheDocument()
@@ -115,10 +126,10 @@ describe('NotificationBell panel', () => {
   it('marks an unread row as read on click, and leaves read rows alone', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
     markRead.mockResolvedValue({})
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { ...fixture[0], id: 'n1', title: 'Unread one' },
       { ...fixture[0], id: 'n2', title: 'Read one', is_read: true },
-    ])
+    ]))
     renderBell()
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Read one' }))
@@ -129,7 +140,7 @@ describe('NotificationBell panel', () => {
 
   it('closes on Escape and returns focus to the trigger', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     const trigger = await screen.findByRole('button', { name: 'Notifications (1 unread)' })
     trigger.focus()
@@ -142,7 +153,7 @@ describe('NotificationBell panel', () => {
 
   it('closes on an outside pointerdown', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications (1 unread)' }))
     expect(screen.getByRole('heading', { name: 'Notifications' })).toBeInTheDocument()
@@ -152,9 +163,9 @@ describe('NotificationBell panel', () => {
 
   it('still navigates when markRead rejects, without floating the rejection', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue([
+    listNotifications.mockResolvedValue(envelope([
       { ...fixture[0], id: 'n1', title: 'Unread one', link: '/employer/job-posts/7' },
-    ])
+    ]))
     // Vitest attaches its own handler to anything a spy returns, so a rejection
     // never reaches Node's unhandledRejection here — assert instead that the bell
     // hands a rejection handler to whatever markRead returns (a floated promise
@@ -177,7 +188,7 @@ describe('NotificationBell panel', () => {
 
   it('anchors the panel right by default and left when asked', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     const first = renderBell()
     const defaultTrigger = await screen.findByRole('button', { name: 'Notifications (1 unread)' })
     fireEvent.click(defaultTrigger)
@@ -215,9 +226,9 @@ describe('NotificationBell states', () => {
 
   it('caps the badge at 9+ past nine unread', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(
+    listNotifications.mockResolvedValue(envelope(
       Array.from({ length: 12 }, (_, i) => ({ ...fixture[0], id: `n${i}` })),
-    )
+    ))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
     const trigger = await screen.findByRole('button', { name: 'Notifications (12 unread)' })
@@ -226,10 +237,10 @@ describe('NotificationBell states', () => {
 
   it('refreshes the badge when a notification change event fires', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue(fixture)
+    listNotifications.mockResolvedValue(envelope(fixture))
     renderBell()
     await screen.findByRole('button', { name: 'Notifications (1 unread)' })
-    listNotifications.mockResolvedValue([{ ...fixture[0], is_read: true }])
+    listNotifications.mockResolvedValue(envelope([{ ...fixture[0], is_read: true }]))
     window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
     await waitFor(() => expect(listNotifications).toHaveBeenCalledTimes(2))
     const trigger = await screen.findByRole('button', { name: 'Notifications' })
@@ -237,16 +248,24 @@ describe('NotificationBell states', () => {
     expect(seeAllLink()).toHaveAttribute('href', '/employer/notifications')
   })
 
-  it('counts only unread notifications', async () => {
+  it('badges the envelope unread total, not a scan of the visible page', async () => {
     useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
-    listNotifications.mockResolvedValue([
-      { ...fixture[0], id: 'n1', is_read: false },
-      { ...fixture[0], id: 'n2', is_read: false },
-      { ...fixture[0], id: 'n3', is_read: true },
-    ])
+    // 50 fetched rows, 120 unread in total (BH-18: the array cap hid the count).
+    listNotifications.mockResolvedValue(envelope(
+      Array.from({ length: 50 }, (_, i) => ({ ...fixture[0], id: `n${i}`, is_read: i >= 5 })),
+      { unread: 120, all: 300, total: 300 },
+    ))
     renderBell()
     await waitFor(() => expect(listNotifications).toHaveBeenCalled())
-    const trigger = await screen.findByRole('button', { name: 'Notifications (2 unread)' })
-    expect(trigger).toHaveTextContent('2')
+    const trigger = await screen.findByRole('button', { name: 'Notifications (120 unread)' })
+    expect(trigger).toHaveTextContent('9+')
+  })
+
+  it('uses controlled rows and the unread prop without fetching', async () => {
+    useAuth.mockReturnValue({ user: { id: 'u1', role: 'employer' } })
+    renderBell({ rows: fixture, unread: 7 })
+    const trigger = await screen.findByRole('button', { name: 'Notifications (7 unread)' })
+    expect(trigger).toHaveTextContent('7')
+    expect(listNotifications).not.toHaveBeenCalled()
   })
 })

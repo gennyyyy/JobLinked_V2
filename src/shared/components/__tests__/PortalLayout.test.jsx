@@ -7,7 +7,7 @@ vi.mock('../../hooks/useAuth', async (importOriginal) => {
   return { ...actual, default: vi.fn() }
 })
 vi.mock('../NotificationBell', () => ({ default: () => null }))
-vi.mock('../../services/notifications', () => ({ listNotifications: vi.fn().mockResolvedValue([]) }))
+vi.mock('../../services/notifications', () => ({ listNotifications: vi.fn().mockResolvedValue({ data: [] }) }))
 vi.mock('../../services/admin', () => ({ getStats: vi.fn().mockResolvedValue({ pendingAccreditations: 0 }) }))
 
 import useAuth from '../../hooks/useAuth'

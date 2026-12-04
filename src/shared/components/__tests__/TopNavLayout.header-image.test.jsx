@@ -32,7 +32,7 @@ const renderNav = () => render(
 describe('TopNavLayout employer header image', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue({ data: [] })
     fetchAvatarObjectUrl.mockResolvedValue(null)
   })
 
@@ -72,7 +72,7 @@ describe('TopNavLayout seeker header image', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     URL.revokeObjectURL = vi.fn()
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue({ data: [] })
   })
 
   const seekerTree = () => (

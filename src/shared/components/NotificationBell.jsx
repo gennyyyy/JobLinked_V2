@@ -8,49 +8,53 @@ import { resolveNotificationLink } from "../utils/notificationLinks";
 import { getNotificationVisual } from "../utils/notificationVisual";
 import useAuth from "../hooks/useAuth";
 
-// PortalLayout mounts the bell twice (mobile header + desktop sidebar), so share
-// one fetch and one row set across instances. The cache lives only while a fetch
-// is in flight: both bells mount in the same commit and join it, a fresh mount
-// refetches, and the NOTIFICATIONS_CHANGED event always bypasses it.
-let cache = { userId: null, rows: [], promise: null };
+const EMPTY = { data: [], unread: 0 };
 
-function fetchRows(userId) {
+// PortalLayout mounts the bell twice (mobile header + desktop sidebar), so share
+// one fetch and one envelope across instances. The cache lives only while a
+// fetch is in flight: both bells mount in the same commit and join it, a fresh
+// mount refetches, and the NOTIFICATIONS_CHANGED event always bypasses it.
+let cache = { userId: null, envelope: EMPTY, promise: null };
+
+function fetchEnvelope(userId) {
   const promise = listNotifications(userId)
-    .then((rows) => {
-      const next = rows || [];
-      if (cache.promise === promise) cache = { userId, rows: next, promise: null };
+    .then((envelope) => {
+      const next = envelope || EMPTY;
+      if (cache.promise === promise) cache = { userId, envelope: next, promise: null };
       return next;
     })
     .catch(() => {
-      if (cache.promise === promise) cache = { userId, rows: [], promise: null };
-      return [];
+      if (cache.promise === promise) cache = { userId, envelope: EMPTY, promise: null };
+      return EMPTY;
     });
-  cache = { userId, rows: [], promise };
+  cache = { userId, envelope: EMPTY, promise };
   return promise;
 }
 
 // Bell opens a preview panel of the four newest notifications; the history page
 // (list/filter/mark-read/bulk actions) stays reachable via "Show all" in the
-// panel footer. `rows` lets a shell that already fetched them (TopNavLayout)
-// hand them over instead of paying for a second request.
-function NotificationBell({ dark = false, align = "right", rows: controlledRows }) {
+// panel footer. `rows`/`unread` let a shell that already fetched them
+// (TopNavLayout) hand them over instead of paying for a second request — the
+// badge always trusts the server's `unread`, never a scan of the page.
+function NotificationBell({ dark = false, align = "right", rows: controlledRows, unread: controlledUnread }) {
   const { user } = useAuth();
-  const [ownRows, setOwnRows] = useState([]);
+  const [own, setOwn] = useState(EMPTY);
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
   const navigate = useNavigate();
   const controlled = Array.isArray(controlledRows);
-  const rows = controlled ? controlledRows : ownRows;
+  const rows = controlled ? controlledRows : own.data;
+  const unread = controlled ? Number(controlledUnread) || 0 : own.unread;
 
   const refresh = useCallback((force = false) => {
     if (!user || controlled) return;
     const promise =
       !force && cache.promise && cache.userId === user.id
         ? cache.promise
-        : fetchRows(user.id);
-    promise.then(setOwnRows);
+        : fetchEnvelope(user.id);
+    promise.then(setOwn);
   }, [user, controlled]);
 
   useEffect(() => {
@@ -63,8 +67,8 @@ function NotificationBell({ dark = false, align = "right", rows: controlledRows 
 
   // Clear the shared cache whenever the signed-in user changes (Task 6/26).
   useEffect(() => {
-    cache = { userId: null, rows: [], promise: null };
-    Promise.resolve().then(() => setOwnRows([]));
+    cache = { userId: null, envelope: EMPTY, promise: null };
+    Promise.resolve().then(() => setOwn(EMPTY));
   }, [user?.id]);
 
   useEffect(() => {
@@ -91,7 +95,6 @@ function NotificationBell({ dark = false, align = "right", rows: controlledRows 
   if (!user) return null;
 
   const role = user.role;
-  const unread = rows.filter((n) => !n.is_read).length;
 
   function handleRowClick(n) {
     // Fire-and-forget, but never floated: a failing mark-read must not surface

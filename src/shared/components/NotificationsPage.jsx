@@ -17,8 +17,9 @@ import { Pager } from "./dashboard";
 import { cn } from "@/lib/utils";
 
 // One Panel: All/Unread segmented tabs + search in a single row, a slim bulk
-// toolbar above the list, then compact rows. Filtering is client-side so the
-// tab counts and select-all always agree with the loaded array.
+// toolbar above the list, then compact rows. Search, filter and paging run on
+// the server: `rows` is exactly the visible page, `total` the matching count,
+// and `all`/`unread` stay the true totals for the tabs and the badge (BH-18).
 
 const PAGE_SIZE = 8
 
@@ -90,39 +91,69 @@ export default function NotificationsPage({
   subtitle = 'Application updates, accreditation decisions, and community notices, all in one place.',
 }) {
   const { user } = useAuth();
-  const [notifications, setNotifications] = useState([]);
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [unread, setUnread] = useState(0);
+  const [all, setAll] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [view, setView] = useState("all");
-  const [selected, setSelected] = useState(() => new Set());
+  // One object so a filter change and its page reset land in the same render
+  // (and therefore the same fetch).
+  const [filters, setFilters] = useState({ view: "all", search: "", page: 1 });
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(() => new Set());
   const [toast, setToast] = useState(null);
   const [confirmBulk, setConfirmBulk] = useState(false);
   const closeToast = useCallback(() => setToast(null), []);
 
+  // Search is typed locally, then debounced into the server query (~300ms).
   useEffect(() => {
-    if (!user) return;
-    listNotifications(user.id)
-      .then((rows) => {
-        setNotifications(rows || []);
-        setSelected((prev) => new Set([...prev].filter((id) => (rows || []).some((r) => r.id === id))));
-      })
-      .catch((err) => setError(err.message || "Failed to load notifications"))
-      .finally(() => setLoading(false));
-  }, [user]);
+    const timer = setTimeout(() => {
+      const next = search.trim();
+      setFilters((f) => (f.search === next ? f : { ...f, search: next, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-  const filtered = notifications.filter((n) => {
-    if (view === "unread" && n.is_read) return false;
-    const q = search.toLowerCase().trim();
-    if (!q) return true;
-    return (n.title || "").toLowerCase().includes(q) || (n.message || "").toLowerCase().includes(q);
-  });
+  useEffect(() => {
+    if (!user) return undefined;
+    let alive = true;
+    listNotifications(user.id, {
+      unreadOnly: filters.view === "unread",
+      search: filters.search,
+      page: filters.page,
+      pageSize: PAGE_SIZE,
+    })
+      .then((envelope) => {
+        if (!alive) return;
+        setRows(envelope?.data || []);
+        setTotal(Number(envelope?.total) || 0);
+        setUnread(Number(envelope?.unread) || 0);
+        setAll(Number(envelope?.all) || 0);
+      })
+      .catch((err) => { if (alive) setError(err.message || "Failed to load notifications") })
+      .finally(() => { if (alive) setLoading(false) });
+    return () => { alive = false; };
+  }, [user, filters]);
+
+  const selectView = (view) => {
+    setFilters((f) => ({ ...f, view, page: 1 }));
+    setSelected(new Set());
+  };
+
+  const selectPage = (page) => {
+    setFilters((f) => ({ ...f, page }));
+    setSelected(new Set());
+  };
 
   async function handleMarkRead(id) {
     try {
       await markRead(id);
-      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      setRows((prev) => (filters.view === "unread"
+        ? prev.filter((n) => n.id !== id)
+        : prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))));
+      if (filters.view === "unread") setTotal((t) => Math.max(0, t - 1));
+      setUnread((u) => Math.max(0, u - 1));
     } catch (err) {
       setError(err.message || "Failed to mark as read");
     }
@@ -138,7 +169,7 @@ export default function NotificationsPage({
   }
 
   function handleToggleSelectAll() {
-    setSelected(allSelected ? new Set() : new Set(filtered.map((n) => n.id)));
+    setSelected(allSelected ? new Set() : new Set(rows.map((n) => n.id)));
   }
 
   async function handleBulkMarkRead() {
@@ -147,7 +178,12 @@ export default function NotificationsPage({
     const results = await Promise.allSettled(ids.map((id) => markRead(id)));
     const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
     const failed = ids.length - succeeded.length;
-    setNotifications((prev) => prev.map((n) => (succeeded.includes(n.id) ? { ...n, is_read: true } : n)));
+    const readCount = rows.filter((n) => !n.is_read && succeeded.includes(n.id)).length;
+    setRows((prev) => (filters.view === "unread"
+      ? prev.filter((n) => !succeeded.includes(n.id))
+      : prev.map((n) => (succeeded.includes(n.id) ? { ...n, is_read: true } : n))));
+    setUnread((u) => Math.max(0, u - readCount));
+    if (filters.view === "unread") setTotal((t) => Math.max(0, t - readCount));
     setSelected((prev) => new Set([...prev].filter((id) => !succeeded.includes(id))));
     if (failed > 0) {
       setToast({ message: `Marked ${succeeded.length} of ${ids.length} as read, ${failed} failed`, variant: "error" });
@@ -162,8 +198,16 @@ export default function NotificationsPage({
     const results = await Promise.allSettled(ids.map((id) => deleteNotification(id)));
     const succeeded = ids.filter((_, i) => results[i].status === "fulfilled");
     const failed = ids.length - succeeded.length;
-    setNotifications((prev) => prev.filter((n) => !succeeded.includes(n.id)));
+    const unreadDeleted = rows.filter((n) => !n.is_read && succeeded.includes(n.id)).length;
+    setRows((prev) => prev.filter((n) => !succeeded.includes(n.id)));
+    setTotal((t) => Math.max(0, t - succeeded.length));
+    setAll((a) => Math.max(0, a - succeeded.length));
+    setUnread((u) => Math.max(0, u - unreadDeleted));
     setSelected((prev) => new Set([...prev].filter((id) => !succeeded.includes(id))));
+    // The page emptied under the deletes: step back instead of showing a gap.
+    if (filters.page > 1 && succeeded.length === rows.length) {
+      setFilters((f) => ({ ...f, page: f.page - 1 }));
+    }
     if (failed > 0) {
       setToast({ message: `Deleted ${succeeded.length} of ${ids.length}, ${failed} failed`, variant: "error" });
     } else {
@@ -173,13 +217,8 @@ export default function NotificationsPage({
 
   if (loading) return <PageSkeleton stats={0} panels={2} />;
 
-  const allCount = notifications.length;
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const allSelected = filtered.length > 0 && filtered.every((n) => selected.has(n.id));
-  const someSelected = !allSelected && filtered.some((n) => selected.has(n.id));
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pages)
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const allSelected = rows.length > 0 && rows.every((n) => selected.has(n.id));
+  const someSelected = !allSelected && rows.some((n) => selected.has(n.id));
   const tabClass = (active) => cn(
     "min-h-9 rounded-md px-3 text-xs font-medium transition-colors",
     active ? "bg-primary text-white" : "text-muted-foreground hover:text-navy",
@@ -209,7 +248,7 @@ export default function NotificationsPage({
 
       <Panel
         title="Your notifications"
-        description={`${unreadCount} unread · ${allCount} total`}
+        description={`${unread} unread · ${all} total`}
       >
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:w-72">
@@ -219,7 +258,7 @@ export default function NotificationsPage({
                 id="notification-search"
                 type="text"
                 value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                onChange={(e) => { setSearch(e.target.value); setSelected(new Set()) }}
                 placeholder="Search your notifications…"
               />
               <InputGroupAddon>
@@ -230,30 +269,30 @@ export default function NotificationsPage({
           <div className="inline-flex rounded-lg border border-border bg-card p-1" role="group" aria-label="Filter notifications">
             <button
               type="button"
-              aria-pressed={view === "all"}
-              onClick={() => { setView("all"); setPage(1); setSelected(new Set()); }}
-              className={tabClass(view === "all")}
+              aria-pressed={filters.view === "all"}
+              onClick={() => selectView("all")}
+              className={tabClass(filters.view === "all")}
             >
-              All ({allCount})
+              All ({all})
             </button>
             <button
               type="button"
-              aria-pressed={view === "unread"}
-              onClick={() => { setView("unread"); setPage(1); setSelected(new Set()); }}
-              className={tabClass(view === "unread")}
+              aria-pressed={filters.view === "unread"}
+              onClick={() => selectView("unread")}
+              className={tabClass(filters.view === "unread")}
             >
-              Unread ({unreadCount})
+              Unread ({unread})
             </button>
           </div>
         </div>
 
-        {allCount === 0 ? (
+        {all === 0 ? (
           <EmptyState
             title="No notifications yet."
             description="Updates regarding your accreditations, jobs, and system notices will appear here."
           />
-        ) : filtered.length === 0 ? (
-          search.trim() ? (
+        ) : total === 0 ? (
+          filters.search ? (
             <div className="py-14 text-center">
               <p className="text-sm font-semibold text-navy">No notifications match this search.</p>
               <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted-foreground">
@@ -304,7 +343,7 @@ export default function NotificationsPage({
               )}
             </div>
             <ul className="flex flex-col divide-y">
-              {visible.map((n) => (
+              {rows.map((n) => (
                 <NotificationRow
                   key={n.id}
                   n={n}
@@ -315,7 +354,7 @@ export default function NotificationsPage({
                 />
               ))}
             </ul>
-            <Pager page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onChange={setPage} label="notifications" />
+            <Pager page={filters.page} pageSize={PAGE_SIZE} total={total} onChange={selectPage} label="notifications" />
           </>
         )}
       </Panel>

@@ -20,7 +20,7 @@ const renderNav = () => render(
 describe('TopNavLayout super-admin permission display', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue({ data: [], unread: 0 })
     getStats.mockResolvedValue({ pendingAccreditations: 0 })
   })
 
@@ -81,5 +81,27 @@ describe('TopNavLayout super-admin permission display', () => {
 
     expect(screen.getByRole('link', { name: 'User management' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Role Management' })).toBeNull()
+  })
+
+  // BH-18: the badge is the envelope's true unread total, never a count of the
+  // newest 50 fetched rows.
+  it('feeds the bell and the sidebar badge the envelope unread total', async () => {
+    useAuth.mockReturnValue({
+      user: { id: 'a1', role: 'super-admin', full_name: 'PESO Admin', email: 'admin@x.com' },
+      logout: vi.fn(),
+    })
+    listNotifications.mockResolvedValue({
+      data: [{ id: 'n1', title: 'One row', is_read: false, created_at: '2026-01-01' }],
+      unread: 120,
+      all: 300,
+      total: 300,
+      page: 1,
+      pageSize: 50,
+    })
+    renderNav()
+
+    const bell = await screen.findByRole('button', { name: 'Notifications (120 unread)' })
+    expect(bell).toHaveTextContent('9+')
+    expect(screen.getByRole('link', { name: 'Notifications' })).toHaveTextContent('120')
   })
 })

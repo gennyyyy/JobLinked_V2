@@ -29,7 +29,7 @@ describe('Job-seeker Dashboard error state', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useAuth.mockReturnValue({ user: { id: 'seeker-1', first_name: 'Juan', full_name: 'juan dela cruz' } })
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue({ data: [] })
   })
 
   it('keeps an h1 and shows a neutral message with Retry when load fails', async () => {

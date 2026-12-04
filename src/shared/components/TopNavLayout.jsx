@@ -53,7 +53,9 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
   const [query, setQuery] = useState('')
   const [showWarning, setShowWarning] = useState(false)
   const staySignedInRef = useRef(null)
-  const [notificationRows, setNotificationRows] = useState([])
+  // BH-18: keep the server's true unread total next to the newest page; the
+  // badge must never be derived from the (capped) row array.
+  const [notifications, setNotifications] = useState({ data: [], unread: 0 })
   const [pendingAccreditations, setPendingAccreditations] = useState(0)
   const [unprovisioned, setUnprovisioned] = useState(false)
   const handleWarning = useCallback(() => setShowWarning(true), [setShowWarning])
@@ -72,7 +74,9 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
     function refresh() {
       if (alive) setUnprovisioned(false)
       listNotifications(user.id)
-        .then((rows) => { if (alive) setNotificationRows(rows || []) })
+        .then((envelope) => {
+          if (alive) setNotifications({ data: envelope?.data || [], unread: Number(envelope?.unread) || 0 })
+        })
         .catch((err) => { if (alive && isUnprovisioned(err)) setUnprovisioned(true) })
       if (isAdmin) {
         getStats()
@@ -131,7 +135,7 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
     navigate('/')
   }
 
-  const unread = notificationRows.filter((row) => !row.is_read).length
+  const unread = notifications.unread
   const activePath = pathname.split('/')[2] || 'dashboard'
   const activeItem = navigation.find((item) => {
     const itemPath = item.path.split('/').filter(Boolean).pop()
@@ -269,7 +273,7 @@ export default function TopNavLayout({ role, navItems, roleLabel, homeTo, fixedC
             <button className="flex size-11 items-center justify-center text-muted-foreground md:hidden" aria-label="Search workspace" onClick={() => setSearchOpen(true)}>
               <Search className="size-4" />
             </button>
-            <NotificationBell rows={notificationRows} />
+            <NotificationBell rows={notifications.data} unread={unread} />
             <span className="hidden h-7 w-px bg-border sm:block" />
             <div className="flex items-center gap-2">
               <Avatar>

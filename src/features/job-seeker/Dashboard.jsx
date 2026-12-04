@@ -73,11 +73,11 @@ export default function Dashboard() {
     Promise.all([
       listBySeeker(user.id),
       listJobs({ page: 1, pageSize: 50 }),
-      listNotifications(user.id).catch(() => []),
+      listNotifications(user.id).catch(() => ({ data: [] })),
     ])
       .then(([apps, { jobs }, alerts]) => {
         setApplications(apps)
-        setNotices((alerts || []).filter((alert) => !alert.is_read).slice(0, 2))
+        setNotices((alerts?.data || []).filter((alert) => !alert.is_read).slice(0, 2))
         const appliedJobIds = new Set(apps.map((a) => a.job_id))
         setRecommended(
           jobs

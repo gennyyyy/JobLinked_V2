@@ -19,7 +19,7 @@ import Broadcast from '../Broadcast'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listNotifications.mockResolvedValue([])
+  listNotifications.mockResolvedValue({ data: [] })
   sendSystemNotification.mockResolvedValue({ sent: 3 })
 })
 
@@ -36,11 +36,13 @@ describe('Broadcast', () => {
   })
 
   it('lists published notices and filters them by search', async () => {
-    listNotifications.mockResolvedValue([
-      { id: 'n1', type: 'system', title: 'Job fair', message: 'Saturday at the plaza', created_at: '2026-01-05T00:00:00.000Z' },
-      { id: 'n2', type: 'system', title: 'Skills training', message: 'Sign up at PESO', created_at: '2026-01-06T00:00:00.000Z' },
-      { id: 'n3', type: 'application', title: 'Not a notice', message: 'ignored' },
-    ])
+    listNotifications.mockResolvedValue({
+      data: [
+        { id: 'n1', type: 'system', title: 'Job fair', message: 'Saturday at the plaza', created_at: '2026-01-05T00:00:00.000Z' },
+        { id: 'n2', type: 'system', title: 'Skills training', message: 'Sign up at PESO', created_at: '2026-01-06T00:00:00.000Z' },
+        { id: 'n3', type: 'application', title: 'Not a notice', message: 'ignored' },
+      ],
+    })
     render(<Broadcast />)
     expect(await screen.findByText('Job fair')).toBeInTheDocument()
     expect(screen.queryByText('Not a notice')).toBeNull()

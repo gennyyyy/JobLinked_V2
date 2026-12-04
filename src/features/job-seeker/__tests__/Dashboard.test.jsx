@@ -37,7 +37,7 @@ describe('Job-seeker Dashboard', () => {
     useAuth.mockReturnValue({ user: { id: 'seeker-1', full_name: 'juan dela cruz' } })
     listBySeeker.mockResolvedValue(APPLICATIONS)
     listJobs.mockResolvedValue({ jobs: JOBS })
-    listNotifications.mockResolvedValue([])
+    listNotifications.mockResolvedValue({ data: [] })
   })
 
   it('renders the four tiles with their counts', async () => {
