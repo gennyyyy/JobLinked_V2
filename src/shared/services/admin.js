@@ -4,6 +4,12 @@ export async function getStats() {
   return api.get('admin/stats');
 }
 
+// BH-19: one SQL aggregate pass over the selected range — PESO report figures
+// never come from capped list pages.
+export async function getReportSummary(from, to) {
+  return api.get('admin/reports/summary', { from, to });
+}
+
 export async function listUsers({
   role = null, search = '', status = null, skills = '', education = '', experience = '', page = 1, pageSize = 25,
 } = {}) {

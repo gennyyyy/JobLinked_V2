@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BriefcaseBusiness, ClipboardCheck, Download, Printer, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table'
-import { listAllApplications, listAllJobs, listUsers } from '@/shared/services/admin'
+import { getReportSummary } from '@/shared/services/admin'
 import LoadingScreen from '@/shared/components/LoadingScreen'
 import { Notice, PageHeading, Panel, StatCards, TextField } from '@/shared/components/design'
 import { BarangayVacancyChart, EmploymentActivityChart, EmploymentTypeChart } from '@/shared/components/EmploymentCharts'
-import { EMPLOYMENT_TYPES, SANTA_MARIA_BARANGAYS } from '@/shared/constants'
+import { SANTA_MARIA_BARANGAYS } from '@/shared/constants'
 import { toCSV } from '@/shared/utils/csv'
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
@@ -16,79 +16,62 @@ const quarterStart = () => {
   return date.toISOString().slice(0, 10)
 }
 
+const monthNames = new Intl.DateTimeFormat('en-PH', { month: 'short' })
+const monthLabel = (key) => {
+  const [year, month] = String(key).split('-').map(Number)
+  return monthNames.format(new Date(year, month - 1, 1))
+}
+
+// Zip the server's [{ key, count }] rows onto the fixed 24-barangay list.
+const byKey = (rows) => new Map((rows || []).map((row) => [row.key, Number(row.count) || 0]))
+
 export default function Reports() {
   const [from, setFrom] = useState(quarterStart)
   const [to, setTo] = useState(today)
-  const [jobs, setJobs] = useState([])
-  const [applications, setApplications] = useState([])
-  const [users, setUsers] = useState([])
+  const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    Promise.all([
-      listAllJobs({ pageSize: 500 }),
-      listAllApplications({ pageSize: 500 }),
-      listUsers({ pageSize: 500 }),
-    ])
-      .then(([jobRows, applicationRows, userRows]) => {
-        setJobs(jobRows.data || [])
-        setApplications(applicationRows.data || [])
-        setUsers(userRows.data || [])
-      })
-      .catch((err) => setError(err.message || 'Could not load report data.'))
-      .finally(() => setLoading(false))
-  }, [])
-
   const valid = !!from && !!to && from <= to && (new Date(to).getTime() - new Date(from).getTime()) / 86400000 <= 3660
 
-  const report = useMemo(() => {
-    const inRange = (value) => {
-      if (!value) return true
-      const day = String(value).slice(0, 10)
-      return (!from || day >= from) && (!to || day <= to)
-    }
-    const periodApplications = applications.filter((application) => inRange(application.applied_at))
-    const published = jobs.filter((job) => (job.status === 'published' || job.status === 'Published') && inRange(job.created_at))
-    const placements = periodApplications.filter((application) => ['Placed', 'Hired'].includes(application.status))
-    const months = Array.from({ length: 6 }, (_, index) => {
-      const date = new Date()
-      date.setMonth(date.getMonth() - 5 + index)
-      const key = date.toISOString().slice(0, 7)
-      const rows = periodApplications.filter((application) => String(application.applied_at || '').slice(0, 7) === key)
-      return {
-        month: new Intl.DateTimeFormat('en-PH', { month: 'short' }).format(date),
-        applications: rows.length,
-        placements: rows.filter((application) => ['Placed', 'Hired'].includes(application.status)).length,
-      }
-    })
-    const barangays = SANTA_MARIA_BARANGAYS.map((name) => {
-      const rows = periodApplications.filter((application) => application.seeker?.barangay_district === name)
-      return {
-        name,
-        seekers: users.filter((user) => user.role === 'job-seeker' && user.barangay_district === name).length,
-        vacancies: published.filter((job) => job.location === name).length,
-        applications: rows.length,
-        placements: rows.filter((application) => ['Placed', 'Hired'].includes(application.status)).length,
-      }
-    })
-    return {
-      vacancies: published.length,
-      openings: published.reduce((sum, job) => sum + (Number(job.vacancies) || 0), 0),
-      applications: periodApplications.length,
-      placements: placements.length,
-      months,
-      barangays,
-    }
-  }, [applications, jobs, users, from, to])
+  // BH-19: the numbers are SQL aggregates over the selected range; refetch when
+  // the period changes. `cancelled` drops a slower earlier answer.
+  useEffect(() => {
+    if (!valid) return
+    let cancelled = false
+    getReportSummary(from, to)
+      .then((data) => { if (!cancelled) { setSummary(data); setError('') } })
+      .catch((err) => { if (!cancelled) setError(err.message || 'Could not load report data.') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [from, to, valid])
 
-  const employmentTypes = EMPLOYMENT_TYPES
-    .map((name) => ({ name, value: jobs.filter((job) => job.employment_type === name && (job.status === 'published' || job.status === 'Published')).length }))
+  if (loading) return <LoadingScreen />
+
+  const seekers = byKey(summary?.barangaySeekers)
+  const vacancyCounts = byKey(summary?.barangayVacancies)
+  const applicationCounts = byKey(summary?.barangayApplications)
+  const placementCounts = byKey(summary?.barangayPlacements)
+  const barangays = SANTA_MARIA_BARANGAYS.map((name) => {
+    const key = name.toLowerCase()
+    return {
+      name,
+      seekers: seekers.get(key) || 0,
+      vacancies: vacancyCounts.get(key) || 0,
+      applications: applicationCounts.get(key) || 0,
+      placements: placementCounts.get(key) || 0,
+    }
+  })
+  const months = (summary?.months || []).map((row) => ({
+    month: monthLabel(row.month),
+    applications: row.applications,
+    placements: row.placements,
+  }))
 
   function exportReport() {
     const rows = [
       ['DEMO DATA — Barangay', 'Registered residents (all time)', 'Currently published vacancies posted in period', 'Applications submitted in period', 'Current hired outcomes from those applications', 'Period start', 'Period end'],
-      ...report.barangays.map((row) => [row.name, row.seekers, row.vacancies, row.applications, row.placements, from, to]),
+      ...barangays.map((row) => [row.name, row.seekers, row.vacancies, row.applications, row.placements, from, to]),
     ]
     const csv = toCSV(rows)
     // BOM keeps Excel from mangling accented text in the downloaded file.
@@ -99,8 +82,6 @@ export default function Reports() {
     link.click()
     URL.revokeObjectURL(url)
   }
-
-  if (loading) return <LoadingScreen />
 
   return (
     <>
@@ -138,7 +119,7 @@ export default function Reports() {
         </div>
       )}
 
-      {valid && !error && (
+      {valid && !error && summary && (
         <>
       <p className="mb-5 text-xs text-muted-foreground">
         {new Date(from).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} – {new Date(to).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · Current records only
@@ -146,9 +127,9 @@ export default function Reports() {
       <StatCards
         countUp
         stats={[
-          { label: 'Published vacancy records', value: report.vacancies, icon: BriefcaseBusiness, note: `${report.openings} openings in these postings` },
-          { label: 'applications', value: report.applications, icon: ClipboardCheck },
-          { label: 'placements', value: report.placements, icon: Users, tone: 'teal' },
+          { label: 'Published vacancy records', value: summary.vacancies, icon: BriefcaseBusiness, note: `${summary.openings} openings in these postings` },
+          { label: 'applications', value: summary.applications, icon: ClipboardCheck },
+          { label: 'placements', value: summary.placements, icon: Users, tone: 'teal' },
         ]}
       />
       <div className="mb-6">
@@ -158,21 +139,21 @@ export default function Reports() {
       </div>
       <div className="mb-6 grid items-start gap-6 xl:grid-cols-[1.6fr_1fr]">
         <Panel title="Applications & placement outcomes" description="Monthly submissions and their current hired outcomes.">
-          <EmploymentActivityChart data={report.months} />
+          <EmploymentActivityChart data={months} />
         </Panel>
         <Panel title="Opportunity by employment type" description="Currently published vacancy records.">
-          <EmploymentTypeChart data={employmentTypes} />
+          <EmploymentTypeChart data={summary.employmentTypes} />
         </Panel>
       </div>
       <div className="mb-6 grid items-start gap-6 xl:grid-cols-[1fr_1.4fr]">
         <Panel title="Where opportunities are growing" description="Top six barangays by vacancy records.">
-          <BarangayVacancyChart data={report.barangays} />
+          <BarangayVacancyChart data={barangays} />
         </Panel>
         <Panel title="A clear view of the numbers" description="Definitions matter more than a headline number.">
           <dl className="flex flex-col gap-5 text-xs">
             <div>
               <dt className="font-semibold text-navy">Vacancy record ≠ opening</dt>
-              <dd className="mt-2 leading-6 text-muted-foreground">One posting can include multiple openings. This period has {report.vacancies} postings with {report.openings} openings.</dd>
+              <dd className="mt-2 leading-6 text-muted-foreground">One posting can include multiple openings. This period has {summary.vacancies} postings with {summary.openings} openings.</dd>
             </div>
             <div>
               <dt className="font-semibold text-navy">Placement outcome</dt>
@@ -193,7 +174,7 @@ export default function Reports() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {report.barangays.map((row) => (
+            {barangays.map((row) => (
               <TableRow key={row.name}>
                 <TableCell className="font-medium text-navy">{row.name}</TableCell>
                 <TableCell>{row.seekers}</TableCell>

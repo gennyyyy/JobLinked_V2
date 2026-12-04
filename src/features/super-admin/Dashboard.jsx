@@ -51,7 +51,7 @@ export default function Dashboard() {
     return {
       month: new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric' }).format(date),
       applications: rows.length,
-      placements: rows.filter((application) => application.status === 'Placed' || application.status === 'Hired' || application.status === 'Accepted').length,
+      placements: rows.filter((application) => application.status === 'Placed' || application.status === 'Accepted').length,
     }
   })
 

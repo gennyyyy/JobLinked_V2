@@ -3,33 +3,38 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('../../../shared/services/admin', async (importOriginal) => {
   const actual = await importOriginal()
-  const listAllJobs = vi.fn()
   const listAllApplications = vi.fn()
-  const listUsers = vi.fn()
   return {
     ...actual,
-    listAllJobs,
+    getReportSummary: vi.fn(),
     listAllApplications,
-    listUsers,
     // Page the mocked list through the real export loop.
     exportApplications: vi.fn((filters) => actual.exportApplications(filters, listAllApplications)),
   }
 })
 vi.mock('../../../shared/services/applications', () => ({ getApplicationHistory: vi.fn() }))
 
-import { listAllJobs, listAllApplications, listUsers } from '../../../shared/services/admin'
+import { getReportSummary, listAllApplications } from '../../../shared/services/admin'
 import Reports from '../Reports'
 import Applications from '../Applications'
 
-const JOBS = [
-  { id: 'j1', title: 'Cook', status: 'published', location: 'Poblacion', employment_type: 'Full-time', vacancies: 2, created_at: '2026-01-02' },
-  { id: 'j2', title: 'Baker', status: 'draft', location: 'Poblacion', employment_type: 'Full-time', vacancies: 1, created_at: '2026-01-03' },
-]
-const APPS = [
-  { id: 'a1', status: 'Placed', applied_at: '2026-01-05', seeker: { full_name: 'Ana', barangay_district: 'Poblacion' }, job: { title: 'Cook' } },
-  { id: 'a2', status: 'Pending', applied_at: '2026-01-06', seeker: { full_name: 'Ben', barangay_district: 'Poblacion' }, job: { title: 'Cook' } },
-]
-const USERS = [{ id: 'u1', role: 'job-seeker', barangay_district: 'Poblacion' }]
+// BH-19: the Reports page renders SQL aggregates over the selected range — the
+// two month buckets and the four barangay arrays are the endpoint's payload.
+const SUMMARY = {
+  vacancies: 1,
+  openings: 2,
+  applications: 2,
+  placements: 1,
+  months: [
+    { month: '2026-01', applications: 2, placements: 1 },
+    { month: '2026-02', applications: 0, placements: 0 },
+  ],
+  barangaySeekers: [{ key: 'poblacion', count: 1 }],
+  barangayVacancies: [{ key: 'poblacion', count: 1 }],
+  barangayApplications: [{ key: 'poblacion', count: 2 }],
+  barangayPlacements: [{ key: 'poblacion', count: 1 }],
+  employmentTypes: [{ name: 'Full-time', value: 1 }],
+}
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf]
 
@@ -38,9 +43,7 @@ let capturedName
 
 beforeEach(() => {
   vi.clearAllMocks()
-  listAllJobs.mockResolvedValue({ data: JOBS, total: JOBS.length, page: 1, pageSize: 500 })
-  listAllApplications.mockResolvedValue({ data: APPS, total: APPS.length, page: 1, pageSize: 500 })
-  listUsers.mockResolvedValue({ data: USERS, total: USERS.length, page: 1, pageSize: 500 })
+  getReportSummary.mockResolvedValue(SUMMARY)
   capturedBlob = null
   capturedName = null
   URL.createObjectURL = vi.fn((blob) => { capturedBlob = blob; return 'blob:mock' })
@@ -76,7 +79,7 @@ async function renderReport() {
 }
 
 describe('Reports', () => {
-  it('renders the reference report cards and 24-barangay table', async () => {
+  it('renders the stat cards and 24-barangay table from the summary endpoint', async () => {
     await renderReport()
     const statValue = (label) => screen.getAllByText(label).map((el) => el.closest('.surface')).find(Boolean).querySelector('p').textContent
     expect(statValue('Published vacancy records')).toBe('1')
@@ -84,6 +87,9 @@ describe('Reports', () => {
     expect(statValue('placements')).toBe('1')
     expect(screen.getByText('Across all 24 barangays')).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'Poblacion' })).toBeInTheDocument()
+    // The page reads one summary for the selected period, never the capped lists.
+    expect(getReportSummary).toHaveBeenLastCalledWith('2026-01-01', '2026-12-31')
+    expect(listAllApplications).not.toHaveBeenCalled()
   })
 
   it('exports the barangay report as a client CSV', async () => {
@@ -108,8 +114,8 @@ describe('Reports', () => {
     )
   })
 
-  it('shows an error when the report data fails to load', async () => {
-    listAllJobs.mockRejectedValue(new Error('report boom'))
+  it('shows an error when the report summary fails to load', async () => {
+    getReportSummary.mockRejectedValue(new Error('report boom'))
     render(<Reports />)
     expect(await screen.findByText('report boom')).toBeInTheDocument()
   })
