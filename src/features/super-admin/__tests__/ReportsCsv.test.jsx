@@ -76,6 +76,9 @@ async function renderReport() {
   await screen.findByText('Insights that keep people at the center.')
   fireEvent.change(screen.getByLabelText(/report period: from/i), { target: { value: '2026-01-01' } })
   fireEvent.change(screen.getByLabelText(/report period: to/i), { target: { value: '2026-12-31' } })
+  // NP-04: the old range's aggregates are cleared while the new one loads, so
+  // wait for the selected range's summary instead of reading the previous one.
+  await screen.findByRole('cell', { name: 'Poblacion' })
 }
 
 describe('Reports', () => {

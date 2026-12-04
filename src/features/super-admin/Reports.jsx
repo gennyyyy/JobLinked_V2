@@ -28,7 +28,7 @@ const byKey = (rows) => new Map((rows || []).map((row) => [row.key, Number(row.c
 export default function Reports() {
   const [from, setFrom] = useState(quarterStart)
   const [to, setTo] = useState(today)
-  const [summary, setSummary] = useState(null)
+  const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -40,13 +40,17 @@ export default function Reports() {
     if (!valid) return
     let cancelled = false
     getReportSummary(from, to)
-      .then((data) => { if (!cancelled) { setSummary(data); setError('') } })
+      .then((data) => { if (!cancelled) { setResult({ from, to, data }); setError('') } })
       .catch((err) => { if (!cancelled) setError(err.message || 'Could not load report data.') })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [from, to, valid])
 
   if (loading) return <LoadingScreen />
+
+  // NP-04: only render aggregates fetched for the range currently selected, so
+  // a pending range change never shows the previous range's numbers.
+  const summary = result && result.from === from && result.to === to ? result.data : null
 
   const seekers = byKey(summary?.barangaySeekers)
   const vacancyCounts = byKey(summary?.barangayVacancies)
@@ -117,6 +121,10 @@ export default function Reports() {
         <div className="mb-6">
           <Notice title="Report could not be generated" warning>{error}</Notice>
         </div>
+      )}
+
+      {valid && !error && !summary && (
+        <p role="status" className="mb-6 text-xs text-muted-foreground">Loading report…</p>
       )}
 
       {valid && !error && summary && (
