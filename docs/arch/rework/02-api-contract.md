@@ -314,6 +314,17 @@ Supersedes the role clause of Addendum D: `POST /api/ai/help` is no longer
   Contract detail: `server/src/routes/ai.js:40-48`, `server/src/aiProvider.js:8-9,49,64,71`.
 
 
+## Addendum G (2026-12-04, RA 10173 erasure/export completeness — BH-30, BH-31)
+
+- `GET /api/account/export` (job seeker): the envelope now also carries
+  top-level `education`, `experience`, and `employment` arrays (the
+  `education`, `work_experience`, and `employment_history` rows for the
+  caller). `applications`, `notifications`, and `documents` are unchanged, and
+  the employer envelope is unchanged.
+- `DELETE /api/account` (job seeker): the scrub also sets
+  `nationality = 'Filipino'` (the column's schema default). `country` stays at
+  the fixed service default.
+
 ## Reconciled endpoint inventory (auto-generated)
 
 ### admin-jobs.js

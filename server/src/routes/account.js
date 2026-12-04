@@ -125,7 +125,7 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
            phone = null, birthdate = null,
            lot = null, block = null, house_number_unit = null, street_address = null,
            subdivision_building = null, barangay_district = null, city_municipality = null,
-           province_state = null, postal_code = null,
+           province_state = null, postal_code = null, nationality = 'Filipino',
            headline = null, education_summary = null, experience_summary = null,
            employment_status = null, preferred_position = null, field = null,
            preferred_location = null,
@@ -242,26 +242,45 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
 
   let body;
   if (role === 'job-seeker') {
-    const notifications = (await pool.query(
-      'select type, title, message, created_at from notifications where user_id = $1 order by created_at desc',
-      [req.user.id])).rows;
-    // ADR-066: resume metadata only — the file bytes stay on disk.
-    const resumes = (await pool.query(
-      'select file_name, uploaded_at from public.resumes where seeker_id = $1 order by uploaded_at desc',
-      [req.user.id])).rows;
-    const applications = (await pool.query(
-      `select a.id, j.title as job_title, e.company_name, a.status, a.applied_at,
-              a.interview_at, a.interview_instructions,
-              coalesce((select json_agg(
-                          json_build_object('status', h.status, 'remarks', h.remarks, 'changed_at', h.changed_at)
-                          order by h.changed_at)
-                          from application_status_history h
-                         where h.application_id = a.id), '[]'::json) as status_history
-         from job_applications a
-         join job_vacancies j on j.id = a.job_id
-         join employers e on e.id = j.company_id
-        where a.seeker_id = $1
-        order by a.applied_at desc`, [req.user.id])).rows;
+    const [
+      { rows: notifications },
+      // ADR-066: resume metadata only — the file bytes stay on disk.
+      { rows: resumes },
+      { rows: applications },
+      { rows: education },
+      { rows: experience },
+      { rows: employment },
+    ] = await Promise.all([
+      pool.query(
+        'select type, title, message, created_at from notifications where user_id = $1 order by created_at desc',
+        [req.user.id]),
+      pool.query(
+        'select file_name, uploaded_at from public.resumes where seeker_id = $1 order by uploaded_at desc',
+        [req.user.id]),
+      pool.query(
+        `select a.id, j.title as job_title, e.company_name, a.status, a.applied_at,
+                a.interview_at, a.interview_instructions,
+                coalesce((select json_agg(
+                            json_build_object('status', h.status, 'remarks', h.remarks, 'changed_at', h.changed_at)
+                            order by h.changed_at)
+                            from application_status_history h
+                           where h.application_id = a.id), '[]'::json) as status_history
+           from job_applications a
+           join job_vacancies j on j.id = a.job_id
+           join employers e on e.id = j.company_id
+          where a.seeker_id = $1
+          order by a.applied_at desc`, [req.user.id]),
+      // BH-31: structured profile tables are part of the data subject's data.
+      pool.query(
+        'select level, school, field, start_year, end_year from education where seeker_id = $1 order by id desc',
+        [req.user.id]),
+      pool.query(
+        'select company, position, start_date, end_date, description from work_experience where seeker_id = $1 order by id desc',
+        [req.user.id]),
+      pool.query(
+        'select employer_name, position, start_date, end_date, is_current from employment_history where seeker_id = $1 order by created_at desc',
+        [req.user.id]),
+    ]);
     body = {
       exported_at: new Date().toISOString(),
       role,
@@ -269,6 +288,9 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
       consents,
       applications,
       notifications,
+      education,
+      experience,
+      employment,
       documents: { resumes },
     };
   } else {

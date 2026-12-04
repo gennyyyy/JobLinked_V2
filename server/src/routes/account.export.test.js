@@ -104,6 +104,52 @@ describe('GET /api/account/export — job seeker', () => {
     expect(resumeQuery.params).toEqual(['user-1']);
   });
 
+  it('includes education, work experience, and employment history (BH-31)', async () => {
+    mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: SEEKER_PROFILE });
+    on(/from education/, [{
+      level: 'College', school: 'State University', field: 'Computer Science',
+      start_year: 2018, end_year: 2022,
+    }]);
+    on(/from work_experience/, [{
+      company: 'Acme Store', position: 'Sales Associate',
+      start_date: '2022-06-01', end_date: '2024-01-31', description: 'Front desk',
+    }]);
+    on(/from employment_history/, [{
+      employer_name: 'Acme Store', position: 'Sales Associate',
+      start_date: '2024-02-01', end_date: null, is_current: true,
+    }]);
+
+    const r = await getExport();
+    expect(r.status).toBe(200);
+    expect(r.body.education).toEqual([{
+      level: 'College', school: 'State University', field: 'Computer Science',
+      start_year: 2018, end_year: 2022,
+    }]);
+    expect(r.body.experience).toEqual([{
+      company: 'Acme Store', position: 'Sales Associate',
+      start_date: '2022-06-01', end_date: '2024-01-31', description: 'Front desk',
+    }]);
+    expect(r.body.employment).toEqual([{
+      employer_name: 'Acme Store', position: 'Sales Associate',
+      start_date: '2024-02-01', end_date: null, is_current: true,
+    }]);
+
+    const educationQuery = queries().find((q) => /from education/.test(q.sql));
+    expect(educationQuery.sql).toMatch(/start_year, end_year/);
+    expect(educationQuery.sql).toMatch(/where seeker_id = \$1 order by id desc/);
+    expect(educationQuery.params).toEqual(['user-1']);
+
+    const experienceQuery = queries().find((q) => /from work_experience/.test(q.sql));
+    expect(experienceQuery.sql).toMatch(/company, position, start_date, end_date, description/);
+    expect(experienceQuery.sql).toMatch(/where seeker_id = \$1 order by id desc/);
+    expect(experienceQuery.params).toEqual(['user-1']);
+
+    const employmentQuery = queries().find((q) => /from employment_history/.test(q.sql));
+    expect(employmentQuery.sql).toMatch(/employer_name, position, start_date, end_date, is_current/);
+    expect(employmentQuery.sql).toMatch(/where seeker_id = \$1 order by created_at desc/);
+    expect(employmentQuery.params).toEqual(['user-1']);
+  });
+
   it("scopes every query to the caller — another user's rows are never read", async () => {
     mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: SEEKER_PROFILE });
     await getExport();
@@ -160,6 +206,10 @@ describe('GET /api/account/export — employer', () => {
     // internal remarks.
     expect(r.body).not.toHaveProperty('applications');
     expect(r.body).not.toHaveProperty('notifications');
+    // BH-31: the seeker-only arrays never appear in the employer envelope.
+    expect(r.body).not.toHaveProperty('education');
+    expect(r.body).not.toHaveProperty('experience');
+    expect(r.body).not.toHaveProperty('employment');
     for (const q of queries()) {
       expect(q.sql).not.toMatch(/job_applications|job_seekers|notifications|decided_by|reviewed_by|remarks/);
       expect(q.params).toEqual(['user-1']);

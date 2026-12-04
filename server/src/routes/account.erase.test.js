@@ -141,6 +141,9 @@ describe('DELETE /api/account — job seeker', () => {
       "first_name = ''", "last_name = ''", 'email = $2',
       'phone = null', 'birthdate = null', 'lot = null', 'postal_code = null',
       'headline = null', 'education_summary = null', 'experience_summary = null',
+      // BH-30: a residual nationality can single a seeker out; reset to the
+      // column's schema default. `country` stays the fixed service default.
+      "nationality = 'Filipino'",
       "skills = '{}'", "status = 'inactive'",
     ]) expect(scrub[0].sql).toContain(frag);
     expect(scrub[0].sql).not.toMatch(/country\s*=/); // country stays 'Philippines'
