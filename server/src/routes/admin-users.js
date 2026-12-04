@@ -463,6 +463,29 @@ router.post('/admin/users/:id/custom-role', ...admin, ah(async (req, res) => {
 // row reactivates it instead of hitting the PK (the original B2 500).
 // Deactivate and upsert share one transaction; a same-email row already in
 // the target table is a 409. 403 on self-move (lockout footgun).
+//
+// BH-13: the target row carries the portable profile, not just the identity.
+// One explicit map per target — no information_schema reflection — and never
+// the account state (status/custom_role_id), timestamps, accreditation state,
+// or logo asset. A column is copied only when the source row actually has it
+// (a column absent from that table is `undefined` in the to_jsonb profile), so
+// the target's schema default applies instead. `full_name` is already one of
+// the five base insert columns.
+const MOVE_PERSON_COLUMNS = [
+  'first_name', 'middle_name', 'last_name', 'suffix', 'full_name', 'phone',
+  'house_number_unit', 'street_address', 'subdivision_building', 'barangay_district',
+  'city_municipality', 'province_state', 'postal_code', 'country', 'name_changed_at',
+];
+const MOVE_PROFILE_COLUMNS = {
+  'job-seeker': [...MOVE_PERSON_COLUMNS,
+    'lot', 'block', 'nationality', 'birthdate', 'headline', 'education_summary',
+    'experience_summary', 'skills', 'employment_status', 'preferred_position', 'field',
+    'preferred_location', 'terms_accepted_at', 'terms_version'],
+  employer: [...MOVE_PERSON_COLUMNS,
+    'company_name', 'company_email', 'industry', 'representative_email', 'representative_position',
+    'representative_phone', 'website', 'description', 'terms_accepted_at', 'terms_version'],
+  'super-admin': ['first_name', 'middle_name', 'last_name', 'suffix', 'name_changed_at'],
+};
 router.post('/admin/users/:id/role', ...admin, ah(async (req, res) => {
   if (req.params.id === req.user.id) return err(res, 403, 'FORBIDDEN', 'You cannot change your own role');
   const { role, reason: rawReason, change_id: changeId } = req.body || {};
@@ -482,10 +505,31 @@ router.post('/admin/users/:id/role', ...admin, ah(async (req, res) => {
   try {
     await withTransaction(async (client) => {
       await client.query(`update ${table} set status = 'inactive', updated_at = now() where id = $1`, [req.params.id]);
+      // Copy only the columns this source row actually has; undefined (the
+      // column does not exist on that table) keeps the target's default.
+      const copied = MOVE_PROFILE_COLUMNS[role]
+        .filter((c) => c !== 'full_name' && profile[c] !== undefined);
+      const columns = ['id', 'email', 'full_name', 'status', 'custom_role_id', ...copied];
+      // custom_role_id is $4 (parameter index 3) so the base tuple stays
+      // (id, email, full_name, custom_role_id) — the shape existing move tests
+      // and the B2 harness read.
+      const values = ['$1', '$2', '$3', "'active'", '$4',
+        ...copied.map((_, i) => `$${i + 5}`)];
+      const restore = copied.map((c) => `${c} = excluded.${c}`).join(', ');
       await client.query(
-        `insert into ${USER_TABLES[role]} (id, email, full_name, status, custom_role_id) values ($1,$2,$3,'active',$4)
-         on conflict (id) do update set email = excluded.email, full_name = excluded.full_name, status = 'active', custom_role_id = excluded.custom_role_id, updated_at = now()`,
-        [req.params.id, profile.email, profile.full_name, profile.custom_role_id ?? null]);
+        `insert into ${USER_TABLES[role]} (${columns.join(', ')}) values (${values.join(',')})
+         on conflict (id) do update set email = excluded.email, full_name = excluded.full_name, status = 'active', custom_role_id = excluded.custom_role_id${restore ? `, ${restore}` : ''}, updated_at = now()`,
+        [req.params.id, profile.email, profile.full_name, profile.custom_role_id ?? null,
+          ...copied.map((c) => profile[c])]);
+      // BH-13: mirror provisioning — a moved employer lands in the review queue.
+      // One guarded statement: no duplicate pending row, and an existing
+      // accreditation (any status) is never reopened or reviewed.
+      if (role === 'employer') {
+        await client.query(
+          `insert into employer_accreditations (company_id) select $1
+           where not exists (select 1 from employer_accreditations where company_id = $1)`,
+          [req.params.id]);
+      }
       // BH-03: auth() admits a resolved super-admin only when the Better Auth
       // provider role matches (auth.js: `session.user.role === 'super-admin'`).
       // Keep the DB role and that provider signal one invariant — a promotion
