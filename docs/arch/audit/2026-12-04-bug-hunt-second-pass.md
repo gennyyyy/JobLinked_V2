@@ -58,3 +58,19 @@ Read-only verification after the 54-finding fix pass. No source changed.
 - **Flake signal:** `JobPostFormDialog.vocabulary` and `JobPosts.experience` failed once under full-suite parallel load earlier, then passed in isolation and in the last two full runs. Monitor; not reproducible.
 
 *Second pass complete — no source, schema, or config changed.*
+
+---
+
+## Third pass — completeness check (2026-12-04, later)
+
+Re-ran after the worktree settled: `npm run build` PASS, server 1253 passed / 6 skipped, web 2487 passed / 7 skipped, `npm run lint` clean. No DB/dependency/config drift; the only dirty files remain another agent's registration-error/branding edits.
+
+**All 54 fix markers are present in HEAD** (spot-verified: `withVisibleRemarks`, `deadlineFloorError`, `applicantViewer`, `roleReferenceCount`, provider-role sync, `validDate`, per-user saved-jobs key, value-based token erasure, mounted `EmailChangePanel`, `getUserStats`). Contract docs match the new envelopes/endpoints. NP-01…NP-07 are all still reproducible as written; none were accidentally fixed.
+
+Additional low findings from this pass:
+
+- **NP-08 (Low, docs):** `docs/arch/rework/02-api-contract.md` still documents `POST /api/audit` (client-observed login/password events, action allow-list), but no `audit` router exists or is mounted in `server/src/app.js`, and the SPA no longer calls it. Stale contract entry; no runtime caller.
+- **NP-09 (Low, dead code):** `matchJob` (`src/shared/utils/jobDisplay.js:72`) is now production-dead after BH-28/39 (only its unit test imports it), and `markAllRead` (`src/shared/services/notifications.js:18`) has no production caller since the notifications page moved to per-row bulk marking. No behavior impact.
+- **NP-10 (Low, docs):** the audit-log contract claims `from`/`to` invalid values are always 400; NP-01 shows impossible calendar dates still 500, so the contract is currently false for that input class.
+
+No other functional bugs surfaced in this pass. Residual risks from the second pass stand (no live-Postgres run; manual smoke not performed).
