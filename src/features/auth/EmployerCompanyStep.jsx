@@ -61,6 +61,7 @@ function EmployerCompanyStep({ errors, setErrors, inputClass, labelClass, reqMar
                         <option value="">Select barangay</option>
                         {SANTA_MARIA_BARANGAYS.map((b) => <option key={b} value={b}>{b}</option>)}
                       </FormSelect>
+                      {errors?.barangayDistrict && <p className="text-danger text-xs mt-1">{errors.barangayDistrict}</p>}
                     </div>
                     <div>
                       <Label htmlFor="postalCode" className={labelClass}>Postal Code</Label>

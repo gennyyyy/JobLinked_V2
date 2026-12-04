@@ -34,6 +34,7 @@ function JobSeekerAddressStep({ form, errors, set, inputClass, labelClass, reqMa
                     )}
                     {SANTA_MARIA_BARANGAYS.map((b) => <option key={b} value={b}>{b}</option>)}
                   </FormSelect>
+                  {errors.barangayDistrict && <p className="text-danger text-xs mt-1">{errors.barangayDistrict}</p>}
                 </div>
                 <div>
                   <Label htmlFor="streetAddress" className={labelClass}>Street Address{reqMark}</Label>

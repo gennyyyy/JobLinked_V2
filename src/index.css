@@ -749,6 +749,15 @@
   .timeline-dot { @apply relative flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-soft text-primary; }
   .prose-copy { @apply text-sm leading-7 text-muted-foreground; }
 }
+/* Missed required registration fields: paint the box whose inline error is showing red.
+   Unlayered so it outranks .form-field focus styles and Input utilities; clears when the error does. */
+.register-form div:has(> p.text-danger.text-xs) :is(input, select) {
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-soft);
+  box-shadow: 0 0 0 1px var(--color-danger);
+  accent-color: var(--color-danger);
+  outline-color: var(--color-danger);
+}
 [data-slot='card-title'] { font-weight: 600; color: var(--navy); }
 [data-slot='dialog-content'] { max-height: 88dvh; overflow-y: auto; padding: 24px; }
 [data-slot='dialog-footer'] { margin: 0 -24px -24px; padding: 20px 24px; }
