@@ -88,7 +88,7 @@ export function PublicShell({ children }) {
             ))}
           </div>
           <div className="flex flex-col justify-between gap-2 py-1 text-micro text-muted-foreground sm:flex-row sm:items-center">
-            <p>© {new Date().getFullYear()} JobLinked. Built with community in mind.</p>
+            <p>© {new Date().getFullYear()} Joblinked V2. Built with community in mind.</p>
             <div className="flex items-center gap-3">
               <Link className="min-h-6 content-center hover:text-primary" to="/privacy">Privacy notice</Link>
               <Link className="min-h-6 content-center hover:text-primary" to="/terms">Terms of Use</Link>
