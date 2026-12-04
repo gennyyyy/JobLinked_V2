@@ -1,0 +1,60 @@
+# Bug Hunt — Second Pass (2026-12-04)
+
+Read-only verification after the 54-finding fix pass. No source changed.
+
+## Verification
+
+- `npm run build` → PASS (1.15s).
+- `npm --prefix server test` → 129 passed / 1 skipped files; 1253 passed / 6 skipped tests.
+- `npm test` → 307 passed / 1 skipped files; 2487 passed / 7 skipped tests.
+- `npm run lint` → clean.
+- `git diff --check` → only a CRLF warning.
+- `npm --prefix server run test:integration` → 6 skipped (no local Postgres).
+- Fix range `ba54f5c..HEAD`: 34 commits, 160 files; **no** `db/`, `package.json`, `server/package.json`, or `vercel.json` changes.
+- Leftovers scan: no production references to `supabase.js`, `SidebarAccount`, `listCompanies`, `scoreJob`, or `expires_at`; client `matchJob` remains only in `jobDisplay.js` + tests.
+
+## Findings
+
+### NP-01 — Impossible calendar dates still 500 (Medium)
+
+`Date.parse('2026-02-31')` rolls over to March, so the new `validDate` / `Date.parse` guards accept impossible dates. PostgreSQL rejects them with SQLSTATE **22008**, which the error middleware does not map.
+
+- **Files:** `server/src/util.js` (`validDate`), `server/src/routes/auth.js:48,158`, `server/src/routes/profiles.js:50,427,449`, `server/src/routes/jobs.js:509,610`, `server/src/routes/admin-jobs.js:125`, `server/src/routes/applications.js:168`, `server/src/routes/admin.js:331-338` (audit-log `from`/`to`, regex only), `server/src/app.js:158` (backstop list lacks `22008`).
+- **Repro:** `PATCH /api/seekers/me {birthdate:'2026-02-31'}`, `PATCH /api/jobs/:id {deadline:'2026-02-31'}`, `POST /api/applications/:id/status {interviewAt:'2026-02-31T10:00:00+08:00'}`, or `GET /api/admin/audit-logs?from=2026-02-31` → 500.
+- **Evidence:** Node prints a finite timestamp for `2026-02-31`; `reports.js` already has the correct `validDay` round-trip helper (line ~109) but it is not shared.
+- **Direction:** calendar round-trip validator for every date field + add `22008` to the SQLSTATE backstop. Tests: one 400 per field.
+
+### NP-02 — Employer JobPosts can leave an empty page after deleting the last row (Low)
+
+`src/features/employer/JobPosts.jsx:348-356` removes the row locally and decrements `total`, but never steps back from page >1. Deleting the only row on page 2 leaves an empty table under a live pager. `NotificationsPage` already implements the correct page-fallback pattern (`NotificationsPage.jsx:207-210`); reuse it here.
+
+### NP-03 — Notifications mark-read can leave an empty page (Low)
+
+`src/shared/components/NotificationsPage.jsx:149-160` (single) and `:175-193` (bulk) remove rows from the unread view and decrement totals, but only delete (`:207-210`) steps the page back. Marking the last unread row on page >1 leaves an empty list with `total > 0`. Apply the same page fallback to both mark-read handlers.
+
+### NP-04 — Reports shows the previous range under the new dates while loading (Low)
+
+`src/features/super-admin/Reports.jsx:39-47` does not clear `summary` or set a loading state when `from`/`to` change, so the old aggregates remain under the new period label until the request resolves (or forever if it fails). Set `summary = null` / `loading = true` at fetch start; the existing guard already hides content when invalid.
+
+### NP-05 — A failed post-save refresh reports a committed profile save as failed (Low)
+
+`src/features/employer/CompanyProfile.jsx:280-283`: `setCompany((await getEmployer()) || updated)` runs inside the same `try` as the PATCH. If `getEmployer()` fails after the update committed, the catch shows “Failed to save profile” and the change was actually saved. Wrap the refresh in its own try/catch (fall back to `updated`) or move it outside the failure path.
+
+### NP-06 — Settings copy still promises reference-data editing (Low)
+
+`src/shared/components/AccountSettings.jsx` renders the admin PageHeading description “Configure the reference values and legal documents…”. After BH-26 the Settings page has legal documents only. The shared component is used by every portal, so specialize the description (or the Settings page passes its own) without changing other portals.
+
+### NP-07 — User Management stat tiles silently show zeros on stats failure (Low)
+
+`src/features/super-admin/UserManagement.jsx:250,424-431`: `getUserStats().catch(() => null)` leaves `stats = null`, and every tile renders `0` with no indication. A failed aggregate is indistinguishable from an empty directory. Show “—”/an inline notice when `stats` is null (the table itself still works).
+
+## Residual risks / not code bugs
+
+- **No live-Postgres verification:** the integration suite skipped (no local DB). All new SQL (reports summary, user stats, role-move column maps, notification counts, audit search, employment filters) is covered only by fake-DB SQL-shape assertions. Run the integration suite against a `*_test` database before deploy.
+- **Manual smoke list not run** (no seeded dev DB): the six High behaviors are test-covered but not exercised live.
+- **Exports cap at 10,000 rows** (`collectPages`) — deliberate, noted in code.
+- **Broadcast mail now 100 concurrent sends per batch** — bounded but worth watching SMTP/proxy limits.
+- **Other agent's uncommitted work:** `PublicShell.jsx` footer now says “Joblinked V2” (brand casing drift from “JobLinked”) and registration error styling is in flight; left untouched.
+- **Flake signal:** `JobPostFormDialog.vocabulary` and `JobPosts.experience` failed once under full-suite parallel load earlier, then passed in isolation and in the last two full runs. Monitor; not reproducible.
+
+*Second pass complete — no source, schema, or config changed.*
