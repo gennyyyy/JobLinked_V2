@@ -245,3 +245,32 @@ describe('GET /api/account/export — guards', () => {
     expect(mocks.poolQuery).not.toHaveBeenCalled();
   });
 });
+
+describe('GET /api/account/export — format', () => {
+  it('returns a PDF attachment when format=pdf', async () => {
+    mocks.resolveRole.mockResolvedValue({ role: 'job-seeker', profile: SEEKER_PROFILE });
+    const r = await request(app)
+      .get('/api/account/export?format=pdf')
+      .set('Authorization', 'Bearer t')
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+    expect(r.status).toBe(200);
+    expect(r.headers['content-type']).toContain('application/pdf');
+    expect(r.headers['content-disposition']).toBe('attachment; filename="joblinked-export.pdf"');
+    expect(r.body.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('400s an unsupported format', async () => {
+    const r = await request(app)
+      .get('/api/account/export?format=xlsx')
+      .set('Authorization', 'Bearer t');
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('BAD_REQUEST');
+    expect(r.body.error.message).toBe('format must be json or pdf');
+    expect(mocks.resolveRole).not.toHaveBeenCalled();
+  });
+});

@@ -6,6 +6,7 @@ import { tokenAuth, resolveRole } from '../auth.js';
 import { ah, err, audit, withTransaction } from '../util.js';
 import { uploadDir } from '../upload.js';
 import { clearTokenCache } from '../tokenCache.js';
+import { renderAccountExportPdf } from '../accountExportPdf.js';
 import logger from '../logger.js';
 
 const ROLE_TABLE = { 'super-admin': 'super_admins', employer: 'employers', 'job-seeker': 'job_seekers' };
@@ -222,9 +223,14 @@ router.delete('/account', tokenAuth, ah(async (req, res) => {
 }));
 
 // T2 (RA 10173 access right): GET /account/export — the caller's own data as a
-// JSON download. Read-only. Never includes sessions/password material, audit
-// rows, or any other user's identity; employer exports contain no applicant rows.
+// JSON (default) or PDF download. Read-only. Never includes sessions/password
+// material, audit rows, or any other user's identity; employer exports contain
+// no applicant rows.
 router.get('/account/export', tokenAuth, ah(async (req, res) => {
+  const format = String(req.query.format || 'json');
+  if (format !== 'json' && format !== 'pdf') {
+    return err(res, 400, 'BAD_REQUEST', 'format must be json or pdf');
+  }
   const found = await resolveRole(req.user.id);
   if (!found) return err(res, 404, 'NOT_FOUND', 'Account not found');
   const role = found.role;
@@ -319,6 +325,12 @@ router.get('/account/export', tokenAuth, ah(async (req, res) => {
     };
   }
 
+  if (format === 'pdf') {
+    const pdf = await renderAccountExportPdf(body);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="joblinked-export.pdf"');
+    return res.send(pdf);
+  }
   res.set('Content-Disposition', 'attachment; filename="joblinked-export.json"').json(body);
 }));
 
