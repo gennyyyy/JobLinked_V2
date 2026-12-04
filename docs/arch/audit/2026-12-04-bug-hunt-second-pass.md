@@ -74,3 +74,22 @@ Additional low findings from this pass:
 - **NP-10 (Low, docs):** the audit-log contract claims `from`/`to` invalid values are always 400; NP-01 shows impossible calendar dates still 500, so the contract is currently false for that input class.
 
 No other functional bugs surfaced in this pass. Residual risks from the second pass stand (no live-Postgres run; manual smoke not performed).
+
+---
+
+## Fix pass (2026-12-04, later)
+
+NP-01…NP-05 and NP-07 implemented per `docs/plan/done/2026-12-04-real-bug-fixes-pass2.md`. One commit per task:
+
+| Finding | Commit | Result |
+|---|---|---|
+| NP-01 | `c176524` | Shared `validDay` (strict YYYY-MM-DD + calendar round-trip) on birthdate, deadline, interviewAt date part, seeker child dates, audit-log dates; SQLSTATE `22008` added to the backstop. 22 new red tests, contract updated. |
+| NP-02 | `4b488bb` | Employer job delete steps back when it empties page >1. |
+| NP-03 | `aa91906` | Notification mark-read (single/bulk) steps back on the unread view. |
+| NP-04 | `a2817fa` | Report aggregates render only for the range they were fetched for (derived-range; `react-hooks/set-state-in-effect` forbids the effect-setState version). |
+| NP-05 | `10d6992` | Company save keeps the PATCH response when the post-save refresh fails. |
+| NP-07 | `ca07ea6` | Stat tiles render `—` instead of zeros when the aggregate fails. |
+
+Verification after the last commit: server **1277 passed / 6 skipped** (130 files), web **2517 passed / 7 skipped** (311 files), `npm run lint` clean, `npm run build` OK, no `db/`, `package.json`, or `vercel.json` changes in `ba54f5c..HEAD`. Integration suite still skipped (no local test DB; `server/.env` points at production).
+
+Not fixed by design: NP-06/08/09/10 (copy, stale contract, dead exports, third-pass docs note) — reclassified as not bugs in `2026-12-04-findings-verification.md`.
