@@ -149,6 +149,7 @@ export function MfaPanel({ className, contentClassName, size }) {
       {!mfaLoading && enrolledMfaFactors.length === 0 && !enrollData && (
         <div className="flex flex-col gap-4" onKeyDown={handleEnterKey(handleEnrollMfa)}>
           <TextField
+            id="mfa-enroll-password"
             label="Current Password"
             type="password"
             autoComplete="current-password"
@@ -181,6 +182,7 @@ export function MfaPanel({ className, contentClassName, size }) {
             </div>
           )}
           <TextField
+            id="mfa-verify-code"
             label="Verification Code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -208,6 +210,7 @@ export function MfaPanel({ className, contentClassName, size }) {
               {disablingMfaId === factor.id && (
                 <div className="flex flex-col gap-2" onKeyDown={handleEnterKey(handleDisableMfa)}>
                   <TextField
+                    id="mfa-disable-password"
                     label="Current Password"
                     type="password"
                     autoComplete="current-password"

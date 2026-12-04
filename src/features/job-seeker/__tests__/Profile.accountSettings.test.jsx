@@ -70,4 +70,16 @@ describe('Profile account settings', () => {
     expect(screen.getByLabelText(/new email/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /update email/i })).toBeInTheDocument()
   })
+
+  it('keeps every field id on the account settings tab unique', async () => {
+    const { container } = render(<MemoryRouter><Profile /></MemoryRouter>)
+    await screen.findByRole('tab', { name: /personal/i })
+
+    fireEvent.click(screen.getByRole('tab', { name: /account settings/i }))
+    await screen.findByText('Change email')
+
+    const ids = Array.from(container.querySelectorAll('[id]'), (element) => element.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(container.querySelector('#email-change-current-password')).not.toBeNull()
+  })
 })
